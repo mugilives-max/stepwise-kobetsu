@@ -88,6 +88,28 @@ test('contract, agreement, salary and confirmed payroll records remain unchanged
  const audit=h.rows("select * from auditLog where action like 'staffBank%'");assert.equal(audit.length,2);
  for(const a of audit){assert.equal(a.detail,'{}');assert.equal(JSON.stringify(a).includes(account.accountNumber),false);}
 });
+
+test('the confirmed payroll shows the accepted payee to the owner only (2026-11-23); not to the employee, mail or MCP',async()=>{
+ const w=await setup(),{h,auth,ta,staff}=w;
+ await h.ok('payroll/rates/save',{auth,staffId:staff.id,startsOn:'2026-10',lessonHourly:2000,meetingHourly:null});
+ h.clock=Date.parse('2026-10-17T15:00:00+09:00');
+ const d=(await h.ok('work/submit',{auth:ta,date:'2026-10-17',version:0,intervals:[{start:'13:00',end:'14:00',kind:'other'}],reason:'【テスト】実績'})).day;
+ await h.ok('work/confirm',{auth,staffId:staff.id,date:'2026-10-17',version:d.version,reviewed:true,reason:'【テスト】確認'});
+ h.clock=Date.parse('2026-11-01T10:00:00+09:00');
+ const mails=h.mails().length;
+ await h.ok('payroll/confirm',{auth,staffId:staff.id,month:'2026-10'});
+ assert.equal((await h.ok('payroll/staff',{auth,staffId:staff.id,month:'2026-10'})).payee,null,'振込先が確認済みでなければ出さない');
+ await w.review(await w.submit());
+ const r=await h.ok('payroll/staff',{auth,staffId:staff.id,month:'2026-10'});
+ assert.deepEqual({...r.payee},{...account,newer:false});
+ await w.submit({...account,accountNumber:'7654321'});
+ assert.equal((await h.ok('payroll/staff',{auth,staffId:staff.id,month:'2026-10'})).payee.accountNumber,account.accountNumber,'確認前の新しい口座には振り込まない');
+ assert.equal((await h.ok('payroll/staff',{auth,staffId:staff.id,month:'2026-10'})).payee.newer,true);
+ assert.equal(JSON.stringify(await h.ok('payroll/mine',{auth:ta})).includes(account.accountNumber),false,'講師本人の明細には出さない');
+ assert.equal(JSON.stringify(h.mails().slice(mails)).includes(account.accountNumber),false,'お知らせに出さない');
+ assert.equal(JSON.stringify(h.rows('select * from auditLog')).includes(account.accountNumber),false,'記録に出さない');
+ assert.equal((await h.call('payroll/staff',{auth:ta,staffId:staff.id,month:'2026-10'})).ok,false,'代表だけ');
+});
 test('a state change after validation cannot leave an unconsented or partially adopted account',async()=>{
  const w=await setup(),{h}=w,original=h.db2.batch.bind(h.db2);
  await w.submit();

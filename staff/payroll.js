@@ -126,6 +126,13 @@ export function payrollPage(ctx, me) {
   h += '<p class="small" style="margin-top:16px"><a href="#rates">時給と源泉徴収</a></p>';
   return h;
 }
+// 振込（確定・支払い待ちの明細）: 振込額と振込先を、振込アプリにそのまま写せるように 1 項目ずつ（2026-11-23 本人「振込先が分からない」）
+const ACCOUNT_TYPE = { ordinary: '普通', current: '当座' };
+function payeePart(esc, p, a) {
+  if (!a) return `<p class="notice small">振込先が確認済みではありません。<a href="#bank=${esc(p.staffId)}">給与の振込先</a>で確認してください。</p>`;
+  const row = (k, v, copy = v) => `<tr><td class="muted">${k}</td><td><span style="user-select:all">${esc(v)}</span></td><td style="text-align:right"><button type="button" class="small" data-action="pr-copy" data-v="${esc(copy)}">コピー</button></td></tr>`;
+  return `<h3 style="margin-bottom:0">振込</h3><table class="small" style="width:100%">${row('振込額', yen(p.net), String(p.net))}${row('銀行', a.bankName + (a.bankCode ? `（${a.bankCode}）` : ''), a.bankName)}${row('支店', a.branchName + (a.branchCode ? `（${a.branchCode}）` : ''), a.branchName)}${row('種別', ACCOUNT_TYPE[a.accountType] || a.accountType)}${row('口座番号', a.accountNumber)}${row('名義', a.holderKana)}</table>${a.newer ? `<p class="small muted">新しい振込先の確認待ちがあります（<a href="#bank=${esc(p.staffId)}">給与の振込先</a>）。</p>` : ''}`;
+}
 function detailPart(ctx, name) {
   const { esc } = ctx;
   if (!detail || detail.staffId !== open || detail.month !== month) {
@@ -137,6 +144,7 @@ function detailPart(ctx, name) {
   if (detail.payroll) {
     const p = detail.payroll;
     let h = `<div class="stack">${statementTable(esc, p)}<div class="small muted">確定 ${esc(p.confirmedAt.slice(0, 10))}・${p.paidOn ? '支払い ' + esc(p.paidOn) : '支払予定 ' + esc(p.payOn)}</div><div class="row"><button data-action="pr-print"${ctx.dis()}>印刷・PDF で保存</button></div>`;
+    if (p.status !== 'paid') h += payeePart(esc, p, detail.payee);
     if (p.status === 'paid') h += `<form class="row" data-form="pr-unpaid" data-id="${esc(p.id)}" data-version="${p.version}"><button${ctx.dis()}>支払いの記録を戻す</button></form>`;
     else h += `<form class="row" data-form="pr-paid" data-id="${esc(p.id)}" data-version="${p.version}"><label>支払った日<input type="date" name="paidOn" required></label><button class="primary"${ctx.dis()}>支払いを記録</button></form>
       <form class="row" data-form="pr-void" data-id="${esc(p.id)}" data-version="${p.version}"><input name="reason" maxlength="300" placeholder="取り消す理由（例: 時給の入力の誤り）" style="flex:1" required><button class="danger"${ctx.dis()}>取り消して直す</button></form>`;
@@ -214,6 +222,14 @@ export async function payrollClick(ctx, a, b) {
   if (a === 'rt-close') { rateOpen = ''; return true; }
   if (a === 'pr-open') { open = b.dataset.id; detail = null; ctx.say(''); return true; }
   if (a === 'pr-close') { open = ''; detail = null; return true; }
+  if (a === 'pr-copy') { // 振込先の 1 項目をコピー。クリップボードが使えないときは古い方法で
+    let ok = false;
+    try { await navigator.clipboard.writeText(b.dataset.v); ok = true; } catch {
+      const t = document.createElement('textarea'); t.value = b.dataset.v; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select();
+      try { ok = document.execCommand('copy'); } catch {} t.remove();
+    }
+    ctx.say(ok ? 'コピーしました' : 'コピーできませんでした。選んでコピーしてください', ok ? 'ok' : 'error'); return true;
+  }
   if (a === 'pr-print' || a === 'pr-print-mine') return false; // app.js で（新しい窓を先に開くため）
   if (a === 'pr-confirm') {
     if (!confirm('この内容で確定しますか？ 講師に明細のお知らせのメールが届きます。')) return true;

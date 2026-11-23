@@ -17,6 +17,7 @@ import { workWarnings, minute, WORK_LABEL } from './workdays.mjs';
 import { todayJst } from './schedule.mjs';
 import { validMonth, monthEnd, shiftMonth } from './plan-calc.mjs';
 import { monthlyWithholding } from './tax-table.mjs';
+import { payeeAccount } from './staff-bank.mjs';
 
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ') || s.name || '';
 const sameVersion = (row, b) => { if (Number(b.version) !== Number(row.version)) fail('conflict', 'ほかの操作で変わりました。画面を更新してください', 409); };
@@ -178,7 +179,8 @@ export const payrollRoutes = {
     await requireOwner(c, b);
     if (!validMonth(b.month)) fail('badMonth', '月を選んでください');
     const p = await activePayroll(c, String(b.staffId || ''), b.month);
-    if (p) return { payroll: await withItems(c, p) };
+    // 確定した明細には振込先（確認済みの口座）を添える（2026-11-23 本人「振込先が分からない」）。代表の画面だけ。外のサービス（MCP）には出さない
+    if (p) return { payroll: await withItems(c, p), ...(c.serviceStaff ? {} : { payee: await payeeAccount(c, p.staffId) }) };
     const v = await payPreview(c, String(b.staffId || ''), b.month);
     const adjusts = (await c.db.prepare("select * from payrollAdjustments where staffId = ? and month = ? and payrollId = '' order by createdAt").bind(v.staffId, b.month).all()).results.map(a => ({ id: a.id, kind: a.kind, label: a.label, amount: a.amount }));
     return { preview: v, adjusts };
