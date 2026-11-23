@@ -26,6 +26,12 @@ async function access(c,b,onlySelf=false){
  if(me.contractType!=='owner'&&me.contractType!=='employee')fail('forbidden','本人または代表だけが確認できます',403);
  return {me,s:await subject(c,id)};
 }
+// 給与の振込に使う口座（代表が確認済みのもの）。給与の画面（代表だけ）で振込先として出す。外のサービス（MCP）・お知らせ・記録には出さない
+export async function payeeAccount(c,id){
+ const st=await state(c,id);if(!st.acceptedId)return null;
+ const r=await c.db.prepare('select account from staffBankRequests where id=?').bind(st.acceptedId).first();
+ return r?{...JSON.parse(r.account),newer:!!st.latestId&&st.latestId!==st.acceptedId}:null;
+}
 const state=async(c,id)=>await c.db.prepare('select * from staffBankState where staffId=?').bind(id).first()||{staffId:id,latestId:'',acceptedId:'',version:0};
 export async function bankSummary(c,id){
  const st=await state(c,id),review=st.latestId?await c.db.prepare('select outcome from staffBankReviews where requestId=?').bind(st.latestId).first():null;
