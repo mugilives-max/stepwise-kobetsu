@@ -16,11 +16,13 @@ const STATUS = { confirmed: ['確定・支払い待ち', 'warn'], paid: ['支払
 const taxBasis = s => s.taxColumn === 'kou' ? `甲欄・扶養${s.dependents}人` : s.taxColumn === 'otsu' ? '乙欄' : '';
 
 // 明細の表（画面と印刷で共通）
+// 立替・交通費（kind = expense）は賃金でない。総支給額に入れず、源泉徴収のあとに足す（cf/migrations-v2/0040_payroll_expense.sql）
+const dayCell = i => i.kind === 'expense' ? '立替' : i.kind === 'adjust' && !i.workDayId ? '調整' : md(i.date);
 function statementTable(esc, s) {
-  const rows = s.items.map(i => `<tr><td>${i.kind === 'adjust' && !i.workDayId ? '調整' : md(i.date)}</td><td>${esc(i.label)}${i.carried ? ' <span class="small muted">前の月の分</span>' : ''}</td><td>${i.minutes ? i.minutes + '分' : ''}</td><td>${i.rate ? yen(i.rate) : ''}</td><td style="text-align:right">${yen(i.amount)}</td></tr>`).join('');
+  const rows = s.items.map(i => `<tr><td>${dayCell(i)}</td><td>${esc(i.label)}${i.carried ? ' <span class="small muted">前の月の分</span>' : ''}</td><td>${i.minutes ? i.minutes + '分' : ''}</td><td>${i.rate ? yen(i.rate) : ''}</td><td style="text-align:right">${yen(i.amount)}</td></tr>`).join('');
   return `<table class="small" style="width:100%;border-collapse:collapse"><tr><th style="text-align:left">日</th><th style="text-align:left">内容</th><th style="text-align:left">時間</th><th style="text-align:left">時給</th><th style="text-align:right">金額</th></tr>${rows}</table>
     <table class="small" style="width:100%;margin-top:6px"><tr><td>授業 ${hm(s.lessonMinutes)}</td><td style="text-align:right">${yen(s.lessonAmount)}</td></tr>${s.meetingMinutes ? `<tr><td>面談 ${hm(s.meetingMinutes)}</td><td style="text-align:right">${yen(s.meetingAmount)}</td></tr>` : ''}${s.prepMinutes ? `<tr><td>授業の準備・記録 ${hm(s.prepMinutes)}</td><td style="text-align:right">${yen(s.prepAmount)}</td></tr>` : ''}${s.workMinutes ? `<tr><td>勤務実績 ${hm(s.workMinutes)}</td><td style="text-align:right">${yen(s.workAmount)}</td></tr>` : ''}${s.adjustAmount ? `<tr><td>調整</td><td style="text-align:right">${yen(s.adjustAmount)}</td></tr>` : ''}
-    <tr><td><strong>総支給額</strong></td><td style="text-align:right"><strong>${yen(s.gross)}</strong></td></tr><tr><td>源泉徴収（所得税${taxBasis(s) ? '・' + taxBasis(s) : ''}）</td><td style="text-align:right">${s.withholding ? '−' + yen(s.withholding) : '0円'}</td></tr><tr><td><strong>差引支給額</strong></td><td style="text-align:right"><strong>${yen(s.net)}</strong></td></tr></table>`;
+    <tr><td><strong>総支給額</strong></td><td style="text-align:right"><strong>${yen(s.gross)}</strong></td></tr><tr><td>源泉徴収（所得税${taxBasis(s) ? '・' + taxBasis(s) : ''}）</td><td style="text-align:right">${s.withholding ? '−' + yen(s.withholding) : '0円'}</td></tr>${s.expenseAmount ? `<tr><td>立替・交通費（非課税）</td><td style="text-align:right">＋${yen(s.expenseAmount)}</td></tr>` : ''}<tr><td><strong>差引支給額</strong></td><td style="text-align:right"><strong>${yen(s.net)}</strong></td></tr></table>`;
 }
 // 給与明細書（印刷用の窓と、書類のひな形の見本で共通）。2026-10-18 本人「給与明細がダサい」→ 一般的な給与明細の形
 // （頭・勤怠・支給・控除・差引支給額、そのあとに日ごとの内訳）にし、見た目は請求書（cf/v2/billing-doc.mjs）とそろえる
@@ -65,7 +67,8 @@ export function statementHtml(esc, s, name, { sample = false } = {}) {
   const kintai = [['勤務日数', days + '日'], ['授業', hm(s.lessonMinutes || 0)], ...opt('面談', hm(s.meetingMinutes || 0), s.meetingMinutes), ['授業の準備・記録', hm(s.prepMinutes || 0)], ...opt('その他の勤務', hm(s.workMinutes || 0), s.workMinutes)];
   const shikyu = [['授業', yenS(s.lessonAmount)], ...opt('面談', yenS(s.meetingAmount), s.meetingMinutes), ['授業の準備・記録', yenS(s.prepAmount)], ...opt('その他の勤務', yenS(s.workAmount), s.workMinutes), ...opt('調整', yenS(s.adjustAmount), s.adjustAmount), ['総支給額', yenS(s.gross), '', true]];
   const kojo = [[`所得税${taxBasis(s) ? '（' + taxBasis(s) + '）' : ''}`, yenS(s.withholding)], ['住民税', '0円'], ['雇用保険', '0円'], ['控除計', yenS(s.withholding), '', true]];
-  const rows = s.items.map(i => `<tr><td>${i.kind === 'adjust' && !i.workDayId ? '調整' : esc(md(i.date))}</td><td>${esc(i.label)}${i.carried ? ' <span style="color:#556;font-size:11px">前の月の分</span>' : ''}</td><td class="num">${i.minutes ? esc(hm(i.minutes)) : ''}</td><td class="num rate">${i.rate ? esc(yen(i.rate)) : ''}</td><td class="num">${esc(yen(i.amount))}</td></tr>`).join('');
+  const expenses = s.items.filter(i => i.kind === 'expense');
+  const rows = s.items.filter(i => i.kind !== 'expense').map(i => `<tr><td>${esc(dayCell(i))}</td><td>${esc(i.label)}${i.carried ? ' <span style="color:#556;font-size:11px">前の月の分</span>' : ''}</td><td class="num">${i.minutes ? esc(hm(i.minutes)) : ''}</td><td class="num rate">${i.rate ? esc(yen(i.rate)) : ''}</td><td class="num">${esc(yen(i.amount))}</td></tr>`).join('');
   const paid = !!s.paidOn, payDay = ymdJa(s.paidOn || s.payOn);
   const body = `${sample ? '<div class="sample">見本・架空の講師です。実際の明細ではありません。</div>' : ''}
   <div class="head"><h1>給与明細書</h1><div class="meta">${esc(label(s.month))}分<br>支給日 ${esc(payDay)}${paid ? '' : '（予定）'}<br>確定日 ${esc(ymdJa(s.confirmedAt))}</div></div>
@@ -75,6 +78,7 @@ export function statementHtml(esc, s, name, { sample = false } = {}) {
   <h2>勤怠</h2>${box(esc, kintai)}
   <h2>支給</h2>${box(esc, shikyu)}
   <h2>控除</h2>${box(esc, kojo)}
+  ${expenses.length ? `<h2>立替・交通費（非課税）</h2>${box(esc, [...expenses.map(i => [i.label, yen(i.amount)]), ['計', yen(s.expenseAmount || 0), '', true]])}` : ''}
   <h2>内訳</h2>
   <table class="detail"><thead><tr><th style="width:11%">日付</th><th>内容</th><th class="num" style="width:13%">時間</th><th class="num rate" style="width:12%">時給</th><th class="num" style="width:14%">金額</th></tr></thead>
   <tbody>${rows}</tbody><tfoot><tr><td colspan="3" class="num">総支給額</td><td class="rate"></td><td class="num">${esc(yen(s.gross))}</td></tr></tfoot></table>
@@ -141,8 +145,8 @@ function detailPart(ctx, name) {
   const v = detail.preview, ended = month < thisMonth();
   let h = `<div class="stack">${statementTable(esc, v)}`;
   if (v.issues.length) h += `<ul class="small">${v.issues.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
-  h += '<h3 style="margin-bottom:0">調整</h3><div class="small muted">勤務実績で計上済みの分は足しません。</div>' + detail.adjusts.map(a => `<div class="row small">${esc(a.label)} ${yen(a.amount)} <button data-action="pr-adj-del" data-id="${esc(a.id)}"${ctx.dis()}>外す</button></div>`).join('')
-    + `<form class="row" data-form="pr-adj"><input name="label" maxlength="60" placeholder="理由（例: 研修 2時間）" style="flex:2" required><input type="number" name="amount" placeholder="金額" style="width:8em" required><button${ctx.dis()}>足す</button></form>`;
+  h += '<h3 style="margin-bottom:0">調整・立替</h3><div class="small muted">時間で働いた分は勤務実績で入れます。立替・交通費は源泉徴収の外です。</div>' + detail.adjusts.map(a => `<div class="row small">${a.kind === 'expense' ? '立替' : '調整'} ${esc(a.label)} ${yen(a.amount)} <button data-action="pr-adj-del" data-id="${esc(a.id)}"${ctx.dis()}>外す</button></div>`).join('')
+    + `<form class="row" data-form="pr-adj"><select name="kind" aria-label="種類" style="width:auto"><option value="expense">立替・交通費</option><option value="wage">賃金の調整</option></select><input name="label" maxlength="60" placeholder="内容（例: 教材のコピー代）" style="flex:2" required><input type="number" name="amount" placeholder="金額" style="width:8em" required><button${ctx.dis()}>足す</button></form>`;
   if (v.canConfirm && ended) h += `<p><button class="primary" data-action="pr-confirm" data-net="${v.net}"${ctx.dis()}>この内容で確定する（差引 ${yen(v.net)}）</button></p><p class="small muted">確定すると講師に明細のお知らせが届きます。</p>`;
   else if (!ended) h += '<p class="small muted">月が終わってから確定できます。</p>';
   return h + '</div>';
@@ -195,7 +199,7 @@ export async function payrollSubmit(ctx, kind, el) {
   let r, msg;
   if (kind === 'pr-rate') { r = await ctx.call('payroll/rates/save', { staffId: el.dataset.staff, startsOn: v.startsOn, lessonHourly: Number(v.lessonHourly), meetingHourly: v.meetingHourly===''?null:Number(v.meetingHourly) }); msg = '時給を保存しました'; if (r.ok) { rates = null; list = null; detail = null; rateOpen = ''; } }
   else if (kind === 'pr-tax') { r = await ctx.call('payroll/withholding', { staffId: el.dataset.staff, version, taxColumn: v.taxColumn, dependents: v.taxColumn === 'kou' ? Number(v.dependents) : 0 }); msg = '源泉徴収の欄を保存しました'; if (r.ok) { rates = null; detail = null; list = null; } }
-  else if (kind === 'pr-adj') { r = await ctx.call('payroll/adjust/add', { staffId: open, month, label: v.label, amount: Number(v.amount) }); msg = '調整を足しました'; if (r.ok) { detail = null; list = null; } }
+  else if (kind === 'pr-adj') { r = await ctx.call('payroll/adjust/add', { staffId: open, month, kind: v.kind, label: v.label, amount: Number(v.amount) }); msg = v.kind === 'expense' ? '立替・交通費を足しました' : '調整を足しました'; if (r.ok) { detail = null; list = null; } }
   else if (kind === 'pr-paid') { r = await ctx.call('payroll/paid', { id, version, paidOn: v.paidOn }); msg = '支払いを記録しました'; if (r.ok) { detail = null; list = null; } }
   else if (kind === 'pr-unpaid') { if (!confirm('支払いの記録を戻しますか？')) return true; r = await ctx.call('payroll/paid', { id, version, undo: true }); msg = '支払いの記録を戻しました'; if (r.ok) { detail = null; list = null; } }
   else if (kind === 'pr-void') { if (!confirm('この明細を取り消しますか？ 授業・面談・調整は確定の前に戻ります。取り消した明細は記録に残ります。')) return true; r = await ctx.call('payroll/void', { id, version, reason: v.reason }); msg = '取り消しました。直してから確定し直してください'; if (r.ok) { detail = null; list = null; } }

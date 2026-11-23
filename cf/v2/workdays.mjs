@@ -2,7 +2,8 @@ import { fail, newId, iso, audit } from './util.mjs';
 import { requireStaff, requireOwner } from './staff.mjs';
 import { employee, dateOK, checkVersion } from './employment.mjs';
 import { todayJst } from './schedule.mjs';
-export const WORK_LABEL={lesson:'授業',prep:'準備・記録',other:'事務・見学・研修',meeting:'面談',break:'休憩'};
+// 区分（2026-11-23: 事務・見学・研修を「見学・研修」と「事務」に分けた。見学・研修も授業の時給）
+export const WORK_LABEL={lesson:'授業',observe:'見学・研修',prep:'準備・記録',other:'事務',meeting:'面談',break:'休憩'};
 export const minute=s=>{if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(s))&&s!=='24:00')fail('badTime','時刻は00:00〜24:00で入力してください');return Number(s.slice(0,2))*60+Number(s.slice(3));};
 const hm=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
 export function intervals(v) {

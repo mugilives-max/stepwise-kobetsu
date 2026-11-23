@@ -99,12 +99,13 @@ test('actual work replaces daily auto time without double pay and keeps old payr
  await h.ok('schedule/lessons/decide',{auth,id:l.id,version:l.version});
  h.clock=Date.parse('2026-10-17T15:00:00+09:00');l=h.rows('select * from lessons where id=?',l.id)[0];await h.ok('schedule/lessons/done',{auth,id:l.id,version:l.version});
  const original=h.rows('select * from lessons where id=?',l.id)[0];
- const intervals=[{start:'12:55',end:'13:00',kind:'prep'},{start:'13:00',end:'13:45',kind:'other',label:'【テスト】見学'},{start:'13:45',end:'14:30',kind:'lesson'},{start:'14:30',end:'14:35',kind:'prep'}];
+ const intervals=[{start:'12:55',end:'13:00',kind:'prep'},{start:'13:00',end:'13:45',kind:'observe',label:'【テスト】数学'},{start:'13:45',end:'14:30',kind:'lesson'},{start:'14:30',end:'14:35',kind:'prep'}];
  let d=(await h.ok('work/submit',{auth:ta,date,version:0,intervals,reason:'初日の実績'})).day;
  let v=(await h.ok('payroll/staff',{auth,staffId:staff.id,month:'2026-10'})).preview;assert.equal(v.canConfirm,false);
  d=(await h.ok('work/confirm',{auth,staffId:staff.id,date,version:d.version,reviewed:true,reason:'見学と途中交代を確認'})).day;
  v=(await h.ok('payroll/staff',{auth,staffId:staff.id,month:'2026-10'})).preview;
  assert.equal(v.workMinutes,100);assert.equal(v.lessonMinutes,0);assert.equal(v.prepMinutes,0);assert.equal(v.gross,3333);assert.equal(v.items.length,1);
+ assert.equal(v.items[0].label,'勤務実績 12:55〜13:00 準備・記録・13:00〜13:45 見学・研修（【テスト】数学）・13:45〜14:30 授業・14:30〜14:35 準備・記録','明細に区間ごとの内容（2026-11-23）');
  assert.deepEqual(h.rows('select * from lessons where id=?',l.id)[0],original);
  h.clock=Date.parse('2026-11-01T10:00:00+09:00');
  const pay=(await h.ok('payroll/confirm',{auth,staffId:staff.id,month:'2026-10'})).payroll;
