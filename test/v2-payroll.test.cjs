@@ -175,3 +175,22 @@ test('準備・記録: 授業の前後5分を、授業・面談をしていな�
   const p = (await h.ok('payroll/confirm', { auth, staffId: t.id, month: '2026-09', expectedNet: v.net })).payroll;
   assert.deepEqual([p.prepMinutes, p.prepAmount], [85, v.prepAmount], '確定した明細に準備・記録の時間と金額を残す');
 });
+
+test('立替・交通費は賃金の調整と分け、総支給額・源泉徴収に入れず差引のあとに足す（2026-11-23 本人決定）', async () => {
+  const { h, auth, t, lesson, done } = await world();
+  const a = await lesson('2026-09-08', '17:00', t.id);
+  await h.ok('payroll/rates/save', { auth, staffId: t.id, startsOn: '2026-09', lessonHourly: 2000, meetingHourly: 1500 });
+  h.clock = at('2026-10-02T12:00:00');
+  await done(a);
+  assert.equal((await h.call('payroll/adjust/add', { auth, staffId: t.id, month: '2026-09', kind: 'expense', label: '', amount: 550 })).error.code, 'needLabel');
+  await h.ok('payroll/adjust/add', { auth, staffId: t.id, month: '2026-09', kind: 'expense', label: '教材のコピー代', amount: 550 });
+  await h.ok('payroll/adjust/add', { auth, staffId: t.id, month: '2026-09', label: '時給の差額', amount: 100 });
+  const v = (await h.ok('payroll/staff', { auth, staffId: t.id, month: '2026-09' })).preview;
+  assert.deepEqual(v.items.map(i => [i.kind, i.amount]), [['lesson', 3000], ['prep', 333], ['adjust', 100], ['expense', 550]]);
+  assert.deepEqual([v.gross, v.withholding, v.expenseAmount, v.net], [3433, 105, 550, 3433 - 105 + 550], '乙欄 3.063% は賃金だけに当てる');
+  const p = (await h.ok('payroll/confirm', { auth, staffId: t.id, month: '2026-09', expectedNet: v.net })).payroll;
+  assert.deepEqual([p.gross, p.expenseAmount, p.net, p.items.at(-1).kind], [3433, 550, v.net, 'expense']);
+  assert.equal(h.rows("select count(*) n from payrollAdjustments where payrollId = ?", p.id)[0].n, 2, '立替にも明細を付ける');
+  await h.ok('payroll/void', { auth, id: p.id, version: p.version, reason: 'テスト' });
+  assert.equal(h.rows("select count(*) n from payrollAdjustments where payrollId <> ''")[0].n, 0);
+});

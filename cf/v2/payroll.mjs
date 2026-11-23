@@ -46,7 +46,7 @@ export async function payPreview(c, staffId, month, { ignorePayrollId = '' } = {
   const open = "(payrollId = '' or payrollId = ?)";
   const lessons = (await c.db.prepare(`select l.*, st.familyName, st.givenName from lessons l join students st on st.id = l.studentId where l.staffId = ? and l.date <= ? and l.status in ('done', 'decided') and ${open.replace(/payrollId/g, 'l.payrollId')} order by l.date, l.start`).bind(staffId, end, ignorePayrollId || '-').all()).results;
   const meetings = (await c.db.prepare(`select * from meetings where staffId = ? and date <= ? and date < ? and status <> 'cancelled' and ${open} order by date, start`).bind(staffId, end, today, ignorePayrollId || '-').all()).results;
-  const adjusts = (await c.db.prepare(`select * from payrollAdjustments where staffId = ? and month = ? and ${open} order by createdAt`).bind(staffId, month, ignorePayrollId || '-').all()).results;
+  const adjusts = (await c.db.prepare(`select * from payrollAdjustments where staffId = ? and month = ? and ${open} order by kind = 'expense', createdAt`).bind(staffId, month, ignorePayrollId || '-').all()).results;
   const issues = [], items = [];
   const manual=(await c.db.prepare("select * from workDays where staffId=? and date<=? and submittedAt<>'' order by date").bind(staffId,end).all()).results;
   const manualDates=new Set(manual.map(d=>d.date));
@@ -65,10 +65,12 @@ export async function payPreview(c, staffId, month, { ignorePayrollId = '' } = {
     for(const x of segments.filter(x=>x.kind!=='break')) {
       const rate=x.kind==='meeting'?(r?.meetingConfigured?r.meetingHourly:0):r?.lessonHourly;
       if(!rate){issues.push(d.date+' の'+WORK_LABEL[x.kind]+'の時給が決まっていません');continue;}
-      const mins=minute(x.end)-minute(x.start),g=grouped.get(rate)||{minutes:0,start:x.start,kinds:{}};
-      g.minutes+=mins;g.kinds[x.kind]=(g.kinds[x.kind]||0)+mins;grouped.set(rate,g);
+      const mins=minute(x.end)-minute(x.start),g=grouped.get(rate)||{minutes:0,start:x.start,parts:[]};
+      // 区間ごとに「時刻 区分（内容）」。予定から作った区間の決まり文句は出さない（2026-11-23）
+      const note=x.label&&x.label!==WORK_LABEL[x.kind]&&!/（予定から作成）$/.test(x.label)?'（'+x.label+'）':'';
+      g.minutes+=mins;g.parts.push(x.start+'〜'+x.end+' '+WORK_LABEL[x.kind]+note);grouped.set(rate,g);
     }
-    for(const [rate,g] of grouped)items.push({kind:'adjust',workDayId:d.id,workVersion:d.version,date:d.date,start:g.start,minutes:g.minutes,label:'勤務実績（'+Object.entries(g.kinds).map(([k,m])=>WORK_LABEL[k]+m+'分').join('・')+'）',rate,amount:itemAmount(g.minutes,rate),carried:d.date<month+'-01'});
+    for(const [rate,g] of grouped)items.push({kind:'adjust',workDayId:d.id,workVersion:d.version,date:d.date,start:g.start,minutes:g.minutes,label:'勤務実績 '+g.parts.join('・'),rate,amount:itemAmount(g.minutes,rate),carried:d.date<month+'-01'});
   }
   const paidByDay = {}, lessonsByDay = {}; // 日ごとに、払う分の印（同じ 1 分を二重に数えない）と、数えた授業の [開始, 終わり, 時給]
   const paidOn = d => (paidByDay[d] = paidByDay[d] || new Set());
@@ -98,22 +100,24 @@ export async function payPreview(c, staffId, month, { ignorePayrollId = '' } = {
     for (const [rate, mins] of byRate) if (mins > 0) items.push({ kind: 'prep', date, start: '', minutes: mins, label: `授業の準備・記録（授業の前後${PREP_BEFORE}分。授業・面談の時間と重なる分を除く）`, rate, amount: itemAmount(mins, rate), carried: date < month + '-01' });
   }
   items.sort((a, b) => a.date.localeCompare(b.date) || (a.kind === 'prep') - (b.kind === 'prep') || a.start.localeCompare(b.start));
-  for (const a of adjusts) items.push({ kind: 'adjust', adjustId: a.id, date: '', start: '', minutes: 0, label: a.label, rate: 0, amount: a.amount });
+  // 立替・交通費（kind = expense）は賃金でない。総支給額・源泉徴収に入れず、差引のあとに足す（0040_payroll_expense.sql）
+  for (const a of adjusts) items.push({ kind: a.kind === 'expense' ? 'expense' : 'adjust', adjustId: a.id, date: '', start: '', minutes: 0, label: a.label, rate: 0, amount: a.amount });
   const sum = (k, f) => items.filter(i => i.kind === k).reduce((n, i) => n + i[f], 0);
-  const t = { lessonMinutes: sum('lesson', 'minutes'), meetingMinutes: sum('meeting', 'minutes'), lessonAmount: sum('lesson', 'amount'), meetingAmount: sum('meeting', 'amount'), prepMinutes: sum('prep', 'minutes'), prepAmount: sum('prep', 'amount'), adjustAmount: items.filter(i=>i.kind==='adjust'&&!i.workDayId).reduce((n,i)=>n+i.amount,0), workMinutes: items.filter(i=>i.workDayId).reduce((n,i)=>n+i.minutes,0), workAmount: items.filter(i=>i.workDayId).reduce((n,i)=>n+i.amount,0) };
+  const t = { lessonMinutes: sum('lesson', 'minutes'), meetingMinutes: sum('meeting', 'minutes'), lessonAmount: sum('lesson', 'amount'), meetingAmount: sum('meeting', 'amount'), prepMinutes: sum('prep', 'minutes'), prepAmount: sum('prep', 'amount'), adjustAmount: items.filter(i=>i.kind==='adjust'&&!i.workDayId).reduce((n,i)=>n+i.amount,0), workMinutes: items.filter(i=>i.workDayId).reduce((n,i)=>n+i.minutes,0), workAmount: items.filter(i=>i.workDayId).reduce((n,i)=>n+i.amount,0), expenseAmount: sum('expense', 'amount') };
   t.gross = t.lessonAmount + t.meetingAmount + t.prepAmount + t.workAmount + t.adjustAmount;
   const payOn = payOnFor(month), tax = { taxColumn: s.taxColumn, dependents: s.taxColumn === 'kou' ? s.dependents : 0 };
   const w = monthlyWithholding(t.gross, { year: Number(payOn.slice(0, 4)), column: tax.taxColumn, dependents: tax.dependents });
   if (w.error) issues.push(w.error);
   if(!calendarKnown(Number(payOn.slice(0,4))))issues.push('支払年の祝日情報を更新してください');
   t.withholding = w.tax || 0;
-  t.net = t.gross - t.withholding;
+  t.net = t.gross - t.withholding + t.expenseAmount;
   if (t.gross < 0) issues.push('総支給額がマイナスです。調整を確かめてください');
+  if (t.expenseAmount < 0) issues.push('立替・交通費の合計がマイナスです。確かめてください');
   return { workBasis:JSON.stringify(manual.map(({id,version,status,payrollId})=>({id,version,status,payrollId}))), workDays:manual.filter(d=>d.status==='confirmed'&&(!d.payrollId||d.payrollId===ignorePayrollId)).map(d=>({id:d.id,version:d.version,date:d.date})), staffId, name: fullName(s), month, payOn, ...tax, items, issues, ...t, canConfirm: !issues.length && items.length > 0 };
 }
 
 const payrollView = p => ({ id: p.id, staffId: p.staffId, month: p.month, status: p.status, lessonMinutes: p.lessonMinutes, meetingMinutes: p.meetingMinutes, lessonAmount: p.lessonAmount, meetingAmount: p.meetingAmount, prepMinutes: p.prepMinutes || 0, prepAmount: p.prepAmount || 0,
-  workMinutes:p.workMinutes||0,workAmount:p.workAmount||0,adjustAmount: p.adjustAmount, gross: p.gross, withholding: p.withholding, taxColumn: p.taxColumn, dependents: p.dependents, net: p.net, payOn: p.payOn, paidOn: p.paidOn, confirmedAt: p.confirmedAt, voidReason: p.voidReason, version: p.version });
+  workMinutes:p.workMinutes||0,workAmount:p.workAmount||0,adjustAmount: p.adjustAmount, expenseAmount: p.expenseAmount || 0, gross: p.gross, withholding: p.withholding, taxColumn: p.taxColumn, dependents: p.dependents, net: p.net, payOn: p.payOn, paidOn: p.paidOn, confirmedAt: p.confirmedAt, voidReason: p.voidReason, version: p.version });
 const itemView = i => ({ workDayId:i.workDayId||'',kind: i.kind, date: i.date, start: i.start, minutes: i.minutes, label: i.label, rate: i.rate, amount: i.amount });
 async function activePayroll(c, staffId, month) { return c.db.prepare("select * from payrollMonths where staffId = ? and month = ? and status <> 'void'").bind(staffId, month).first(); }
 async function withItems(c, p) { return { ...payrollView(p), items: (await c.db.prepare('select * from payrollItems where payrollId = ? order by sortOrder').bind(p.id).all()).results.map(itemView) }; }
@@ -176,20 +180,20 @@ export const payrollRoutes = {
     const p = await activePayroll(c, String(b.staffId || ''), b.month);
     if (p) return { payroll: await withItems(c, p) };
     const v = await payPreview(c, String(b.staffId || ''), b.month);
-    const adjusts = (await c.db.prepare("select * from payrollAdjustments where staffId = ? and month = ? and payrollId = '' order by createdAt").bind(v.staffId, b.month).all()).results.map(a => ({ id: a.id, label: a.label, amount: a.amount }));
+    const adjusts = (await c.db.prepare("select * from payrollAdjustments where staffId = ? and month = ? and payrollId = '' order by createdAt").bind(v.staffId, b.month).all()).results.map(a => ({ id: a.id, kind: a.kind, label: a.label, amount: a.amount }));
     return { preview: v, adjusts };
   },
-  // 調整（確定の前）。理由と金額（マイナスもよい）
+  // 調整（確定の前）。理由と金額（マイナスもよい）。kind: wage 賃金の調整 / expense 立替・交通費（賃金でない。源泉徴収の外）
   'payroll/adjust/add': async (c, b) => {
     const me = await requireOwner(c, b);
     const s = await c.db.prepare("select id from staff where id = ? and contractType = 'employee'").bind(String(b.staffId || '')).first(); if (!s) fail('notFound', '講師が見つかりません', 404);
     if (!validMonth(b.month)) fail('badMonth', '月を選んでください');
     if (await activePayroll(c, s.id, b.month)) fail('confirmed', 'この月の明細はもう確定しています', 409);
-    const label = String(b.label || '').trim(), amount = Number(b.amount);
-    if (!label || label.length > 60) fail('needLabel', '理由を60文字以内で入れてください（例: 研修 2時間）');
+    const label = String(b.label || '').trim(), amount = Number(b.amount), kind = b.kind === 'expense' ? 'expense' : 'wage';
+    if (!label || label.length > 60) fail('needLabel', kind === 'expense' ? '何の立替・交通費かを60文字以内で入れてください（例: 教材のコピー代）' : '理由を60文字以内で入れてください');
     if (!Number.isInteger(amount) || amount === 0 || Math.abs(amount) > 500000) fail('badAmount', '金額を確かめてください（マイナスもよい）');
-    await c.db.prepare('insert into payrollAdjustments (id, staffId, month, label, amount, createdBy, createdAt) values (?, ?, ?, ?, ?, ?, ?)').bind(newId('pa'), s.id, b.month, label, amount, 'staff:' + me.id, iso(c.now)).run();
-    await audit(c, 'payrollAdjust', s.id, { month: b.month, amount });
+    await c.db.prepare('insert into payrollAdjustments (id, staffId, month, kind, label, amount, createdBy, createdAt) values (?, ?, ?, ?, ?, ?, ?, ?)').bind(newId('pa'), s.id, b.month, kind, label, amount, 'staff:' + me.id, iso(c.now)).run();
+    await audit(c, 'payrollAdjust', s.id, { month: b.month, kind, amount });
     return {};
   },
   'payroll/adjust/delete': async (c, b) => {
@@ -211,14 +215,14 @@ export const payrollRoutes = {
     if (!v.canConfirm) fail('notReady', v.issues.length ? '確かめることがあります: ' + v.issues.join(' / ') : 'この月の勤務はありません', 409);
     if (b.expectedNet !== undefined && Number(b.expectedNet) !== v.net) fail('changed', '金額が変わりました。画面を更新して確かめてください', 409);
     const id = newId('pm'), now = iso(c.now), db = c.db;
-    const stmts = [db.prepare("insert into payrollMonths (id, staffId, month, status, lessonMinutes, meetingMinutes, lessonAmount, meetingAmount, prepMinutes, prepAmount, workMinutes, workAmount, adjustAmount, gross, withholding, taxColumn, dependents, net, payOn, confirmedAt, confirmedBy, createdAt, updatedAt,workBasis) values (?, ?, ?, 'confirmed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?)")
-      .bind(id, staffId, b.month, v.lessonMinutes, v.meetingMinutes, v.lessonAmount, v.meetingAmount, v.prepMinutes, v.prepAmount, v.workMinutes,v.workAmount,v.adjustAmount, v.gross, v.withholding, v.taxColumn, v.dependents, v.net, v.payOn, now, 'staff:' + me.id, now, now,v.workBasis)];
+    const stmts = [db.prepare("insert into payrollMonths (id, staffId, month, status, lessonMinutes, meetingMinutes, lessonAmount, meetingAmount, prepMinutes, prepAmount, workMinutes, workAmount, adjustAmount, expenseAmount, gross, withholding, taxColumn, dependents, net, payOn, confirmedAt, confirmedBy, createdAt, updatedAt,workBasis) values (?, ?, ?, 'confirmed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?)")
+      .bind(id, staffId, b.month, v.lessonMinutes, v.meetingMinutes, v.lessonAmount, v.meetingAmount, v.prepMinutes, v.prepAmount, v.workMinutes,v.workAmount,v.adjustAmount, v.expenseAmount, v.gross, v.withholding, v.taxColumn, v.dependents, v.net, v.payOn, now, 'staff:' + me.id, now, now,v.workBasis)];
     v.items.forEach((i, n) => {
       stmts.push(db.prepare('insert into payrollItems (id, payrollId, kind, lessonId, meetingId, date, start, minutes, label, rate, amount, sortOrder,workDayId) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?)')
         .bind(newId('pi'), id, i.kind, i.lessonId || '', i.meetingId || '', i.date, i.start, i.minutes, i.label, i.rate, i.amount, n,i.workDayId||''));
       if (i.kind === 'lesson') stmts.push(db.prepare("update lessons set payrollId = ? where id = ? and payrollId = ''").bind(id, i.lessonId));
       if (i.kind === 'meeting') stmts.push(db.prepare("update meetings set payrollId = ? where id = ? and payrollId = ''").bind(id, i.meetingId));
-      if (i.kind === 'adjust' && !i.workDayId) stmts.push(db.prepare("update payrollAdjustments set payrollId = ? where id = ? and payrollId = ''").bind(id, i.adjustId));
+      if ((i.kind === 'adjust' || i.kind === 'expense') && !i.workDayId) stmts.push(db.prepare("update payrollAdjustments set payrollId = ? where id = ? and payrollId = ''").bind(id, i.adjustId));
     });
     for(const d of v.workDays){
       stmts.push(db.prepare('insert into payrollWorkDays(payrollId,workDayId,workVersion) values(?,?,?)').bind(id,d.id,d.version));

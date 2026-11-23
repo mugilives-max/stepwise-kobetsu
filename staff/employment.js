@@ -3,7 +3,7 @@ let cache=null, key='', dayCache=null, dayKey='', drafts=new Map(), dayEdit=''; 
 const today=()=>new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
 const at=v=>v?new Date(Date.parse(v)+9*3600e3).toISOString().slice(0,16).replace('T',' '):'';
 const STATUS={draft:'案・未発行',issued:'交付・同意待ち',agreed:'締結済み',withdrawn:'取り下げ'};
-const WORK={lesson:'授業',prep:'準備・記録',other:'事務・見学・研修',meeting:'面談',break:'休憩'};
+const WORK={lesson:'授業',observe:'見学・研修',prep:'準備・記録',other:'事務',meeting:'面談',break:'休憩'};
 const formKey=f=>location.hash+'|'+f.dataset.form+'|'+(f.dataset.id||'');
 export function captureEmployment(){
  document.querySelectorAll('form[data-form^="em-"],form[data-form^="wk-"]').forEach(f=>drafts.set(formKey(f),[...f.elements].filter(e=>e.name).map(e=>({name:e.name,value:e.value,checked:e.checked,type:e.type}))));
@@ -456,7 +456,7 @@ const workMinutes=list=>(list||[]).filter(x=>x.kind!=='break').reduce((n,x)=>n+t
 const hmJ=n=>n<60?n+'分':Math.floor(n/60)+'時間'+(n%60?n%60+'分':'');
 const shiftSpan=list=>list?.length?list[0].start+'〜'+list[list.length-1].end:'';
 const shiftDay=(d,n)=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);};
-const KIND_TAG={lesson:'',prep:'gray',other:'gray',meeting:'',break:'warn'};
+const KIND_TAG={lesson:'',observe:'',prep:'gray',other:'gray',meeting:'',break:'warn'};
 function shiftSummary(esc,list,badge){
  if(!list?.length)return '';
  return '<div class="shift-head"><div><div class="shift-time">'+esc(shiftSpan(list))+'</div><div class="small muted">勤務 '+esc(hmJ(workMinutes(list)))+'（休憩を除く）</div></div>'+(badge||'')+'</div>'+
