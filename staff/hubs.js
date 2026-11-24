@@ -1,7 +1,7 @@
 // スタッフの「月の仕事」と「設定」（docs/UX_STRUCTURE.md 3）。設定は アカウント・教室の運営（時給・授業の種類）・システム（スタッフ・移行）。
 // 月の仕事は、月の流れの順（前月分の請求 → 翌月の受講計画書 → 翌月の予定表 → 前月分の給与）に、どこまで済んだかを出す（API monthly/overview）。
 // 1 つの仕事が 1 枚の白い枠。上の行（色つきのアイコン・名前・時期）を押すとその画面へ。今の時期の枠は青い縁。
-import { ICON } from '/staff/ui.js?v=20261025-layout';
+import { ICON } from '/staff/ui.js?v=20261124-noauto';
 
 let overview = null;
 export function resetMonthly() { overview = null; }

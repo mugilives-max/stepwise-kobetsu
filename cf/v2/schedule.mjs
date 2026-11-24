@@ -7,7 +7,7 @@ import { familyTarget, targetRefs } from '../../assets/v2/family-target.js';
 // - 講師: 自分の担当の授業を見る・実施済みにする・自分の休みを登録する
 // - 保護者: 予定を見る、確認待ちの授業に「この日程で大丈夫」（確定）、「変更・お休みの連絡」、予定の共有（テスト・行事・授業ができない日）
 // - 生徒: 予定を見る、「変更・お休みの連絡」（許されていれば）、予定の共有
-// - 毎日8時10分: 締め切りを過ぎた確認待ちを確定する（autoConfirm。締め切りを付けていた前からの授業だけ）
+// - 締め切りで自動に確定することはしない（2026-10-27 本人。前からの締め切りつきの授業も、2026-11-24 本人「自動確定しないようにしましょう」で処理ごと外した）。確定は代表が押すか、保護者の「この日程で大丈夫」
 // 2通り（2026-10-27 本人「大雑把に言えば２通りでいい…LINEとかで日程の調整をしたら、両者の合意が取れたらそれを塾側がシステムに反映する。あるいは、既に合意されている日程をシステムからリンクを送って…承認お願いします…スムーズであるというのが何よりも大事」）:
 //   ① LINE・対面で合意した日時を、塾が「確定」で入れる（send: 'decide'）
 //   ② 塾が日程を送り、保護者が保護者ページで「承認する」（send: 'ask'。締め切り・自動確定なし）
@@ -237,29 +237,6 @@ export async function checkConflicts(c, candidates, { force, exceptId = '', more
 async function teacherStudentIds(c, staffId) {
   const today = todayJst(c.now);
   return (await c.db.prepare('select distinct studentId from lessons where staffId = ? and date between ? and ?').bind(staffId, addDays(today, -90), addDays(today, 90)).all()).results.map(r => r.studentId);
-}
-
-// ---- 毎日8時10分（Worker の定期実行）: 締め切りを過ぎた確認待ちを確定する（調整中は締め切りがないので確定しない） ----
-export async function autoConfirm(c) {
-  const today = todayJst(c.now);
-  const due = (await c.db.prepare(`select l.*, s.familyName, s.givenName from lessons l join students s on s.id = l.studentId
-    where l.status = 'proposed' and l.askedAt <> '' and l.confirmBy <> '' and l.confirmBy < ? and l.date >= ?
-    and not exists (select 1 from lessonRequests r where r.lessonId = l.id and r.status = 'open' and r.kind = 'move') order by l.date, l.start`).bind(today, today).all()).results;
-  const byStudent = {};
-  for (const l of due) {
-    if (!['sent','external'].includes(l.noticeState) || !l.noticeAt || l.confirmBy < addDays(todayJst(Date.parse(l.noticeAt)),3)) continue;
-    const saved=await c.db.prepare("update lessons set status = 'decided', decidedAt = ?, decidedBy = 'system:auto', agreement = ?, updatedAt = ?, version = version + 1 where id = ? and version = ? and status = 'proposed' and noticeState in ('sent','external') and not exists (select 1 from lessonRequests where lessonId = lessons.id and status = 'open')")
-      .bind(iso(c.now),'締め切り（'+l.confirmBy+'）までに連絡なし',iso(c.now),l.id,l.version).run();
-    if(!saved.meta?.changes)continue;
-    const marker=await calendarEffect(c,'create',l,fullName(l));
-    await c.db.prepare('update lessons set calendarEventId = ? where id = ?').bind(marker,l.id).run();
-    (byStudent[l.studentId] = byStudent[l.studentId] || []).push(l);
-  }
-  for (const [sid, list] of Object.entries(byStudent)) {
-    await familyNotice(c, sid, '授業の日時が確定しました', `${fullName(list[0])}さんの次の授業の日時が確定しました（締め切りまでにご連絡がなかったため）。\n${list.map(lessonLine).join('\n')}\n変更・お休みは、授業の前日23時までにご連絡ください。`, familyTarget('schedule',{student:sid,month:list[0].date.slice(0,7)}),{type:'lesson',targets:list.map(l=>({id:l.id,version:l.version+1}))});
-  }
-  if (Object.keys(byStudent).length) { c.actor = { kind: 'system', id: 'autoConfirm' }; await audit(c, 'autoConfirm', '', { lessons: Object.values(byStudent).reduce((n,ls)=>n+ls.length,0) }); }
-  return { confirmed: Object.values(byStudent).reduce((n,ls)=>n+ls.length,0), students: Object.keys(byStudent).length };
 }
 
 // ---- 生徒・保護者からの「変更・お休みの連絡」 ----
@@ -506,10 +483,20 @@ export const scheduleRoutes = {
     // 下書きと調整中（今日以降）は、表示している月に限らず全部（「対応すること」で選んで、見せる・確認をお願いする）
     const heldAll = manager ? (await c.db.prepare("select * from lessons where status = 'held' and date >= ? order by date, start").bind(todayJst(c.now)).all()).results : [];
     const adjustingAll = manager ? (await c.db.prepare("select * from lessons where status = 'proposed' and askedAt = '' and date >= ? order by date, start").bind(todayJst(c.now)).all()).results : [];
+    // まだ確定していない授業のうち、5日以内に来るものと、日付を過ぎたもの（調整中・確認待ち）。自動では確定も実施済みにもならず、請求・給与に入らないので、代表が確定するか動かす（2026-11-24 本人「自動確定しないようにしましょう」）
+    const unsettledAll = manager ? (await c.db.prepare("select * from lessons where status = 'proposed' and date <= ? order by date, start").bind(addDays(todayJst(c.now), 5)).all()).results : [];
+    // 授業を作るときの初期値: 生徒ごとに、この120日の授業の曜日・時刻・長さ・科目・形式・担当（新しいものから。同じ曜日・時刻・科目は1つ）
+    const usual = {};
+    if (manager) for (const l of (await c.db.prepare("select studentId, date, start, minutes, subject, kind, deliveryMode, staffId from lessons where status in ('proposed', 'decided', 'done') and kind <> '体験' and date >= ? order by date desc, start").bind(addDays(todayJst(c.now), -120)).all()).results) {
+      const dow = new Date(l.date + 'T00:00:00Z').getUTCDay(), list = usual[l.studentId] = usual[l.studentId] || [];
+      if (!list.some(x => x.dow === dow && x.start === l.start && x.subject === l.subject)) list.push({ dow, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind, deliveryMode: l.deliveryMode, staffId: l.staffId || '' });
+    }
     return {
       from, to, today: todayJst(c.now),
       heldAll: heldAll.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note })),
       adjustingAll: adjustingAll.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note })),
+      unsettledAll: unsettledAll.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note })),
+      usual,
       lessons: lessons.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note, agreement: l.agreement || '', decidedBy: l.decidedBy || '', requests: requests.filter(r => r.lessonId === l.id).map(requestView) })),
       openRequests: openRequests.map(r => ({ ...requestView(r), studentId: r.studentId, studentName: nameOf[r.studentId] || '', date: r.date, start: r.start, subject: r.subject, lessonStatus: r.lessonStatus })),
       events: events.map(e => ({ ...eventView(e), studentName: nameOf[e.studentId] || '' })),

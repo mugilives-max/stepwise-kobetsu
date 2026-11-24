@@ -19,8 +19,8 @@ export const homeRoutes = {
       gradesRoutes['grades/overview'](c, b),
       manager ? billingRoutes['billing/fees/list'](c, b) : null,
       manager ? c.db.prepare("select count(*) n from planLines where status = 'proposed'").first() : null,
-      // 調整中のまま 5 日以内に来る授業（確認をお願いするか、合意を記録して確定する。規約 r9 第15条）
-      manager ? c.db.prepare("select count(*) n from lessons where status = 'proposed' and askedAt = '' and date between ? and ?").bind(today, addDays(today, 5)).first() : null,
+      // まだ確定していない授業（調整中・確認待ち）のうち、5 日以内に来るものと日付を過ぎたもの。自動では確定も実施済みにもならないので、代表が確定するか動かす（規約 r9 第15条。2026-11-24 本人「自動確定しないようにしましょう」）
+      manager ? c.db.prepare("select count(*) n from lessons where status = 'proposed' and date <= ?").bind(addDays(today, 5)).first() : null,
     ]);
     const failedEffects = manager ? await failedEffectsCount(c.db, c.now) : 0;
     // アラート（未公開・重複。cf/v2/alerts.mjs）: 対応することより上に出す。教室管理者だけ
@@ -29,7 +29,7 @@ export const homeRoutes = {
     const add = (key, label, count, link, note = '') => { if (count) todo.push({ key, label, count, link, note }); };
     // 予定の画面の「対応すること」を開いた状態で（2026-10-30 本人「押しても、カレンダーに飛ぶだけ…どんな連絡が来ているのか分からない」）
     if (manager) add('requests', '生徒・保護者からの連絡', range.openRequests.length, '#schedule/todo', '変更・お休み・キャンセル');
-    if (manager && near) add('adjusting', '調整中のまま近づいている授業', near.n, '#schedule/todo', '5日以内。確認をお願いするか、合意を記録して確定');
+    if (manager && near) add('unsettled', 'まだ確定していない授業', near.n, '#schedule/todo', '5日以内と、日付を過ぎたもの');
     // 授業記録は努力義務（2026-10-27 本人「授業記録はあくまで努力義務程度に抑えておこうかな。もう管理の方で手間がかかってしまって、逆にシステムに苦しめられています」）: 書いていない記録は数えない。書きかけ（下書き）だけ出す
     add('records', '書きかけの授業記録', pending.lessons.filter(l => l.draft).length, '#records', '');
     add('handover', '読んでいない引き継ぎメモ', pending.unreadHandover, '#records');

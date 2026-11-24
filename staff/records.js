@@ -1,7 +1,7 @@
 // スタッフの画面: 授業記録（4段目）。記録待ち・宿題の確認待ち・記録を書く画面・引き継ぎメモ。
 // 講師は自分の担当の授業と担当の生徒だけ。教室管理者はすべて。
 import { mdw, endOf } from '/assets/v2/schedule-view.js?v=20261028-r16b';
-import { sheet, rowButton, rowLink, slider, iconBox, miniIcon } from '/staff/ui.js?v=20261025-layout';
+import { sheet, rowButton, rowLink, slider, iconBox, miniIcon } from '/staff/ui.js?v=20261124-noauto';
 import { hwText } from '/assets/v2/learning-view.js?v=20261028-r16b';
 
 let pending = null, reported = null, rec = null, recFor = '', hwRows = null, rgRows = null, hwOpen = '', panel = '';
@@ -96,13 +96,13 @@ export function recordPage(ctx, lessonId) {
   // 今日の授業
   const range = (rgRows || []).filter(b => blockLine(b)).map(b => `${b.unit.trim() ? `<b>${esc(b.unit.trim())}</b> ` : ''}${esc(b.items.map(itemLine).filter(Boolean).join('、'))}`).join(' / ');
   h += row('range', '範囲', range, '単元・教材とページ');
-  h += slider(esc, { name: 'note.understanding', label: '理解度', value: n.understanding, options: CHOICES.understanding.map(([v]) => [v, v]).reverse(), compact: true, icon: 'understanding' });
+  h += slider(esc, { name: 'note.understanding', label: '理解度', value: n.understanding, options: CHOICES.understanding.map(([v, t]) => [v, t.replace(/^\d /, '')]).reverse(), compact: true, icon: 'understanding' }); // 目盛りの意味を値の欄に（「4」ではなく「だいたい分かっている」。2026-11-24 本人の承認「点検の 11」）
   h += `<label class="rec-line rec-text">${iconBox('comment', 'コメント')}<textarea class="grow" name="comment" maxlength="2000" rows="2" placeholder="授業の様子（公開するときは必須）">${esc(r.comment)}</textarea></label>`;
   // 今日出す宿題・次回へ（押すと開く）
   const hw = hwRows.filter(x => hwText(x).trim());
   // 宿題: 前回の宿題は ○△× と、まだ見ていない数。今日出す宿題は鉛筆と件数（文で読まなくてよいように）
   const cnt = v => checks.filter(x => curCheck(x) === v).length;
-  const hwSum = (checks.length ? `<span class="mk done">○${cnt('done')}</span><span class="mk partial">△${cnt('partial')}</span><span class="mk notDone">×${cnt('notDone')}</span>${unchecked ? `<span class="mk todo">未${unchecked}</span>` : ''}` : '')
+  const hwSum = (checks.length ? `<span class="mk done">○${cnt('done')}</span><span class="mk partial">△${cnt('partial')}</span><span class="mk notDone">×${cnt('notDone')}</span>${unchecked ? `<span class="mk todo">未確認${unchecked}</span>` : ''}` : '')
     + (hw.length ? `<span class="mk today">${miniIcon('pencil', true, '今日の宿題')}${hw.length}</span>` : checks.length ? '' : '');
   h += row('hw', '宿題', hwSum, `出す宿題（次の${esc(l.subject)} ${due}まで）`);
   // 次回へ: 次回やること・保護者への連絡・メモ を、書いてあれば色つきのアイコンで

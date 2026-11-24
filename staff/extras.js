@@ -1,7 +1,7 @@
 // スタッフの画面: 設定の下の「共通規約」（#terms）と「送信の記録」（#effects）。教室管理者だけ。
 // 共通規約: 今の版（版・名前・全文のリンク・適用日・説明）を決める。家族ごとの同意の状態と記録。
 // 送信の記録: 送れなかったメール・カレンダー（失敗・止まっているもの）を送り直す・取り下げる。最近送ったものも見える。
-import { sheet, ICON } from '/staff/ui.js?v=20261025-layout';
+import { sheet, ICON } from '/staff/ui.js?v=20261124-noauto';
 
 let termsStep = '', termsFams = null, termsSite = null, termsPick = []; // 共通規約: '' | 'decide'（使う規約を決める確認）| 'request'（同意をお願いする確認）。termsPick: お願いする家族
 let terms = null, effects = null, effOpen = 0, backups = null, effTab = 'mail'; // effTab: 送信の記録のタブ（mail / calendar）

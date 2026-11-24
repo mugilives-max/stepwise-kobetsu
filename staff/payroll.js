@@ -1,6 +1,6 @@
 // スタッフの画面: 給与（7段目。講師は雇用）。#payroll と、設定の「時給と源泉徴収」（#rates）。
 // 教室管理者: 月ごとの講師の給与明細（見込み・確定・支払い）、調整。時給と源泉徴収の欄（甲欄・乙欄）は設定の下。講師: 自分の給与明細だけ（印刷・PDF で保存できる）。
-import { sheet, rowButton } from '/staff/ui.js?v=20261025-layout';
+import { sheet, rowButton } from '/staff/ui.js?v=20261124-noauto';
 let month = '', list = null, open = '', detail = null, rates = null, mine = null, rateOpen = '';
 export function leavePayroll() { open = ''; rateOpen = ''; }
 export function resetPayroll() { list = null; detail = null; rates = null; mine = null; open = ''; rateOpen = ''; }
