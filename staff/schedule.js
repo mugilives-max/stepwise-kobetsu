@@ -27,6 +27,8 @@ export function schedulePick(id, on) { if (on) unpicked.delete(id); else unpicke
 // 下書き（今日以降は全部。古い応答なら表示中の月の分）と、調整中（今日以降は全部）
 const heldLessons = () => data.heldAll || data.lessons.filter(l => l.status === 'held');
 const adjustingLessons = () => data.adjustingAll || data.lessons.filter(l => l.status === 'proposed' && !l.asked && l.date >= data.today);
+// まだ確定していない授業のうち、確認待ちで 5 日以内のものと、日付を過ぎたもの（調整中で今日以降のものは「調整中」にまとめて出す）。自動では確定しない（2026-11-24 本人）
+const unsettledLessons = () => (data.unsettledAll || []).filter(l => l.asked || l.date < data.today);
 const soon = l => l.date <= addDays(data.today, 5); // 5 日以内（調整中のままなら確認をお願いするか、合意を記録して確定）
 // 月ごとに読んだ予定をとっておく（スワイプで月を変えたとき、すぐ出せるように。前後の月は先に読んでおく）。予定を変えたら捨てる
 let cache = {}, swipeAt = 0, slideIn = '', gradeOf = {};
@@ -77,7 +79,7 @@ function monthPage(ctx, me, r) {
   const nameOf = Object.fromEntries(data.students.map(s => [s.id, s.name])), staffOf = Object.fromEntries(data.staff.map(s => [s.id, s.name])), short = shortNames();
   const held = {}; heldLessons().forEach(l => { held[l.studentId] = (held[l.studentId] || 0) + 1; });
   const adjusting = {}; adjustingLessons().forEach(l => { adjusting[l.studentId] = (adjusting[l.studentId] || 0) + 1; });
-  const todo = manager ? data.openRequests.length + new Set(Object.keys(held).concat(Object.keys(adjusting))).size : 0;
+  const todo = manager ? data.openRequests.length + new Set(Object.keys(held).concat(Object.keys(adjusting))).size + unsettledLessons().length : 0;
   // 上の帯: 月の切り替え・今日・対応すること・作る
   let h = `<div class="sch-bar"><button class="icon" data-action="sch-month" data-n="-1" aria-label="前の月">‹</button><strong class="sch-month">${Number(month.slice(0, 4))}年${Number(month.slice(5))}月</strong><button class="icon" data-action="sch-month" data-n="1" aria-label="次の月">›</button>
     <button class="small-btn" data-action="sch-today">今日</button><button class="small-btn" data-action="sch-reload"${loading ? ' disabled' : ''}>${loading ? '読み込み中' : '更新'}</button><span style="flex:1"></span>
@@ -316,6 +318,8 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
       <div class="small">${esc(r.note || '')}<span class="muted">（${r.fromKind === 'family' ? '保護者' : r.fromKind === 'student' ? '生徒' : 'スタッフ'}・${esc(r.receivedAt.slice(5, 16).replace('T', ' '))}）</span></div>
       ${r.kind === 'cancel' ? `<div class="small muted">${rateRule(r) ? 'キャンセル料は連絡の時刻で計算済み（請求）' : 'キャンセル料は請求で決める'}</div>` : ''}</div>
       <div class="row"><button data-action="sch-goto" data-date="${r.date}" data-id="${esc(r.lessonId || '')}">授業を開く</button><button data-action="sch-resolve" data-id="${esc(r.id)}"${ctx.dis()}>済みにする</button></div></div>`).join('') + '</div>' : '')
+      + (unsettledLessons().length ? `<h2${data.openRequests.length ? '' : ' style="margin-top:0"'}>まだ確定していない授業</h2><div class="list">` + unsettledLessons().map(l => `<div><div><strong>${esc(l.studentName)}</strong> ${mdw(l.date)} ${l.start}〜${endOf(l.start, l.minutes)} ${esc(l.subject)} <span class="tag ${l.date < data.today ? 'danger' : 'warn'}">${l.date < data.today ? '日付を過ぎた' : '確認待ち'}</span></div>
+      <div class="row"><button data-action="sch-goto" data-date="${l.date}" data-id="${esc(l.id)}">授業を開く</button></div></div>`).join('') + '</div>' : '')
       + (Object.keys(held).length ? `<h2>下書き</h2>` + Object.keys(held).map(sid => stageGroup(ctx, sid, nameOf, 'held')).join('') : '')
       + (Object.keys(adjusting).length ? `<h2>調整中</h2>` + Object.keys(adjusting).map(sid => stageGroup(ctx, sid, nameOf, 'adjusting')).join('') : '');
   } else if (sheet.kind === 'line') {
@@ -351,15 +355,40 @@ function decideForm(ctx, l) {
 const minutesOptions = v => [30, 45, 60, 90, 120, 150, 180, 210, 240, 270, 300, 360, 390, 420, 480].map(m => `<option value="${m}"${m === Number(v) ? ' selected' : ''}>${m >= 120 ? `${m}分（${Math.floor(m / 60)}時間${m % 60 ? m % 60 + '分' : ''}）` : m + '分'}</option>`).join('');
 const staffOptions = (ctx, v) => '<option value="">未定</option>' + data.staff.filter(s => s.teacher).map(s => `<option value="${ctx.esc(s.id)}"${s.id === v ? ' selected' : ''}>${ctx.esc(s.name)}</option>`).join('');
 const kindOptions = (ctx, v) => [...new Set([...data.kinds, ...(v ? [v] : [])])].map(k => `<option${k === v ? ' selected' : ''}>${ctx.esc(k)}</option>`).join('');
+// 授業を作るときの初期値（2026-11-24 本人の承認「点検の 21」）: その生徒のこの120日の授業から、同じ曜日でその日にまだ入っていない時刻の授業。同じ曜日がなければいちばん新しい授業
+function usualFor(sid, date) {
+  const slots = (data.usual || {})[sid] || [];
+  if (!slots.length) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return slots[0];
+  const dow = new Date(date + 'T00:00:00Z').getUTCDay(), same = slots.filter(x => x.dow === dow).sort((a, b) => a.start.localeCompare(b.start));
+  const taken = new Set(data.lessons.filter(l => l.studentId === sid && l.date === date && ['held', 'proposed', 'decided', 'done'].includes(l.status)).map(l => l.start));
+  return same.find(x => !taken.has(x.start)) || same[0] || slots[0];
+}
+const FILL = ['start', 'minutes', 'subject', 'kind', 'deliveryMode', 'staffId'];
+// 生徒か日付を変えたら、自分で変えていない欄だけ入れ直す（staff/app.js の change から）
+export function scheduleCreateChange(el) {
+  const f = el.closest('form[data-form="sch-create"]');
+  if (!f || !data) return;
+  if (!['studentId', 'date'].includes(el.name)) { if (FILL.includes(el.name)) f.dataset['set' + el.name] = '1'; return; }
+  const u = usualFor(f.elements.studentId.value, f.elements.date.value);
+  if (!u) return;
+  for (const k of FILL) {
+    const input = f.elements[k], v = String(u[k] ?? '');
+    if (!input || f.dataset['set' + k] || (k === 'kind' && ![...input.options].some(o => o.value === v)) || (k === 'staffId' && ![...input.options].some(o => o.value === v))) continue;
+    input.value = v;
+  }
+}
 function createForm(ctx, me) {
   const { esc } = ctx, past = !!sel && sel < data.today;
+  const first = data.students.find(x => !x.trial) || data.students[0], u = first ? usualFor(first.id, sel) || {} : {};
+  const staffPick = u.staffId && data.staff.some(x => x.id === u.staffId && x.teacher) ? u.staffId : me.id;
   return `<form class="stack" data-form="sch-create" style="margin:0">
-    <label>生徒<select name="studentId" required>${data.students.map(s => `<option value="${esc(s.id)}"${s.trial ? ' data-trial="1"' : ''}>${esc(s.name)}${s.trial ? '（体験）' : ''}</option>`).join('')}</select></label>
+    <label>生徒<select name="studentId" required>${data.students.map(s => `<option value="${esc(s.id)}"${s.trial ? ' data-trial="1"' : ''}${first && s.id === first.id ? ' selected' : ''}>${esc(s.name)}${s.trial ? '（体験）' : ''}</option>`).join('')}</select></label>
     <p class="small muted trial-hint">体験は無料。そのまま確定（お知らせなし）</p>
-    <div class="row"><label style="flex:1">日付<input type="date" name="date" value="${sel || ''}" required></label><label style="flex:1">開始<input type="time" name="start" value="17:00" step="300" required></label><label style="flex:1">長さ<select name="minutes">${minutesOptions(90)}</select></label></div>
-    <div class="row"><label style="flex:1">科目<input name="subject" maxlength="30" required placeholder="数学"></label><label style="flex:1">種類<select name="kind">${kindOptions(ctx, '通常')}</select></label>
-      <label style="flex:1">形式<select name="deliveryMode"><option value="in_person">対面</option><option value="online">オンライン</option></select></label></div>
-    <div class="row"><label style="flex:1">担当<select name="staffId">${staffOptions(ctx, me.id)}</select></label><label style="flex:1">くり返し<select name="repeat">${[1, 2, 3, 4, 5, 8, 12].map(n => `<option value="${n}">${n === 1 ? 'この日だけ' : '毎週×' + n + '回'}</option>`).join('')}</select></label></div>
+    <div class="row"><label style="flex:1">日付<input type="date" name="date" value="${sel || ''}" required></label><label style="flex:1">開始<input type="time" name="start" value="${esc(u.start || '17:00')}" step="300" required></label><label style="flex:1">長さ<select name="minutes">${minutesOptions(u.minutes || 90)}</select></label></div>
+    <div class="row"><label style="flex:1">科目<input name="subject" maxlength="30" required placeholder="数学" value="${esc(u.subject || '')}"></label><label style="flex:1">種類<select name="kind">${kindOptions(ctx, data.kinds.includes(u.kind) ? u.kind : '通常')}</select></label>
+      <label style="flex:1">形式<select name="deliveryMode"><option value="in_person">対面</option><option value="online"${(u.deliveryMode || (first && first.deliveryMode)) === 'online' ? ' selected' : ''}>オンライン</option></select></label></div>
+    <div class="row"><label style="flex:1">担当<select name="staffId">${staffOptions(ctx, staffPick)}</select></label><label style="flex:1">くり返し<select name="repeat">${[1, 2, 3, 4, 5, 8, 12].map(n => `<option value="${n}">${n === 1 ? 'この日だけ' : '毎週×' + n + '回'}</option>`).join('')}</select></label></div>
     ${past ? '<input type="hidden" name="send" value="done"><p class="small muted">実施済みとして登録します。</p>'
       : '<div class="send-seg" role="radiogroup" aria-label="入れ方"><label><input type="radio" name="send" value="decide" checked> 確定で入れる<small>LINE・対面で合意した</small></label><label><input type="radio" name="send" value="ask"> 保護者に承認をお願いする<small>メールで日程を送る</small></label></div>'}
     <div class="row"><button class="primary"${ctx.dis()}>作る</button></div></form>`;

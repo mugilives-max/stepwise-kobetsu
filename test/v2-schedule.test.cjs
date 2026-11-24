@@ -122,25 +122,24 @@ test('parents: お休み before 23:00 the day before is free and immediate; afte
   assert.equal(back.lesson.status, 'decided', '開始前なら取り下げて元に戻せる');
 });
 
-test('autoConfirm (no longer run at night since 2026-10-27) decides 仮予定 asked with a deadline once, but not ones with an open date-change request', async () => {
-  const { h, auth, parent, lesson } = await world();
-  await h.ok('schedule/lessons/create', { ...lesson, date: '2026-10-09' }); await h.ok('schedule/lessons/create', { ...lesson, date: '2026-10-08' });
-  const second = lessonsOf(h).find(l => l.date === '2026-10-09');
-  await h.ok('family/lessons/request', { auth: parent, lessonId: second.id, kind: 'move', note: '別の日に' });
-  h.db2._sqlite.prepare("update lessons set noticeState = 'external', noticeAt = askedAt, confirmBy = '2026-10-05' where askedAt <> ''").run(); // synthetic delivered notice with an old deadline
-  const { autoConfirm } = await import('../cf/v2/schedule.mjs'), { recordEffects } = await import('../cf/v2/effects.mjs');
-  const runV2Scheduled = async (env, now) => { const c = { db: env.DB2, env, now, effects: [], actor: { kind: 'system', id: 'test' } }; const r = await autoConfirm(c); await recordEffects(env.DB2, c.effects, now); return r; };
+test('lessons asked with an old deadline stay proposed after the deadline (no automatic confirmation, 2026-11-24 本人「自動確定しないようにしましょう」); the owner sees them as unsettled', async () => {
+  const { h, auth, lesson } = await world();
+  await h.ok('schedule/lessons/create', { ...lesson, date: '2026-10-08' });
+  h.db2._sqlite.prepare("update lessons set noticeState = 'external', noticeAt = askedAt, confirmBy = '2026-10-05' where askedAt <> ''").run(); // 前に締め切りを付けて送った授業
+  const sched = await import('../cf/v2/schedule.mjs');
+  assert.equal(sched.autoConfirm, undefined, '締め切りで確定する処理そのものがない');
   const { runV2Scheduled: nightly } = await import('../cf/v2/index.mjs');
-  assert.equal((await nightly(h.env, Date.parse('2026-10-06T00:10:00+09:00'))).confirmed, 0, '夜の定期実行では確定しない');
-  assert.equal((await runV2Scheduled(h.env, Date.parse('2026-10-05T00:10:00+09:00'))).confirmed, 0, '締め切りの日のうちは決めない');
-  const r = await runV2Scheduled(h.env, Date.parse('2026-10-06T00:10:00+09:00'));
-  assert.deepEqual([r.confirmed, r.students], [1, 1]);
-  assert.deepEqual(lessonsOf(h).map(l => [l.date, l.status, l.decidedBy]), [['2026-10-08', 'decided', 'system:auto'], ['2026-10-09', 'proposed', '']]);
-  assert.equal((await runV2Scheduled(h.env, Date.parse('2026-10-07T00:10:00+09:00'))).confirmed, 0);
-  const done = h.mails().filter(m => m.subject.includes('授業の日時が確定しました'));
-  assert.equal(done.length, 1);
-  assert.match(done[0].body, /10\/8\(木\) 17:00〜18:00 数学/, '何が確定したかを書く');
-  assert.equal(lessonsOf(h).find(l => l.date === '2026-10-08').agreement, '締め切り（2026-10-05）までに連絡なし');
+  for (const at of ['2026-10-06T08:10:00+09:00', '2026-10-09T08:10:00+09:00']) await nightly(h.env, Date.parse(at));
+  assert.deepEqual(lessonsOf(h).map(l => [l.date, l.status]), [['2026-10-08', 'proposed']], '締め切りを過ぎても、授業の日を過ぎても確認待ちのまま');
+  assert.equal(h.mails().filter(m => m.subject.includes('授業の日時が確定しました')).length, 0);
+  h.clock = Date.parse('2026-10-09T09:00:00+09:00');
+  const range = await h.ok('schedule/staff/range', { auth });
+  assert.deepEqual(range.unsettledAll.map(l => [l.date, l.status]), [['2026-10-08', 'proposed']], '過ぎた確認待ちは代表の「対応すること」に出す');
+  const home = await h.ok('home/today', { auth });
+  assert.equal(home.todo.find(t => t.key === 'unsettled').count, 1);
+  // 授業を作るときの初期値（点検の 21）: 生徒のこの120日の授業の曜日・時刻・科目
+  const slot = range.usual[lesson.studentId][0];
+  assert.deepEqual([slot.dow, slot.start, slot.subject, slot.minutes], [4, lesson.start, lesson.subject, lesson.minutes]);
 });
 
 test('teachers see only their own lessons; students use their link; parents can switch off the student’s own changes', async () => {

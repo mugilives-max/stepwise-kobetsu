@@ -12,7 +12,7 @@ import { esc } from '/assets/v2/api.js';
 import { mdw, endOf, STATUS, REQUEST, choiceOf, EVENT_KIND, eventForm } from '/assets/v2/schedule-view.js?v=20261028-r16b';
 import { hwText, hwSubject } from '/assets/v2/learning-view.js?v=20261028-r16b';
 import { partText } from '/assets/v2/cancel-rate.js?v=20261028-r16b';
-import { sheet, ICON } from '/staff/ui.js?v=20261025-layout';
+import { sheet, ICON } from '/staff/ui.js?v=20261124-noauto';
 import { formOf, subjectGroups, subjectInfoHtml, formsText } from '/assets/v2/plan-view.js?v=20261027-r15';
 
 export const yen = n => Number(n || 0).toLocaleString('ja-JP') + '円';
@@ -95,7 +95,6 @@ export function lessonSheet(l, state, { names = {}, canRequest = true, canAgree 
   const title = `${mdw(l.date)} ${l.start}〜${endOf(l.start, l.minutes)}`;
   const req = openRequest(l);
   let body = `<div class="ls-head"><strong>${names[l.studentId] ? esc(names[l.studentId]) + '　' : ''}${esc(l.subject)}${l.kind && l.kind !== '通常' ? `（${esc(l.kind)}）` : ''}</strong><span class="small muted">${l.deliveryMode === 'online' ? 'オンライン' : '教室で'}${l.minutes ? `・${l.minutes}分` : ''}</span><span class="tags">${statusText(l).join('') || '<span class="tag">確定</span>'}</span></div>`;
-  if (l.status === 'proposed' && l.asked && automaticDeadline(l)) body += `<p class="small muted" style="margin:0 0 8px">${md(l.confirmBy)}までにご連絡がなければ、この日時で確定します。</p>`;
   if (l.meetUrl && l.status === 'decided') body += `<a class="btn wide" href="${esc(l.meetUrl)}" target="_blank" rel="noopener">${picon('video')} Meet に参加する</a>`;
   if (req) {
     body += `<div class="ls-req"><div><b>${REQUEST[req.kind]}</b>${req.note ? `<div class="small muted">${esc(req.note)}</div>` : ''}</div>${canRequest ? `<button data-action="withdraw" data-id="${esc(req.id)}"${busy ? ' disabled' : ''}>連絡を取り下げる</button>` : ''}</div>`;

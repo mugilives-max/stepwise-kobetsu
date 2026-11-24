@@ -139,7 +139,7 @@ async function noticePlan(c, b) {
     }
     const bys = confirmByFor(mine.map(l => l.date), today, '');
     mine.forEach((l, i) => targets.push({ lessonId: l.id, version: l.version, from: l.status, student: studentLabel(s), date: l.date, start: l.start, end: endOf(l.start, l.minutes), subject: l.subject, kind: l.kind, action: 'propose', becomes: 'proposed', stage: 'asking', confirmBy: bys[i],
-      effect: bys[i] ? `確認待ちとして保護者ページに出す（${mdw(bys[i])}までに連絡がなければ確定。保護者の「この日程で大丈夫」でその場で確定）` : '確認待ちとして保護者ページに出す（日が近いので締め切りなし。保護者の「この日程で大丈夫」か、管理画面での確定（合意の記録つき）で決まる）' }));
+      effect: bys[i] ? `確認待ちとして保護者ページに出す（保護者の「この日程で大丈夫」で確定。自動では確定しない）` : '確認待ちとして保護者ページに出す（日が近いので締め切りなし。保護者の「この日程で大丈夫」か、管理画面での確定（合意の記録つき）で決まる）' }));
     const willSend = !!s.familyEmail && s.familyStatus === 'active' && !s.familyTestOnly && !s.testOnly;
     const reason = willSend ? '' : !s.familyEmail ? '家族のメールが無い' : s.familyStatus !== 'active' ? '保護者ページの登録がまだ' : 'テスト用の家族（送らない）';
     const body = askText(fullName(s), mine.map((l, i) => ({ ...l, confirmBy: bys[i] })));

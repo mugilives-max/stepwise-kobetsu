@@ -157,12 +157,13 @@ test('保護者の「承認する」: 見ていた確認待ち（id と版）を
   assert.equal((await h.call('student/lessons/agree', { k, lessons: [pick(b)] })).ok, false);
 });
 
-test('スタッフの「今日」: 調整中のまま 5 日以内に来る授業を「対応すること」に出す', async () => {
+test('スタッフの「今日」: まだ確定していない授業（調整中・確認待ち）のうち 5 日以内に来るものを「対応すること」に出す', async () => {
   const { h, auth, L } = await world();
   await h.ok('schedule/lessons/create', { ...L, date: '2026-10-05', send: 'show' });
+  await h.ok('schedule/lessons/create', { ...L, date: '2026-10-05', start: '19:00', send: 'ask' });
   await h.ok('schedule/lessons/create', { ...L, date: '2026-10-20', send: 'show' });
   const t = await h.ok('home/today', { auth });
-  assert.deepEqual(t.todo.filter(x => x.key === 'adjusting').map(x => x.count), [1]);
+  assert.deepEqual(t.todo.filter(x => x.key === 'unsettled').map(x => x.count), [2]);
 });
 
 // 2通り（2026-10-27 本人「LINEとかで…合意が取れたらそれを塾側がシステムに反映する。あるいは…リンクを送って…承認お願いします」

@@ -6,7 +6,7 @@ import { call, esc, liveState } from '/assets/v2/api.js';
 import { gradesView, gradesClickShared, uploadFile, openFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261103-shortbars2';
 import { EVENT_KIND } from '/assets/v2/schedule-view.js?v=20261028-r16b';
-import { lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261114-newformat';
+import { lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261124-noauto';
 
 const app = document.getElementById('app'), nav = document.getElementById('nav');
 const KEY = 'sw2_student_k';
@@ -79,8 +79,9 @@ function render() {
     if (needCal(cal.month)) h += loadingHtml;
     else {
       const d = calData[cal.month], lessons = d.lessons.filter(l => l.status !== 'held'), events = d.events;
-      const kari = lessons.filter(l => l.status === 'proposed' && l.confirmBy);
-      if (kari.length) h += `<p class="notice small" style="margin:0 0 6px">確認待ち ${kari.length}件・連絡がなければ締め切りで決まります</p>`;
+      // 自動では決まらない（2026-11-24 本人「自動確定しないようにしましょう」）。保護者の承認を待っている授業の数だけ（これからのもの）
+      const kari = lessons.filter(l => l.status === 'proposed' && l.asked && l.date >= sched.today);
+      if (kari.length) h += `<p class="notice small" style="margin:0 0 6px">保護者の承認待ち ${kari.length}件</p>`;
       const cell = date => { const ls = lessons.filter(l => l.date === date && l.status in RANK).sort((a, b) => a.start.localeCompare(b.start));
         return { lines: events.filter(e => e.date <= date && date <= e.dateTo).map(e => `<span class="bar ${e.kind === 'unavailable' ? 'off' : e.kind}">${esc(e.kind === 'test' && e.title ? shortTestTitle(e.title) : e.title || EVENT_KIND[e.kind])}</span>`).concat(ls.map(l => `<span class="nm t2 r${RANK[l.status]}"><small class="tm">${l.start}</small><b>${esc(l.subject)}</b></span>`)) /* 開始時刻と科目（2026-11-03 本人「スマホ版だと開始時刻が表示されない」。保護者・スタッフの表と同じ形） */, count: ls.length }; };
       const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { canDelete: e => sched.permissions.events && e.createdByKind === 'student' });
