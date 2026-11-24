@@ -16,7 +16,7 @@ import { scheduleRoutes, settlePastLessons } from './schedule.mjs';
 import { migrateScheduleRoutes } from './migrate-schedule.mjs';
 import { recordRoutes } from './records.mjs';
 import { migrateRecordsRoutes } from './migrate-records.mjs';
-import { billingRoutes, autoCloseInvoices } from './billing.mjs';
+import { billingRoutes } from './billing.mjs';
 import { migrateBillingRoutes } from './migrate-billing.mjs';
 import { gradesRoutes, remindTestResults } from './grades.mjs';
 import { fileRoutes, handleTransfer, cleanupFiles } from './files.mjs';
@@ -49,7 +49,7 @@ import { tentativeCalendarRoutes, syncTentativeCalendar } from './tentative-cale
 const ROUTES = { ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...migrateRoutes, ...scheduleRoutes, ...migrateScheduleRoutes, ...recordRoutes, ...migrateRecordsRoutes, ...billingRoutes, ...migrateBillingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...migrateCheckRoutes, ...cutoverRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes };
 const MAX_BODY = 200000;
 
-// 毎日8時10分（Worker の定期実行）: まず台帳の控えを R2 に置き（その日の処理の前の姿）、終わった授業を実施済みにする。切り替えたあとは、3日以降に前月分の請求を確定する。
+// 毎日8時10分（Worker の定期実行）: まず台帳の控えを R2 に置き（その日の処理の前の姿）、終わった授業を実施済みにする。請求は自動で確定しない（代表が押す。2026-11-24 本人「請求の自動確定も代表が押す形にして」）。
 // 締め切りを過ぎた仮予定を自動で確定することはしない（2026-10-27 本人「システム側で自動締切で授業を登録するなどは行わない」）
 // 毎晩 22 時: 調整中・確認待ちの授業を代表のカレンダーへ写す（cf/v2/tentative-calendar.mjs。2026-11-14）
 export async function runV2Nightly(env, now = Date.now()) {
@@ -64,7 +64,6 @@ export async function runV2Scheduled(env, now = Date.now()) {
   const result = { confirmed: 0, backup };
   try { result.backupAlerts = await backupAlerts(c, backup); } catch (e) { result.backupAlerts = { error: String((e && e.message) || e).slice(0, 200) }; }
   try { result.settled = await settlePastLessons(c); } catch (e) { result.settled = { error: String((e && e.message) || e).slice(0, 200) }; }
-  result.invoices = await autoCloseInvoices(c);
   result.tests = await remindTestResults(c);
   result.files = await cleanupFiles(c);
   if (c.effects.length) await deliverEffects(env, c.db, await recordEffects(c.db, c.effects, c.now),fetch,c.now);
