@@ -10,7 +10,7 @@ const path = require('node:path');
 const ROUTES = {
   'staff/schedule.js': ['schedule/lessons/ask', 'schedule/lessons/create', 'schedule/lessons/update', 'schedule/lessons/swap', 'schedule/lessons/cancel', 'schedule/lessons/renotify'],
   'staff/students.js': ['schedule/lessons/ask', 'admin/enrollment/offer', 'admin/enrollment/resend', 'admin/withdrawal/save'],
-  'staff/billing.js': ['billing/plans/send', 'billing/plans/remind', 'billing/plans/consent', 'billing/confirm', 'billing/void', 'billing/fees/decide', 'billing/fees/relief'],
+  'staff/billing.js': ['billing/plans/send', 'billing/plans/remind', 'billing/plans/consent', 'billing/confirm', 'billing/confirmMany', 'billing/void', 'billing/fees/decide', 'billing/fees/relief'],
   'staff/families.js': ['admin/families/invite', 'admin/renewal/offer', 'admin/enrollment/resend', 'admin/conditions/propose', 'admin/conditions/record', 'admin/specials/propose', 'admin/specials/record'],
   'staff/app.js': ['admin/staff/invite', 'admin/staff/reinvite'],
   'staff/extras.js': ['admin/terms/request', 'admin/effects/retry'],
