@@ -17,6 +17,7 @@ export function resetBilling() { historyRows = null; studentOpen = ''; lineOpen 
 const yen = n => Number(n || 0).toLocaleString('ja-JP') + '円';
 const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
 const thisMonth = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
+const thisDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const shift = (m, n) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1 + n, 1)).toISOString().slice(0, 7); };
 const monthEnd = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
 const monthLabel = m => `${m.slice(0, 4)}年${Number(m.slice(5))}月`;
@@ -236,12 +237,14 @@ export function billingPage(ctx) {
     const st = invStatus(f), n = f.preview ? f.preview.issues.length : 0;
     return `<button type="button" class="irow" data-action="bl-open" data-id="${esc(f.familyId)}"><span class="b"><b>${esc(f.name)}</b><small><span class="tag ${st[1]}">${st[0]}</span>${n && f.preview.pendingCount ? ` 承認のない授業 ${f.preview.pendingCount}件` : ''}${f.preview && f.preview.cancelFees ? ` キャンセル料 ${f.preview.cancelFees}件` : ''}</small></span><span class="amt">${yen(f.invoice ? f.invoice.total : f.preview.total)}</span><span class="go">›</span></button>`;
   }).join('') + '</div>';
+  // まとめて確定（点検の 13・14）: 月が終わっていて、確定できて、通常の支払期限の前の契約者。外すもの（確かめること）は次の月へ
+  const many = billMonth < thisMonth() ? bill.families.filter(f => f.preview && f.preview.canConfirm && (!f.preview.normalDue || thisDay() < f.preview.normalDue)) : [];
+  if (many.length > 1) h += `<p><button class="primary" data-action="bl-confirm-many"${ctx.dis()}>${many.length}件をまとめて確定する（${yen(many.reduce((n, f) => n + f.preview.total, 0))}）</button></p>`;
   h += `<p class="small muted">${Number(shift(billMonth, 1).slice(5))}/3 0:10 に自動で確定（確かめることがある契約者は除く）</p>`;
   const f = openFamily && bill.families.find(x => x.familyId === openFamily);
   if (f) {
     const st = invStatus(f);
     let body = `<p style="margin-top:0"><span class="tag ${st[1]}">${st[0]}</span></p>`;
-    if (f.preview && f.preview.issues.length) body += `<ul class="small">${f.preview.issues.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
     if (f.preview && f.proposedPlans) body += `<div class="row" style="margin:6px 0">${remindButton(ctx, f.familyId, f.proposedPlans, f.remindedAt)}</div>`;
     h += sheet(esc, `${f.name}（${monthLabel(billMonth)}）`, body + detailPart(ctx), 'bl-close', { wide: true });
   }
@@ -249,7 +252,7 @@ export function billingPage(ctx) {
   h += billingSettingsHtml(ctx);
   return h;
 }
-const invStatus = f => f.invoice ? INV_STATUS[f.invoice.status] : f.preview.issues.length ? [`確かめること ${f.preview.issues.length}件`, 'danger'] : f.preview.pendingCount ? [`承認のない授業 ${f.preview.pendingCount}件`, 'warn'] : ['確定前', 'gray'];
+const invStatus = f => f.invoice ? INV_STATUS[f.invoice.status] : f.preview.issues.length ? [`確かめること ${f.preview.issues.length}件`, 'warn'] : f.preview.pendingCount ? [`承認のない授業 ${f.preview.pendingCount}件`, 'warn'] : ['確定前', 'gray'];
 function detailPart(ctx) {
   const { esc } = ctx;
   if (!detail || detail.familyId !== openFamily || detail.month !== billMonth) {
@@ -279,7 +282,8 @@ function detailPart(ctx) {
     h += '</div>';
   }
   h += `<div><strong>合計 ${yen(p.total)}</strong></div>`;
-  if (p.issues.length) h += `<ul class="small">${p.issues.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
+  // 確かめること: この請求から外して次の月へ（家族の請求ごとは止めない。点検の 1）
+  if (p.issues.length) h += `<div><strong class="small">外して次の月へ（${p.issues.length}件）</strong><ul class="small" style="margin-top:4px">${p.issues.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`;
   const ended = billMonth < thisMonth();
   if (p.canConfirm && ended) h += `<p><button class="primary" data-action="bl-confirm" data-total="${p.total}" data-due="${p.normalDue || ''}"${ctx.dis()}>この内容で確定する（${yen(p.total)}）</button></p>`;
   else if (!ended) h += '<p class="small muted">月が終わってから確定できます。</p>';
@@ -394,6 +398,13 @@ export async function billingClick(ctx, a, b) {
   } else if (a === 'pl-delete') {
     if (!confirm('この受講計画書を消しますか？')) return true;
     r = await ctx.call('billing/plans/delete', { id: b.dataset.id, version: Number(b.dataset.version) }); msg = '消しました'; if (r.ok) { plans = null; lineOpen = ''; }
+  } else if (a === 'bl-confirm-many') {
+    const many = bill.families.filter(f => f.preview && f.preview.canConfirm && (!f.preview.normalDue || thisDay() < f.preview.normalDue)), held = many.reduce((n, f) => n + (f.preview.held || []).length, 0);
+    if (!confirm(`${many.length}件の契約者の${monthLabel(billMonth)}分の請求を確定しますか？\n${many.map(f => `・${f.name} ${yen(f.preview.total)}`).join('\n')}${held ? `\n確かめること ${held}件は外して次の月へ回します。` : ''}\nそれぞれの保護者に、授業料のお知らせのメールが 1 通ずつ届きます（${many.length}通）。`)) return true;
+    if (!confirm('どの契約者も、通常の支払期限までに無理なく支払える期間があることを確認しましたか？')) return true;
+    r = await ctx.call('billing/confirmMany', { month: billMonth, dueReviewed: true, families: many.map(f => ({ familyId: f.familyId, expectedTotal: f.preview.total })) });
+    msg = r.ok ? `${r.confirmed.length}件を確定しました${r.skipped.length ? `。確定しなかった ${r.skipped.length}件：${r.skipped.map(x => `${(many.find(f => f.familyId === x.familyId) || {}).name || ''}（${x.message}）`).join('、')}` : ''}` : '';
+    if (r.ok) { bill = null; detail = null; fees = null; }
   } else if (a === 'bl-confirm') {
     if (!confirm('この内容で請求を確定しますか？ 保護者ページに出て、メールでお知らせします。')) return true;
     const dueDate=prompt(`通常の支払期限は ${b.dataset.due} です。\n期限までの期間が短い場合や期限の日以降は、保護者と合意した期日を YYYY-MM-DD で入力してください。通常の期限なら空欄。`);

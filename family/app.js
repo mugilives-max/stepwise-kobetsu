@@ -9,7 +9,7 @@ import { call, session, esc, liveState } from '/assets/v2/api.js';
 import { gradesView, gradesClickShared, uploadFile, openFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261103-shortbars2';
 import { EVENT_KIND, endOf } from '/assets/v2/schedule-view.js?v=20261028-r16b';
-import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, planAckCard, planHistory, inquirySheet, invoiceRows, invoiceSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261124-noauto';
+import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, planAckCard, planHistory, inquirySheet, invoiceRows, invoiceSheet, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261124-bill';
 
 // スタッフのプレビュー（#preview=pv2.…）: 本物のログイン（sw2_family）には触れず、このタブだけで使う。書き込みはサーバーが断る
 const PV_KEY = 'sw2_family_preview';
@@ -305,7 +305,9 @@ function moneyPage() {
   const multi = new Set(money.fees.map(f => f.studentId)).size > 1;
   const selected = moneySelection();
   let h = noticeHtml() + selected.header;
-  h += secTitle('授業料') + invoiceRows(selected.invoices);
+  // 確定前の月は「見込み」を確定した請求の上に（点検の 1）。請求のリンクから来たときは出さない
+  const est = targetParts(route().target || '').kind ? [] : (money.estimates || []);
+  h += secTitle('授業料') + estimateRows(est) + invoiceRows(selected.invoices, { none: est.length ? '' : undefined });
   if (selected.fees.length) h += secTitle('キャンセル料') + feeRows(selected.fees, { multi });
   return h;
 }
@@ -333,7 +335,8 @@ function sheetHtml() {
   const s = sheetState; if (!s || !me) return '';
   if (s.kind === 'lesson') { const l = findLesson(s.id); return l ? lessonSheet(l, s, { names: multiKids() ? names() : {}, canAgree: !previewToken, busy }) : ''; }
   if (s.kind === 'event') return eventSheet(kid ? kids().filter(x => x.id === kid) : kids());
-  if (s.kind === 'invoice') { const v = money && money.invoices && money.invoices.find(x => x.id === s.id); return v ? invoiceSheet(v, { multi: multiKids(), busy }) : ''; }
+  if (s.kind === 'estimate') { const e = money && (money.estimates || []).find(x => x.month === s.month); return e ? estimateSheet(e, { multi: e.students.length > 1 || multiKids() }) : ''; }
+  if (s.kind === 'invoice') { const v = money && money.invoices && money.invoices.find(x => x.id === s.id); return v ? invoiceSheet(v, { multi: multiKids() || new Set(v.items.map(i => i.studentName)).size > 1, busy }) : ''; }
   if (s.kind === 'fee') { const f = money && money.fees && money.fees.find(x => x.id === s.id); return f ? feeSheet(f, { busy, note: s.note }) : ''; }
   if (s.kind === 'inquiry') return inquirySheet(s.month, s.note, busy);
   return '';
@@ -449,6 +452,7 @@ app.addEventListener('click', ev => {
   if (a === 'close-sheet') { closeSheet(); return render(); }
   if (a === 'add-event') { sheetState = { kind: 'event' }; return render(); }
   if (a === 'invoice') { sheetState = { kind: 'invoice', id: b.dataset.id }; return render(); }
+  if (a === 'estimate') { sheetState = { kind: 'estimate', month: b.dataset.month }; return render(); }
   if (a === 'fee') { sheetState = { kind: 'fee', id: b.dataset.id, note: '' }; return render(); }
   if (a === 'plan-inquiry') { sheetState = { kind: 'inquiry', month: b.dataset.month, refs:JSON.parse(b.dataset.refs||'[]'), note: '' }; return render(); }
   if (a === 'agreement-doc') { openAgreementDocument(() => call('family/plans/document', { refs: JSON.parse(b.dataset.refs) }, store.get()), message => { say(message, 'error'); render(); }); return; }

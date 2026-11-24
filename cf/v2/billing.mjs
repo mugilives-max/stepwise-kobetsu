@@ -126,19 +126,21 @@ function usageOf(sb, pendingLessons) {
 
 // ---- 月の請求の計算（家族ごと） ----
 // 対象: その月の末日までに実施済みで、まだ請求していない授業（前の月で承認待ちだった分も入る）と、判断済みのキャンセル料。
-// 確定できないとき: 決定のまま実施済みにしていない授業・判断待ちのキャンセル料・減額や免除の申請の回答待ちがある。
-// 自動の確定はさらに、計画の承認がない授業があると止める（手で確定すれば、その授業は次の請求に回る）。
-export async function monthPreview(c, familyId, month, { ignoreInvoiceId = '' } = {}) {
+// 確かめること（決定のまま実施済みにしていない授業・判断待ちのキャンセル料・減額や免除の申請の回答待ち）は、その授業・料金だけを外して次の月へ回す。
+// 家族の請求ごとは止めない（2026-11-24 本人「請求額の件から直していこう」。点検の 1）。代表が手で確定するときは、外すものを見せてから押す。
+// 自動の確定（3日）は、確かめることや計画の承認がない授業があると前と同じく止める（外したまま自動で確定しない）。
+// planned: 保護者の見込み用。決定した授業（まだ実施済みでない）も「予定」の行として入れる（確かめることにしない）
+export async function monthPreview(c, familyId, month, { ignoreInvoiceId = '', planned = false } = {}) {
   const end = monthEnd(month), from = month + '-01', today = todayJst(c.now);
   const students = (await c.db.prepare('select * from students where familyId = ? order by createdAt').bind(familyId).all()).results;
-  const out = { familyId, month, students: [], total: 0, issues: [], pendingCount: 0 };
+  const out = { familyId, month, students: [], total: 0, issues: [], held: [], pendingCount: 0 };
   for (const s of students) {
     const sb = await studentBilling(c.db, s.id, { ignoreInvoiceId });
     const open = ls => !ls.invoiceId || ls.invoiceId === ignoreInvoiceId;
     const row = { studentId: s.id, name: fullName(s), items: [], pending: [], total: 0 };
     for (const ls of sb.lessons.filter(ls => ls.date <= end && open(ls))) {
-      if (ls.status === 'decided') { if (ls.date <= today) out.issues.push(`${row.name}さん ${md(ls.date)} ${ls.subject} が実施済みになっていません`); continue; }
-      const line = sb.line[ls.id], base = { lessonId: ls.id, date: ls.date, start: ls.start, minutes: ls.minutes, subject: ls.subject, lessonKind: ls.kind, carried: ls.date < from };
+      if (ls.status === 'decided' && !planned) { if (ls.date <= today) { out.issues.push(`${row.name}さん ${md(ls.date)} ${ls.subject} が実施済みになっていません`); out.held.push({ kind: 'lesson', lessonId: ls.id, studentName: row.name, date: ls.date, start: ls.start, subject: ls.subject, reason: 'notDone' }); } continue; }
+      const line = sb.line[ls.id], base = { lessonId: ls.id, date: ls.date, start: ls.start, minutes: ls.minutes, subject: ls.subject, lessonKind: ls.kind, carried: ls.date < from, ...(ls.status === 'decided' ? { planned: true } : {}) };
       if (line) row.items.push({ kind: 'lesson', ...base, planLineId: line.id, amount: lessonAmount(line, ls), label: '' });
       // 受講計画書に入らなくても、授業ごとの合意の記録があれば請求する（2026-10-27 本人「受講計画書がなかったとしても、それらの合意があれば問題がない」）。
       // 単価は同じ科目の受講計画書 → 特別単価合意書 → 個別受講条件書（cf/v2/lesson-plan.mjs feeOutsidePlan）。記録がない授業は確かめるまで待つ
@@ -147,8 +149,8 @@ export async function monthPreview(c, familyId, month, { ignoreInvoiceId = '' } 
     }
     const fees = (await c.db.prepare("select f.*, l.date, l.start, l.minutes, l.subject from cancellationFees f join lessons l on l.id = f.lessonId where f.studentId = ? and l.date <= ? and (f.invoiceId = '' or f.invoiceId = ?) order by l.date, l.start").bind(s.id, end, ignoreInvoiceId || '-').all()).results;
     for (const f of fees) {
-      if (f.decision === 'pending') { out.issues.push(`${row.name}さん ${md(f.date)} ${f.subject} のキャンセル料が判断待ちです`); continue; }
-      if (f.reliefStatus === 'pending') { out.issues.push(`${row.name}さん ${md(f.date)} ${f.subject} のキャンセル料に減額・免除の申請があります`); continue; }
+      if (f.decision === 'pending') { if (!planned) { out.issues.push(`${row.name}さん ${md(f.date)} ${f.subject} のキャンセル料が判断待ちです`); out.held.push({ kind: 'cancelFee', feeId: f.id, studentName: row.name, date: f.date, start: f.start, subject: f.subject, reason: 'feePending' }); } continue; }
+      if (f.reliefStatus === 'pending') { if (!planned) { out.issues.push(`${row.name}さん ${md(f.date)} ${f.subject} のキャンセル料に減額・免除の申請があります`); out.held.push({ kind: 'cancelFee', feeId: f.id, studentName: row.name, date: f.date, start: f.start, subject: f.subject, reason: 'relief' }); } continue; }
       if (f.amount > 0) row.items.push({ kind: 'cancelFee', feeId: f.id, lessonId: f.lessonId, date: f.date, start: f.start, minutes: 0, subject: f.subject, lessonKind: '', planLineId: '', amount: f.amount,
         label: feeLabel(f), carried: f.date < from });
     }
@@ -158,19 +160,33 @@ export async function monthPreview(c, familyId, month, { ignoreInvoiceId = '' } 
     if (row.items.length || row.pending.length) out.students.push(row);
   }
   const items = out.students.reduce((n, s) => n + s.items.length, 0);
-  out.canConfirm = !out.issues.length && items > 0;
-  out.auto = out.canConfirm && !out.pendingCount;
+  out.canConfirm = items > 0; // 確かめることは外して次の月へ（上）
+  out.auto = out.canConfirm && !out.issues.length && !out.pendingCount;
   out.normalDue = normalDueDate(month);
   return out;
 }
 
+// 保護者の見込み（点検の 1）: 前の月と今月のうち、まだ請求を確定していない月。実施済みの授業と判断済みのキャンセル料に、決定した授業（予定）を足す。
+// 承認・合意のない授業と判断待ちのキャンセル料は入れない（請求しないかもしれないので）。前の月を出すときは、今月には前の月の分を重ねない
+async function familyEstimates(c, familyId, names) {
+  const cur = todayJst(c.now).slice(0, 7), out = [];
+  for (const month of [shiftMonth(cur, -1), cur]) {
+    if (await activeInvoice(c, familyId, month)) continue;
+    const p = await monthPreview(c, familyId, month, { planned: true });
+    const shownBefore = out.length > 0;
+    const students = p.students.map(s => ({ studentId: s.studentId, name: names[s.studentId] || s.name, items: s.items.filter(i => !(shownBefore && i.carried)).map(i => ({ kind: i.kind, date: i.date, start: i.start, minutes: i.minutes, subject: i.subject, label: i.label || '', amount: i.amount, planned: !!i.planned, carried: !!i.carried })) })).filter(s => s.items.length);
+    const total = students.reduce((n, s) => n + s.items.reduce((m, i) => m + i.amount, 0), 0);
+    if (students.length) out.push({ month, total, planned: students.reduce((n, s) => n + s.items.filter(i => i.planned).length, 0), students });
+  }
+  return out.reverse(); // 新しい月が上（請求の並びと同じ）
+}
 async function activeInvoice(c, familyId, month) {
   return c.db.prepare("select * from invoices where familyId = ? and month = ? and status <> 'void'").bind(familyId, month).first();
 }
 export async function confirmInvoice(c, familyId, month, by, expectedTotal, due = {}) {
   if (await activeInvoice(c, familyId, month)) fail('already', 'この月の請求はもう確定しています', 409);
   const p = await monthPreview(c, familyId, month);
-  if (!p.canConfirm) fail('notReady', p.issues.length ? '確かめることがあります: ' + p.issues.join(' / ') : '請求するものがありません', 409);
+  if (!p.canConfirm) fail('notReady', '請求するものがありません', 409);
   if (expectedTotal !== undefined && expectedTotal !== null && Number(expectedTotal) !== p.total) fail('changed', '金額が変わりました。画面を更新して確かめてください', 409);
   const today=todayJst(c.now), normal=p.normalDue;
   const dueDate=String(due.date||normal), dueNote=String(due.note||'').trim();
@@ -505,7 +521,7 @@ export const billingRoutes = {
       if (inv) { rows.push({ familyId: f.id, name: f.contractor, invoice: invoiceView(inv) }); continue; }
       const p = await monthPreview(c, f.id, month);
       const asks = (await c.db.prepare("select count(*) n, max(remindedAt) last from planLines where status = 'proposed' and studentId in (select id from students where familyId = ?)").bind(f.id).first());
-      if (p.students.length || p.issues.length) rows.push({ familyId: f.id, name: f.contractor, preview: { total: p.total, issues: p.issues, pendingCount: p.pendingCount, canConfirm: p.canConfirm, auto: p.auto, cancelFees: p.students.reduce((n, s) => n + s.items.filter(i => i.kind === 'cancelFee').length, 0) }, proposedPlans: asks.n, remindedAt: asks.last || '' });
+      if (p.students.length || p.issues.length) rows.push({ familyId: f.id, name: f.contractor, preview: { total: p.total, issues: p.issues, held: p.held, pendingCount: p.pendingCount, canConfirm: p.canConfirm, auto: p.auto, normalDue: p.normalDue, cancelFees: p.students.reduce((n, s) => n + s.items.filter(i => i.kind === 'cancelFee').length, 0) }, proposedPlans: asks.n, remindedAt: asks.last || '' });
     }
     const voided = (await c.db.prepare(`select v.*, ${CONTRACTOR('f')} name from invoices v join families f on f.id = v.familyId where v.month = ? and v.status = 'void' order by v.voidedAt`).bind(month).all()).results;
     return { month, closeOn: shiftMonth(month, 1) + '-03', families: rows, voided: voided.map(v => ({ ...invoiceView(v), name: v.name })) };
@@ -528,6 +544,24 @@ export const billingRoutes = {
     if (!validMonth(b.month)) fail('badMonth', '月を選んでください');
     if (b.month >= todayJst(c.now).slice(0, 7)) fail('tooEarly', '月が終わってから確定してください');
     return confirmInvoice(c, String(b.familyId || ''), b.month, 'staff:' + me.id, b.expectedTotal,{date:b.dueDate,note:b.dueNote,reviewed:b.dueReviewed===true});
+  },
+  // まとめて確定（点検の 13・14）: 画面で見ていた家族と金額をそのまま送る。金額が変わった家族・通常の支払期限を過ぎた家族は飛ばして理由を返す（1 家族ずつの確定と同じ確かめ）。
+  // 確定した家族の保護者に、それぞれ授業料のお知らせのメールが 1 通届く（画面の確認に書く）
+  'billing/confirmMany': async (c, b) => {
+    const me = await requireStaff(c, b, 'manager');
+    if (!validMonth(b.month)) fail('badMonth', '月を選んでください');
+    if (b.month >= todayJst(c.now).slice(0, 7)) fail('tooEarly', '月が終わってから確定してください');
+    if (b.dueReviewed !== true) fail('needDueReview', '期限までに支払える期間があるか確認してください');
+    const list = Array.isArray(b.families) ? b.families.slice(0, 200) : [];
+    if (!list.length) fail('nothing', '確定する家族を選んでください');
+    const done = [], skipped = [];
+    for (const x of list) {
+      const familyId = String((x && x.familyId) || '');
+      try { const r = await confirmInvoice(c, familyId, b.month, 'staff:' + me.id, x.expectedTotal, { reviewed: true }); done.push({ familyId, total: r.invoice.total }); }
+      catch (e) { if (!e || !e.code) throw e; skipped.push({ familyId, code: e.code, message: e.message }); }
+    }
+    await audit(c, 'invoiceConfirmMany', '', { month: b.month, confirmed: done.length, skipped: skipped.length });
+    return { confirmed: done, skipped };
   },
   // 取消: 入金済みは取り消せない。授業とキャンセル料は請求前に戻る（直してから、もう一度確定する）
   'billing/void': async (c, b) => {
@@ -576,7 +610,7 @@ export const billingRoutes = {
     const students = (await c.db.prepare('select * from students where familyId = ? order by createdAt').bind(me.id).all()).results, ids = students.map(s => s.id);
     const names = Object.fromEntries(students.map(s => [s.id, fullName(s)]));
     const terms = await familyTerms(c.db, me), conditions = await familyConditions(c.db, students.filter(s => s.status !== 'left')), specials = await familySpecials(c.db, students.filter(s => s.status !== 'left'));
-    if (!ids.length) return { plans: [], fees: [], invoices: [], terms, conditions, specials };
+    if (!ids.length) return { plans: [], fees: [], invoices: [], estimates: [], terms, conditions, specials };
     const q = `(${ids.map(() => '?').join(', ')})`, since = addDays(todayJst(c.now), -92);
     // 保存された過去の計画を期間で隠さない。過去に初めて承認する操作は別に拒否する
     const lines = (await c.db.prepare(`select * from planLines where studentId in ${q} and status <> 'draft' order by startDate, subject`).bind(...ids).all()).results;
@@ -586,7 +620,7 @@ export const billingRoutes = {
     const invs = (await c.db.prepare("select * from invoices where familyId = ? order by month desc limit 48").bind(me.id).all()).results;
     const invoices = [], bank = (await billingSettings(c.db)).bank;
     for (const v of invs) invoices.push({ ...invoiceView(v), bank:v.bankSnapshot || bank, ...(await billingDocIds(c.db, v.id)), items: (await c.db.prepare('select * from invoiceItems where invoiceId = ? order by sortOrder').bind(v.id).all()).results.map(i => ({ ...itemView(i), studentName: names[i.studentId] || '' })) });
-    return { plans, fees, invoices, terms, conditions, specials };
+    return { plans, fees, invoices, estimates: await familyEstimates(c, me.id, names), terms, conditions, specials };
   },
   // 承認（回数を減らして承認・0回で見送り）
   'family/plans/decide': async (c, b) => {

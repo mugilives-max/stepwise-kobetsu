@@ -263,8 +263,21 @@ export const termsLine = terms => terms && terms.agreed.version ? `<p class="sma
 
 // ---- 請求 ----
 const INV = { confirmed: ['お支払い待ち', 'warn'], reported: ['入金の確認待ち', ''], paid: ['お支払い済み', 'ok'], void: ['取り消し済み', ''] };
-export function invoiceRows(invoices) {
-  if (!invoices.length) return '<p class="muted small">まだ請求はありません。</p>';
+// 確定前の月の見込み（点検の 1。2026-11-24 本人「請求額の件から直していこう」）: 確定した請求と同じ並びで、印だけ「見込み」
+export function estimateRows(estimates) {
+  if (!estimates || !estimates.length) return '';
+  return '<div class="group">' + estimates.map(e => `<button type="button" class="irow" data-action="estimate" data-month="${esc(e.month)}"><span class="b"><b>${e.month.slice(0, 4)}年${monthLabel(e.month)}分</b><small><span class="tag gray">見込み</span>${e.planned ? ` 予定 ${e.planned}回を含む` : ''}</small></span><span class="amt">${yen(e.total)}</span><span class="go">›</span></button>`).join('') + '</div>';
+}
+export function estimateSheet(e, { multi }) {
+  const by = {};
+  for (const s of e.students) by[s.name] = (by[s.name] || []).concat(s.items);
+  let body = `<div class="inv-total"><span class="tag gray">見込み</span><strong>${yen(e.total)}</strong></div>`;
+  body += '<p class="small">月が終わったあと、教室が確定してお知らせします。お休み・キャンセルで変わります。</p>';
+  body += Object.entries(by).map(([name, items]) => `${multi ? `<h3>${esc(name)}</h3>` : ''}<table class="itbl">${items.map(i => `<tr><td>${i.date ? md(i.date) : ''}</td><td>${esc(i.subject)}${i.label ? `<small class="muted"> ${esc(i.label)}</small>` : ''}${i.planned ? ' <span class="tag gray">予定</span>' : ''}</td><td class="r">${i.kind === 'lesson' && i.minutes ? i.minutes + '分' : ''}</td><td class="r">${yen(i.amount)}</td></tr>`).join('')}</table>`).join('');
+  return sheet(esc, `${e.month.slice(0, 4)}年${monthLabel(e.month)}分の授業料（見込み）`, body, 'close-sheet');
+}
+export function invoiceRows(invoices, { none = 'まだ請求はありません。' } = {}) {
+  if (!invoices.length) return none ? `<p class="muted small">${none}</p>` : '';
   return '<div class="group">' + invoices.map(v => { const [label, cls] = INV[v.status] || [v.status, ''];
     return `<button type="button" class="irow" data-action="invoice" data-id="${esc(v.id)}"><span class="b"><b>${v.month.slice(0, 4)}年${monthLabel(v.month)}分</b><small><span class="tag ${cls}">${label}</span>${v.status === 'paid' && v.paidOn ? ` ${md(v.paidOn)}` : ''}</small></span><span class="amt">${yen(v.total)}</span><span class="go">›</span></button>`; }).join('') + '</div>';
 }
