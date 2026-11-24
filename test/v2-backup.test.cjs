@@ -104,7 +104,7 @@ test('backup: the nightly job takes the snapshot before anything else and does n
   const r2 = await runV2Scheduled(h.env, at('2026-10-12T00:10:00'));
   h.env.FILES.put = broken;
   assert.equal(r2.backup.error, 'R2 down');
-  assert.ok(r2.invoices, 'ほかの処理の結果はある');
+  assert.ok('settled' in r2 && r2.tests, 'ほかの処理の結果はある'); assert.equal(r2.invoices, undefined, '請求は自動で確定しない');
 });
 
 test('backup: teachers cannot take or see it, the service key can only look, and a stale state is flagged', async () => {

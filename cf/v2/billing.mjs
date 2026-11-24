@@ -128,7 +128,7 @@ function usageOf(sb, pendingLessons) {
 // 対象: その月の末日までに実施済みで、まだ請求していない授業（前の月で承認待ちだった分も入る）と、判断済みのキャンセル料。
 // 確かめること（決定のまま実施済みにしていない授業・判断待ちのキャンセル料・減額や免除の申請の回答待ち）は、その授業・料金だけを外して次の月へ回す。
 // 家族の請求ごとは止めない（2026-11-24 本人「請求額の件から直していこう」。点検の 1）。代表が手で確定するときは、外すものを見せてから押す。
-// 自動の確定（3日）は、確かめることや計画の承認がない授業があると前と同じく止める（外したまま自動で確定しない）。
+// 請求の確定は代表が押す（2026-11-24 本人「請求の自動確定も代表が押す形にして」。毎月 3 日の自動の確定はやめた）。auto は「確かめることも承認のない授業もない」の目印だけ。
 // planned: 保護者の見込み用。決定した授業（まだ実施済みでない）も「予定」の行として入れる（確かめることにしない）
 export async function monthPreview(c, familyId, month, { ignoreInvoiceId = '', planned = false } = {}) {
   const end = monthEnd(month), from = month + '-01', today = todayJst(c.now);
@@ -163,6 +163,7 @@ export async function monthPreview(c, familyId, month, { ignoreInvoiceId = '', p
   out.canConfirm = items > 0; // 確かめることは外して次の月へ（上）
   out.auto = out.canConfirm && !out.issues.length && !out.pendingCount;
   out.normalDue = normalDueDate(month);
+  { const floor = addDays(today, DUE_MIN_DAYS); out.dueDate = out.normalDue < floor ? floor : out.normalDue; } // 今日確定したときの支払期限
   return out;
 }
 
@@ -188,11 +189,12 @@ export async function confirmInvoice(c, familyId, month, by, expectedTotal, due 
   const p = await monthPreview(c, familyId, month);
   if (!p.canConfirm) fail('notReady', '請求するものがありません', 409);
   if (expectedTotal !== undefined && expectedTotal !== null && Number(expectedTotal) !== p.total) fail('changed', '金額が変わりました。画面を更新して確かめてください', 409);
-  const today=todayJst(c.now), normal=p.normalDue;
-  const dueDate=String(due.date||normal), dueNote=String(due.note||'').trim();
+  // 支払期限: 通常は授業の月の翌月末日。確定が遅れて期限まで ${DUE_MIN_DAYS} 日ないときは、確定の日から ${DUE_MIN_DAYS} 日後（保護者に不利にしない。2026-11-24）
+  const today=todayJst(c.now), normal=p.normalDue, floor=addDays(today, DUE_MIN_DAYS), standard=normal<floor?floor:normal;
+  const dueDate=String(due.date||standard), dueNote=String(due.note||'').trim();
   if(due.date && (!validDate(dueDate)||new Date(dueDate+'T00:00:00Z').toISOString().slice(0,10)!==dueDate||dueDate<=today||!dueNote)) fail('needDueAgreement','保護者と合意した支払期限と、合意の日時・方法を記録してください');
-  if(today>=normal && !due.date) fail('needDueAgreement','通常の支払期限（'+normal+'）以降の確定です。保護者と合意した支払期限を入力してください');
-  if(by!=='system:auto' && !due.reviewed) fail('needDueReview','期限までに支払える期間があるか確認し、難しい場合は保護者と具体的な期日を合意してください');
+  if(due.date && dueDate<standard) fail('needDueAgreement','合意した支払期限が、通常の期限（'+standard+'）より前です。通常の期限なら空欄にしてください');
+  if(!due.reviewed) fail('needDueReview','期限までに支払える期間があるか確認し、難しい場合は保護者と具体的な期日を合意してください');
   const id = newId('iv'), now = iso(c.now), db = c.db, bank=(await billingSettings(db)).bank;
   const stmts = [db.prepare("insert into invoices (id, familyId, month, status, total, confirmedAt, confirmedBy, createdAt, updatedAt, dueDate, dueNote, bankSnapshot) values (?, ?, ?, 'confirmed', ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, familyId, month, p.total, now, by, now, now, dueDate, dueNote, bank)];
   let order = 0;
@@ -211,22 +213,8 @@ export async function confirmInvoice(c, familyId, month, by, expectedTotal, due 
   return { invoice: invoiceView(await db.prepare('select * from invoices where id = ?').bind(id).first()) };
 }
 
-// 毎日8時10分: 通常の自動確定は3日。残った請求は期限の余裕を管理者が確認する。
-export async function autoCloseInvoices(c) {
-  if (!(await isLive(c))) return { skipped: 'notLive' };
-  const today = todayJst(c.now); if (Number(today.slice(8)) < 3) return { skipped: 'beforeClose' };
-  const month = shiftMonth(today.slice(0, 7), -1), held = [];
-  let confirmed = 0;
-  c.actor = { kind: 'system', id: 'autoClose' };
-  for (const f of (await c.db.prepare(`select id, ${CONTRACTOR('families')} name from families where status <> 'stopped'`).all()).results) {
-    if (await activeInvoice(c, f.id, month)) continue;
-    const p = await monthPreview(c, f.id, month);
-    if (p.auto && Number(today.slice(8)) === 3) { await confirmInvoice(c, f.id, month, 'system:auto'); confirmed++; }
-    else if (p.students.length) held.push(`${f.name}: ${p.issues.concat(Number(today.slice(8)) !== 3 ? ['支払期限と回答・支払期間を確認して手動確定してください'] : []).concat(p.pendingCount ? [`計画の承認がない授業 ${p.pendingCount}件`] : []).join(' / ') || '請求するものがありません'}`);
-  }
-  if (held.length && today.slice(8) === '03') await staffNotice(c, `${Number(month.slice(5))}月分の請求で確かめることがあります`, held.join('\n'));
-  return { month, confirmed, held: held.length };
-}
+// 確定が遅れたときの支払期限の下限（確定の日から何日。2026-11-24。PR に選択肢と理由）
+export const DUE_MIN_DAYS = 14;
 
 async function staffFees(c, where, ...args) {
   return (await c.db.prepare(`select f.*, l.date, l.start, l.minutes, l.subject from cancellationFees f join lessons l on l.id = f.lessonId where ${where} order by l.date, l.start`).bind(...args).all()).results;
@@ -521,10 +509,10 @@ export const billingRoutes = {
       if (inv) { rows.push({ familyId: f.id, name: f.contractor, invoice: invoiceView(inv) }); continue; }
       const p = await monthPreview(c, f.id, month);
       const asks = (await c.db.prepare("select count(*) n, max(remindedAt) last from planLines where status = 'proposed' and studentId in (select id from students where familyId = ?)").bind(f.id).first());
-      if (p.students.length || p.issues.length) rows.push({ familyId: f.id, name: f.contractor, preview: { total: p.total, issues: p.issues, held: p.held, pendingCount: p.pendingCount, canConfirm: p.canConfirm, auto: p.auto, normalDue: p.normalDue, cancelFees: p.students.reduce((n, s) => n + s.items.filter(i => i.kind === 'cancelFee').length, 0) }, proposedPlans: asks.n, remindedAt: asks.last || '' });
+      if (p.students.length || p.issues.length) rows.push({ familyId: f.id, name: f.contractor, preview: { total: p.total, issues: p.issues, held: p.held, pendingCount: p.pendingCount, canConfirm: p.canConfirm, auto: p.auto, normalDue: p.normalDue, dueDate: p.dueDate, cancelFees: p.students.reduce((n, s) => n + s.items.filter(i => i.kind === 'cancelFee').length, 0) }, proposedPlans: asks.n, remindedAt: asks.last || '' });
     }
     const voided = (await c.db.prepare(`select v.*, ${CONTRACTOR('f')} name from invoices v join families f on f.id = v.familyId where v.month = ? and v.status = 'void' order by v.voidedAt`).bind(month).all()).results;
-    return { month, closeOn: shiftMonth(month, 1) + '-03', families: rows, voided: voided.map(v => ({ ...invoiceView(v), name: v.name })) };
+    return { month, families: rows, voided: voided.map(v => ({ ...invoiceView(v), name: v.name })) };
   },
   // 家族の1か月: 確定した請求の内訳か、確定前の見込み
   'billing/family': async (c, b) => {

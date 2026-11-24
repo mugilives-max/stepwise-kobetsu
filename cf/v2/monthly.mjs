@@ -22,7 +22,7 @@ export const monthlyRoutes = {
     // 1. 前月分の請求
     const inv = bill.families.filter(f => f.invoice), pre = bill.families.filter(f => f.preview);
     const billing = {
-      month: prev, closeOn: bill.closeOn, families: bill.families.length,
+      month: prev, families: bill.families.length,
       confirmed: inv.length, paid: count(inv, f => f.invoice.status === 'paid'), reported: count(inv, f => f.invoice.status === 'reported'), waiting: count(inv, f => f.invoice.status === 'confirmed'),
       ready: count(pre, f => f.preview.canConfirm), check: pre.filter(f => f.preview.issues.length).map(f => ({ name: f.name, issues: f.preview.issues })),
       unapproved: pre.filter(f => f.preview.pendingCount).map(f => ({ name: f.name, n: f.preview.pendingCount })),

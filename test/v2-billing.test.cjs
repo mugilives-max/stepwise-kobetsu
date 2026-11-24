@@ -145,7 +145,7 @@ test('cancellation fees: late notice is 1,000 yen, a no-show costs the lesson, d
   assert.equal((await h.call('schedule/lessons/delete', { auth, id: l2.id, version: cur.version })).error.code, 'invoiced');
 });
 
-test('auto close runs only after the switch-over, from the 3rd, and holds families with something to check', async () => {
+test('bills are never confirmed at night (2026-11-24 本人「請求の自動確定も代表が押す形にして」); the owner sees them on 今日, and a late confirmation keeps 14 days to pay', async () => {
   const { h, auth, kid, sis, plan, line, lesson, done } = await world();
   const fam2 = (await h.ok('admin/families/create', { auth, name: '見本家', email: 'other@example.invalid' })).family;
   const other = (await h.ok('admin/students/create', { auth, familyId: fam2.id, familyName: '見本', givenName: '太郎', baseRate30: 1750 })).student;
@@ -154,13 +154,22 @@ test('auto close runs only after the switch-over, from the 3rd, and holds famili
   h.db2._sqlite.prepare("update lessons set decidedBy = '', agreement = '' where id = ?").run(l3.id); // 合意の記録がない授業
   h.clock = at('2026-10-02T12:00:00'); for (const l of [l1, l2, l3]) await done(l);
   const { runV2Scheduled } = await import('../cf/v2/index.mjs');
-  assert.equal((await runV2Scheduled(h.env, at('2026-10-03T00:10:00'))).invoices.skipped, 'notLive');
   h.db2._sqlite.prepare("insert into settings (key, value, updatedAt) values ('live', '1', '')").run();
-  assert.equal((await runV2Scheduled(h.env, at('2026-10-02T00:10:00'))).invoices.skipped, 'beforeClose');
-  const r = (await runV2Scheduled(h.env, at('2026-10-03T00:10:00'))).invoices;
-  assert.deepEqual([r.month, r.confirmed, r.held], ['2026-09', 1, 1], '花子さんの授業に計画も合意の記録もない家族は止める');
-  assert.equal(h.rows('select familyId from invoices')[0].familyId, fam2.id);
-  assert.ok(h.mails().some(m => /9月分の請求で確かめることがあります/.test(m.subject)));
+  for (const d of ['2026-10-03T08:10:00', '2026-10-04T08:10:00']) assert.equal((await runV2Scheduled(h.env, at(d))).invoices, undefined);
+  assert.equal(h.rows('select count(*) n from invoices')[0].n, 0, '夜の処理では確定しない');
+  assert.ok(!h.mails().some(m => /請求で確かめることがあります/.test(m.subject)));
+  h.clock = at('2026-10-04T09:00:00');
+  const today = await h.ok('home/today', { auth });
+  assert.deepEqual(today.todo.filter(t => t.key === 'invoices').map(t => [t.label, t.count, t.link]), [['9月分の請求（確定前）', 2, '#billing']]);
+  // 通常の期限（10/31）まで 14 日あるうちは 10/31。遅れたら確定の日から 14 日後
+  const pv = (await h.ok('billing/family', { auth, familyId: fam2.id, month: '2026-09' })).preview;
+  assert.deepEqual([pv.normalDue, pv.dueDate], ['2026-10-31', '2026-10-31']);
+  await h.ok('billing/confirm', { auth, dueReviewed: true, familyId: fam2.id, month: '2026-09' });
+  h.clock = at('2026-10-25T09:00:00');
+  assert.equal((await h.call('billing/confirm', { auth, dueReviewed: true, familyId: kid.familyId, month: '2026-09', dueDate: '2026-11-01', dueNote: 'LINE' })).error.code, 'needDueAgreement', '下限より前の期日は入れられない');
+  await h.ok('billing/confirm', { auth, dueReviewed: true, familyId: kid.familyId, month: '2026-09' });
+  assert.deepEqual(h.rows('select familyId, dueDate from invoices order by confirmedAt').map(v => v.dueDate), ['2026-10-31', '2026-11-08']);
+  assert.equal((await h.ok('home/today', { auth })).todo.some(t => t.key === 'invoices'), false);
 });
 
 test('the copy from the current ledger: plans, cancelled lessons with fees, and family invoices that compare equal', async () => {

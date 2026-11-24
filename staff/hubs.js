@@ -26,7 +26,6 @@ export function monthlyPage(ctx) {
   const step = (key, icon, color, when, title, href, body) => `<section class="job${o.now === key ? ' now' : ''}"><a class="job-head" href="${href}">${ibox(icon, color, title)}<span class="v"><span class="lbl">${title}</span><small>${when}</small></span><span class="go">›</span></a>${body ? `<div class="job-body">${body}</div>` : ''}</section>`;
   // 1. 前月分の請求
   let bb = chips([['確定', b.confirmed, '', true], ['確定できる', b.ready, 'ok'], ['確かめること', b.check.length, 'danger'], ['入金済み', b.paid, 'ok'], ['振込の連絡', b.reported, 'warn'], ['お支払い待ち', b.waiting, 'gray'], ['キャンセル料の判断', b.fees, 'danger']]);
-  bb += `<div class="small">${md(b.closeOn)} 0:10 に自動で確定</div>`;
   if (b.check.length) bb += '<div class="small">' + b.check.map(f => `<div><b>${esc(f.name)}</b>：${esc(f.issues.join(' / '))}</div>`).join('') + '</div>';
   if (b.unapproved.length) bb += `<div class="small muted">合意の記録がない授業: ${b.unapproved.map(f => esc(f.name) + ' ' + f.n + '件').join('・')}</div>`;
   h += step('billing', 'yen', '#c0392b', '1〜2日', `${mon(b.month)}分の請求`, '#billing', bb);

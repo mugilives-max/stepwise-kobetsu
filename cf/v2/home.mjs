@@ -23,12 +23,19 @@ export const homeRoutes = {
       manager ? c.db.prepare("select count(*) n from lessons where status = 'proposed' and date <= ?").bind(addDays(today, 5)).first() : null,
     ]);
     const failedEffects = manager ? await failedEffectsCount(c.db, c.now) : 0;
+    // 前の月の請求で、まだ確定していない契約者（実施済みで未請求の授業か、未請求のキャンセル料がある）。請求は自動で確定しないので、代表が押す（2026-11-24 本人「請求の自動確定も代表が押す形にして」）
+    const prevMonth = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7), prevEnd = addDays(today.slice(0, 7) + '-01', -1);
+    const unbilled = manager ? (await c.db.prepare(`select count(distinct s.familyId) n from students s where (
+        exists (select 1 from lessons l where l.studentId = s.id and l.status = 'done' and l.invoiceId = '' and l.noCharge = 0 and l.kind <> '体験' and l.date <= ?)
+        or exists (select 1 from cancellationFees f join lessons l on l.id = f.lessonId where f.studentId = s.id and f.invoiceId = '' and f.amount > 0 and l.date <= ?))
+      and not exists (select 1 from invoices v where v.familyId = s.familyId and v.month = ? and v.status <> 'void')`).bind(prevEnd, prevEnd, prevMonth).first()).n : 0;
     // アラート（未公開・重複。cf/v2/alerts.mjs）: 対応することより上に出す。教室管理者だけ
     const alerts = manager ? await lessonAlerts(c) : [];
     const todo = [];
     const add = (key, label, count, link, note = '') => { if (count) todo.push({ key, label, count, link, note }); };
     // 予定の画面の「対応すること」を開いた状態で（2026-10-30 本人「押しても、カレンダーに飛ぶだけ…どんな連絡が来ているのか分からない」）
     if (manager) add('requests', '生徒・保護者からの連絡', range.openRequests.length, '#schedule/todo', '変更・お休み・キャンセル');
+    if (manager) add('invoices', `${Number(prevMonth.slice(5))}月分の請求（確定前）`, unbilled, '#billing');
     if (manager && near) add('unsettled', 'まだ確定していない授業', near.n, '#schedule/todo', '5日以内と、日付を過ぎたもの');
     // 授業記録は努力義務（2026-10-27 本人「授業記録はあくまで努力義務程度に抑えておこうかな。もう管理の方で手間がかかってしまって、逆にシステムに苦しめられています」）: 書いていない記録は数えない。書きかけ（下書き）だけ出す
     add('records', '書きかけの授業記録', pending.lessons.filter(l => l.draft).length, '#records', '');

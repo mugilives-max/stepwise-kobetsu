@@ -119,15 +119,17 @@ test('new invoices are due at the end of the month after the lessons, even when 
  const iv=(await h.ok('billing/confirm',{auth,familyId:fam.id,month:'2026-09',dueReviewed:true})).invoice;
  assert.equal(iv.dueDate,'2026-10-31');assert.match(h.mails().at(-1).body,/2026-10-31（期限の日までに振込の手続きをしてください）/);
 });
-test('delayed invoice requires an agreed date; void notice and original records remain visible only to its family',async()=>{
+test('a late invoice keeps 14 days to pay and an agreed date can only be later; void notice and original records remain visible only to its family',async()=>{
  const {h,auth,fam,kid,parent,plan,approve}=await agreementFixture();
  h.clock=Date.parse('2026-09-01T12:00:00+09:00');
  await approve(await plan({startDate:'2026-09-01',endDate:'2026-09-30'}),{consentedAt:'2026-09-01T11:00:00+09:00'});
  h.clock=Date.parse('2026-10-31T12:00:00+09:00');
  await h.ok('schedule/lessons/create',{auth,studentId:kid.id,date:'2026-09-10',start:'17:00',minutes:90,subject:'数学',deliveryMode:'in_person',done:true});
- assert.equal((await h.call('billing/confirm',{auth,familyId:fam.id,month:'2026-09',dueReviewed:true})).error.code,'needDueAgreement');
- const iv=(await h.ok('billing/confirm',{auth,familyId:fam.id,month:'2026-09',dueReviewed:true,dueDate:'2026-11-06',dueNote:'【テスト】10/31 LINEで保護者と合意'})).invoice;
- assert.equal(iv.dueDate,'2026-11-06');assert.match(h.mails().at(-1).body,/2026-11-06/);
+ // 確定が遅れたとき: 通常の期限（10/31）は過ぎているので、確定の日から 14 日後（11/14）が下限。それより前の合意は入れられない
+ assert.equal((await h.call('billing/confirm',{auth,familyId:fam.id,month:'2026-09',dueReviewed:true,dueDate:'2026-11-06',dueNote:'【テスト】10/31 LINEで保護者と合意'})).error.code,'needDueAgreement');
+ assert.equal((await h.ok('billing/family',{auth,familyId:fam.id,month:'2026-09'})).preview.dueDate,'2026-11-14');
+ const iv=(await h.ok('billing/confirm',{auth,familyId:fam.id,month:'2026-09',dueReviewed:true,dueDate:'2026-11-20',dueNote:'【テスト】10/31 LINEで保護者と合意'})).invoice;
+ assert.equal(iv.dueDate,'2026-11-20');assert.match(h.mails().at(-1).body,/2026-11-20/);
  const before=h.rows('select * from invoiceItems where invoiceId=?',iv.id);
  const doc=(await h.ok('family/money',{auth:parent})).invoices[0].invoiceDocId;
  await h.ok('billing/void',{auth,id:iv.id,version:iv.version,reason:'【テスト】内訳の訂正'});
