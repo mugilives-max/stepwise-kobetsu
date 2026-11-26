@@ -73,6 +73,7 @@ Claude / Codex 共通。塾のホームページと予約・管理システム�
 | 保護者認証の変更・検証・復旧 | [PARENT_AUTH.md](docs/PARENT_AUTH.md) |
 | メール通知（誰に・いつ・何を送るか、止め方）の追加・変更 | [EMAIL_NOTIFICATIONS.md](docs/EMAIL_NOTIFICATIONS.md) |
 | MCPの接続・停止・更新 / 将来の書き込み設計 | [MCP_OPERATIONS.md](docs/MCP_OPERATIONS.md) / [MCP_DESIGN.md](docs/MCP_DESIGN.md) |
+| 事務員（AI）が定時・呼ばれたときにすること・しないこと・置き場 | [CLERK.md](docs/CLERK.md) |
 | 授業サイクルの導入順 / 初回実装 | [REDESIGN_MASTER_PLAN.md](docs/REDESIGN_MASTER_PLAN.md) / [LESSON_CYCLE_PHASE1_SPEC.md](docs/LESSON_CYCLE_PHASE1_SPEC.md) |
 | 作り直し（v2）の要件・設計・進み具合（家族が根っこ、`cf/v2/`・`cf/migrations-v2/`・`/staff/`） | [REQUIREMENTS.md](docs/REQUIREMENTS.md) / [REBUILD_DESIGN.md](docs/REBUILD_DESIGN.md) / [FEATURE_INVENTORY.md](docs/FEATURE_INVENTORY.md) / 切り替えの手順と案内文 [CUTOVER_RUNBOOK.md](docs/CUTOVER_RUNBOOK.md) |
 | 共通規約（旧名 受講規約・ご利用規約。2026-10-26 r13）の正式採用本文（Web・PDFとシステムへの適用状況はREADME）/ 公開・同意への反映状況 | [TERMS.md](docs/terms-restructure-2026-11/TERMS.md) / [採用・公開の状態](docs/terms-restructure-2026-11/README.md) |
