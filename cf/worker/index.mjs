@@ -5,10 +5,9 @@
 //   /v2/…  作り直し（v2）の API（cf/v2/index.mjs）
 //   GET    疎通確認。新しい画面（assets/v2/api.js）が cutover.live を読んで「準備中」の案内を出すかを決める
 //   ほか   前の画面・前のリンクから来た呼び出しには MOVED（新しいページの場所）を返す
-// 前の台帳（D1 stepwise）は 2027-03 まで残す（控え：R2 stepwise-files の old-ledger/、2026-11-27）。切り替えの目印 v2CutoverAt もそこにある。
+// 前の台帳（D1 stepwise）は 2026-11-27 に消した（本人「旧台帳はもう消していいでしょう」。控え：R2 stepwise-files の old-ledger/stepwise-20261127.sql）。
 import { health } from "./health.mjs";
 import { handleV2, runV2Scheduled, runV2Nightly } from "../v2/index.mjs";
-import { MOVED } from "./cutover.mjs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
@@ -29,6 +28,11 @@ function cors(env, request) {
 const reply = (data, status, extra) => new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
 
 const NIGHTLY_CRON = "0 13 * * *";
+// 前の画面・前のリンクから来た呼び出しへの答え（2026-11-05 から同じ）
+const MOVED = {
+  error: '新しいページに切り替えました。このページは使えません。保護者の方は https://www.stepwise-education.jp/family/ 、生徒の方は今のリンクを開き直すと新しいページになります。',
+  errorCode: 'movedToV2', moveTo: { family: '/family/', student: '/student/', staff: '/staff/' },
+};
 
 export default {
   // 毎日 8:10 JST（夜中に保護者へメールを送らない。2026-11-06 本人）: v2 の朝の処理（台帳の控え・実施済み・送り直しなど。cf/v2/index.mjs）

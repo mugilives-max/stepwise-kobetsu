@@ -177,33 +177,6 @@ test('after the switch-over, the calendar event id and Meet link are written bac
   assert.deepEqual([lessonsOf(h)[0].calendarEventId, lessonsOf(h)[0].meetUrl], ['real-event@google.com', 'https://meet.example.invalid/abc']);
 });
 
-test('the schedule copy from the current ledger maps statuses, requests, shared events and days off', async () => {
-  const h = await createV2(); const auth = await h.owner();
-  const q = (sql, ...a) => h.db._sqlite.prepare(sql).run(...a);
-  q("insert into students (id, name, active, code, rate30, deliveryMode) values ('s1', '架空 一郎', 1, 'code-one-xxxxxxxx', 1500, 'online')");
-  q("insert into familyAccounts (id, label, status, email) values ('A', '架空 一郎さんのグループ', 'pending', 'p@example.invalid')");
-  q("insert into familyLinks (id, familyId, studentId, active) values ('l1', 'A', 's1', 1)");
-  q("insert into slots (id, date, start, min, status, studentId, done, subject, deliveryMode, kind, req) values ('a', '2026-09-20', '17:00', 60, 'booked', 's1', 'true', '数学', 'online', '', ''), ('b', '2026-10-09', '17:00', 60, 'booked', 's1', '', '数学', 'online', '', ?)", JSON.stringify({ kind: 'cancel', reason: '旅行', receivedAt: '2026-10-01T00:00:00Z', requestType: 'normal' }));
-  q("insert into slots (id, date, start, min, status, studentId, subject, deliveryMode, confirmBy, changeReqAt, changeReqBy, changeReqKind, changeReqNote) values ('c', '2026-10-20', '18:00', 90, 'offered', 's1', '英語', 'in_person', '2026-10-05', '2026-10-02T01:00:00Z', 'parent', 'move', '21日に'), ('d', '2026-11-01', '18:00', 90, 'offered', 's1', '英語', '', 'hold', '', '', '', '')");
-  q("insert into events (id, studentId, date, dateTo, title, kind) values ('e1', 's1', '2026-10-15', '2026-10-16', '中間テスト', 'test')");
-  q("insert into blocked (id, studentId, date, note, start, end) values ('b1', 's1', '2026-10-12', '部活', '', '')");
-  q("insert into teacherOff (id, date, note, start, end) values ('t1', '2026-10-13', '出張', '10:00', '12:00')");
-  q("insert into lessonKinds (name, standardMin, standardFee, active, sortOrder) values ('講習', 120, 6000, 1, 2)");
-  assert.equal((await h.call('admin/migrate/schedule/apply', { auth, confirm: true })).error.code, 'noStudents');
-  await h.ok('admin/migrate/identity/apply', { auth, confirm: true });
-  const pre = await h.ok('admin/migrate/schedule/preview', { auth });
-  assert.deepEqual(pre.lessons, { total: 4, held: 1, proposed: 1, decided: 1, done: 1 });
-  const done = await h.ok('admin/migrate/schedule/apply', { auth, confirm: true });
-  assert.deepEqual([done.lessons, done.requests, done.sharedEvents, done.unavailability], [4, 2, 2, 1]);
-  const rows = h.rows('select legacyId, status, confirmBy, deliveryMode, staffId from lessons order by date');
-  assert.deepEqual(rows.map(r => [r.legacyId, r.status, r.confirmBy, r.deliveryMode]), [['a', 'done', '', 'online'], ['b', 'decided', '', 'online'], ['c', 'proposed', '2026-10-05', 'in_person'], ['d', 'held', '', 'online']]);
-  assert.ok(rows.every(r => r.staffId), '担当は代表');
-  assert.deepEqual(h.rows('select kind, fromKind from lessonRequests order by id').map(r => [r.kind, r.fromKind]), [['rest', 'student'], ['move', 'family']]);
-  assert.deepEqual(h.rows('select kind from sharedEvents order by date').map(r => r.kind), ['unavailable', 'test']);
-  assert.ok(h.rows('select name from lessonKinds').some(k => k.name === '講習'));
-  await h.ok('admin/migrate/schedule/apply', { auth, confirm: true });
-  assert.equal(h.rows('select count(*) n from lessons')[0].n, 4, '写し直しても増えない');
-});
 
 test('the same teacher may teach two lessons at once without a check, never three. Online lessons follow the same rule (共通規約 r15 第4条)', async () => {
   const { h, auth, fam, me, lesson } = await world();
