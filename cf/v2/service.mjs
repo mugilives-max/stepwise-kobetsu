@@ -27,3 +27,15 @@ export async function serviceWriteActor(c, key) {
   const who = await c.db.prepare("select * from staff where status = 'active' and (contractType = 'owner' or roles like '%manager%') order by contractType = 'owner' desc, createdAt limit 1").first();
   return who || null;
 }
+
+// 事務員（AI）の鍵（V2_CLERK_KEY。読み取り・書き込みの鍵とは別。docs/CLERK.md 6 章、2026-11-27）。
+// 通すのは CLERK_WRITES だけ: 下書きの保存・未送信の直し・読み戻し・お知らせのプレビュー（送らない）・日誌。メールが届く道・保護者のページに出す道は通さない。
+// 対象の範囲は書き込みと同じ V2_SERVICE_WRITE_SCOPE。
+export const CLERK_WRITES = new Set(['mcp/lessons/save', 'mcp/lessons/fix', 'mcp/lessons/get', 'mcp/notices/preview', 'mcp/requests/get', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close']);
+export async function serviceClerkActor(c, key) {
+  const expected = String(c.env.V2_CLERK_KEY || '');
+  if (expected.length < 32 || typeof key !== 'string' || !same(key, expected)) return null;
+  if (expected === String(c.env.V2_SERVICE_KEY || '') || expected === String(c.env.V2_SERVICE_WRITE_KEY || '')) return null; // ほかの鍵と同じ値なら通さない
+  const who = await c.db.prepare("select * from staff where status = 'active' and (contractType = 'owner' or roles like '%manager%') order by contractType = 'owner' desc, createdAt limit 1").first();
+  return who || null;
+}

@@ -1,11 +1,11 @@
-// スタッフの「今日」（docs/UX_STRUCTURE.md 3）。上の帯に「今日」と日付。対応すること（色つきのアイコンと件数）と、今日・明日の授業（1枚の枠）。
+// スタッフの「ホーム」（docs/UX_STRUCTURE.md 3。2026-11-27 に「今日」から改名）。上の帯に「ホーム」と日付。事務員から（代表の番）、対応すること（色つきのアイコンと件数）と、今日・明日の授業（1枚の枠）。
 // 始まった決定の授業は右の鉛筆の丸ボタンで「実施済みにして記録」へ。記録が済んだ授業は ✓
 import { mdw, endOf, statusTag } from '/assets/v2/schedule-view.js?v=20261028-r16b';
 import { iconBox, ICON } from '/staff/ui.js?v=20261124-noauto';
 
 let today = null;
 export function resetToday() { today = null; }
-export const todayBar = () => today && today.today ? { title: '今日', sub: mdw(today.today), right: '' } : null;
+export const todayBar = () => today && today.today ? { title: 'ホーム', sub: mdw(today.today), right: '' } : null;
 // 対応することのアイコン（種類ごと）
 const TODO_ICON = { requests: ['mail', '#d0533c'], records: ['comment', '#2f6fde'], handover: ['memo', '#138a8a'], homework: ['homework', '#7b4fd6'], sheets: ['file', '#2e9b5f'], tests: ['accuracy', '#e0a100'], fees: ['yen', '#c0392b'], plans: ['plan', '#5b6672'], effects: ['mail', '#c0392b'] };
 const ALERT_ICON = '<path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.2v.3"/>';
@@ -15,13 +15,18 @@ export function todayPage(ctx, me) {
   const { esc } = ctx;
   if (!today) { today = { loading: true }; ctx.call('home/today').then(r => { today = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
   if (today.loading) return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
-  if (today.error) return `<h1>今日</h1><p class="notice error">${esc(today.error)}</p>`;
+  if (today.error) return `<h1>ホーム</h1><p class="notice error">${esc(today.error)}</p>`;
   const t = today;
   let h = ctx.notice();
   // アラート（未公開・重複。cf/v2/alerts.mjs）: 授業が保護者に見えていない・同時に持てない重なり。対応することより上に、赤で
   const alerts = t.alerts || [];
   if (alerts.length) h += `<div class="sec-title">アラート <span class="count" style="background:var(--danger-soft);color:var(--danger)">${alerts.length}</span></div><div class="group">` + alerts.map(x =>
     `<a class="rec-row" href="${esc(x.link)}"><span class="ibox" style="background:var(--danger)" aria-hidden="true"><svg viewBox="0 0 24 24">${ALERT_ICON}</svg></span><span class="v" style="white-space:normal"><span class="lbl"><strong style="color:var(--danger)">${esc(x.label)}</strong> ${mdw(x.date)} ${esc(x.start)} ${esc(x.studentNames.join('・'))}</span><small class="muted" style="display:block">${esc(x.detail)}</small></span><span class="cnt"></span></a>`).join('') + '</div>';
+  // 事務員から（docs/CLERK.md 5 章）: AI の事務員が代表に決めてほしいこと。行を押すと対象の画面へ、右の ✓ で済み。日誌は見出しの右から
+  const asks = t.clerk || [];
+  if (asks.length) h += `<div class="sec-title">事務員から <span class="count">${asks.length}</span><span style="flex:1"></span><a class="link small" href="#clerk">日誌</a></div><div class="group">` + asks.map(x => {
+    const inner = `<span class="v" style="white-space:normal"><span class="lbl"><strong>${esc(x.title)}</strong></span>${x.body ? `<small style="display:block;white-space:pre-wrap">${esc(x.body)}</small>` : ''}${x.recommend ? `<small style="display:block;font-weight:600;color:var(--accent,#2b4c9b)">→ ${esc(x.recommend)}</small>` : ''}</span>`;
+    return `<div class="lrow" style="grid-template-columns:minmax(0,1fr) auto">${x.link ? `<a class="b" style="color:inherit;text-decoration:none" href="${esc(x.link)}">${inner}</a>` : `<span class="b">${inner}</span>`}<button class="ibtn" data-action="clerk-done" data-id="${esc(x.id)}" aria-label="済みにする"${ctx.dis()}>${roundIcon('check', '済みにする')}</button></div>`; }).join('') + '</div>';
   // 対応すること
   const total = t.todo.reduce((n, x) => n + x.count, 0);
   // 何もなければ枠ごと出さない（空の見出しと「ありません」を置かない）
@@ -48,9 +53,31 @@ export function todayPage(ctx, me) {
 }
 
 export async function todayClick(ctx, a, b) {
+  if (a === 'clerk-done') {
+    const r = await ctx.call('clerk/notes/close', { ids: [b.dataset.id], status: 'done' });
+    if (r.ok) { today = null; clerkLog = null; ctx.render(); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
   if (a !== 'td-done') return false;
   const r = await ctx.call('schedule/lessons/done', { id: b.dataset.id, version: Number(b.dataset.version) });
   if (r.ok) { today = null; location.hash = '#record=' + encodeURIComponent(b.dataset.id); }
   else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
   return true;
+}
+
+// 事務員の日誌（#clerk。代表だけ）: この 14 日にやったこと・代表に聞いたこと。新しい順
+let clerkLog = null;
+export function resetClerk() { clerkLog = null; }
+const KIND_LABEL = { did: 'やったこと', ask: '確認' }, STATUS_LABEL = { open: '未済', done: '済み', dismissed: '見送り' };
+export function clerkPage(ctx) {
+  const { esc } = ctx;
+  if (!clerkLog) { clerkLog = { loading: true }; ctx.call('clerk/notes/list', { days: 14 }).then(r => { clerkLog = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
+  if (clerkLog.loading) return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
+  if (clerkLog.error) return `<p class="notice error">${esc(clerkLog.error)}</p>`;
+  const log = clerkLog.log || [];
+  if (!log.length) return ctx.notice() + '<p class="small" style="margin-top:20px">この 14 日の日誌はありません。</p>';
+  const when = v => { const d = new Date(Date.parse(v) + 9 * 3600e3).toISOString(); return mdw(d.slice(0, 10)) + ' ' + d.slice(11, 16); };
+  return ctx.notice() + '<div class="group">' + log.map(x => `<div class="lrow"><span class="t">${when(x.createdAt).split(' ')[1]}<small>${esc(when(x.createdAt).split(' ')[0])}</small></span>
+    <${x.link ? `a href="${esc(x.link)}"` : 'span'} class="b" style="white-space:normal"><span class="nm"><strong>${esc(x.title)}</strong></span>${x.body ? `<small style="display:block;white-space:pre-wrap">${esc(x.body)}</small>` : ''}${x.recommend ? `<small style="display:block;font-weight:600">→ ${esc(x.recommend)}</small>` : ''}
+    <span class="tags"><small class="muted">${KIND_LABEL[x.kind] || ''}</small>${x.kind === 'ask' ? `<small class="muted">${STATUS_LABEL[x.status] || ''}</small>` : ''}</span></${x.link ? 'a' : 'span'}></div>`).join('') + '</div>';
 }

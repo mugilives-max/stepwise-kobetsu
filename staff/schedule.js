@@ -9,7 +9,7 @@ import { nowLocal } from '/assets/v2/cancel-rate.js?v=20261028-r16b';
 import { RANK, startChips } from '/assets/v2/month-chips.js?v=20261120-mixpair';
 
 let month = null, data = null, sel = null, sheet = null, families = null, loadedFor = '';
-let wantTodo = false, loading = false; // loading: 「更新」で読み直している間 // 「今日」から来たとき、読み込みのあとで対応することの一覧を開く
+let wantTodo = false, loading = false; // loading: 「更新」で読み直している間 // 「ホーム」から来たとき、読み込みのあとで対応することの一覧を開く
 // スマホ（ライフベアの形）: はじめは月全体。日付を押すと、その週が一番上まで滑り上がり、下から一覧が出る（2週分）。同じ日をもう一度押すか取っ手で月全体に戻る
 let calOpen = true, wasOpen = true, calH = null, calTop = null, shownSel = '';
 const phone = () => matchMedia('(max-width: 719px)').matches;
@@ -66,9 +66,9 @@ export function schedulePage(ctx, me, r = {}) {
 }
 function monthPage(ctx, me, r) {
   const { esc } = ctx, manager = me.roles.includes('manager');
-  // 「今日」の対応すること（連絡・調整中）から来たら、対応することの一覧を開く。閉じたあとまた開かないよう、アドレスは #schedule に戻す
+  // 「ホーム」の対応すること（連絡・調整中）から来たら、対応することの一覧を開く。閉じたあとまた開かないよう、アドレスは #schedule に戻す
   if (r.open === 'todo') { wantTodo = true; history.replaceState(null, '', '#schedule'); }
-  // 「今日」のアラート（重複）から来たら、その日を選んで開く。アドレスは #schedule に戻す
+  // 「ホーム」のアラート（重複）から来たら、その日を選んで開く。アドレスは #schedule に戻す
   if (/^\d{4}-\d{2}-\d{2}$/.test(r.day || '')) { sel = r.day; month = r.day.slice(0, 7); sheet = null; history.replaceState(null, '', '#schedule'); }
   if (!month) month = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
   if ((!data || loadedFor !== month) && cache[month]) { data = cache[month]; loadedFor = month; prefetchNear(ctx); } // 先に読んであった月はすぐ出す

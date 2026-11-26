@@ -118,7 +118,7 @@ export async function sweepStaleEffects(env, db, now) {
   const r = await deliverEffects(env, db, mine,fetch,now);
   return { swept: mine.length, sent: r.sent, error: r.error || '' };
 }
-// 送れなかったものの数（「今日」の対応することに出す）
+// 送れなかったものの数（「ホーム」の対応することに出す）
 export async function failedEffectsCount(db, now) {
   const since = new Date(now - 30 * 86400e3).toISOString(), stale = new Date(now - STALE_MS).toISOString();
   const r = await db.prepare("select count(*) n from effects where createdAt >= ? and (status = 'failed' or (status = 'pending' and createdAt < ?))").bind(since, stale).first();

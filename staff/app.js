@@ -10,7 +10,7 @@ import { schedulePage, scheduleSubmit, scheduleClick, resetSchedule, schedulePic
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261124-noauto';
 import { plansPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261124-noautobill';
 import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261124-noauto';
-import { todayPage, todayBar, todayClick, resetToday } from '/staff/home.js?v=20261124-noauto';
+import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk } from '/staff/home.js?v=20261127-clerk';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261124-noautobill';
 import { payrollPage, ratesPage, payrollSubmit, payrollClick, payrollPrint, resetPayroll, leavePayroll, sampleStatementHtml } from '/staff/payroll.js?v=20261124-noauto';
 import { sheet, rowButton, sliderInput } from '/staff/ui.js?v=20261124-noauto';
@@ -27,7 +27,7 @@ let lastPage = '';
 let me = null, busy = false, notice = null, staffList = null, shownLink = null, bootstrap = null, staffOpen = '';
 
 // 上の帯に出す画面の名前（本文には大見出しを置かない）
-const PAGE_TITLE = { rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '月の仕事', settings: '設定', plans: '受講計画書', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
+const PAGE_TITLE = { clerk: '事務員の日誌', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '月の仕事', settings: '設定', plans: '受講計画書', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
 const legacyToken = () => { try { return localStorage.getItem('sw_admt') || ''; } catch { return ''; } };
 function route() {
   const h = location.hash;
@@ -41,7 +41,7 @@ function route() {
   if (h.startsWith('#record=')) return { page: 'record', id: decodeURIComponent(h.slice(8)) };
   if (h.startsWith('#grades=')) return { page: 'gradesOf', id: decodeURIComponent(h.slice(8)) };
   if (h.startsWith('#schedule/day=')) return { page: 'schedule', day: h.slice(14, 24) }; // アラート（重複）から: その日を開く
-  if (h === '#schedule/todo') return { page: 'schedule', open: 'todo' }; // 「今日」の対応することから: 予定の画面で一覧を開く
+  if (h === '#schedule/todo') return { page: 'schedule', open: 'todo' }; // 「ホーム」の対応することから: 予定の画面で一覧を開く
   if (h.startsWith('#student=')) { const [id, tab, sub] = h.slice(9).split('/'); return { page: 'student', id: decodeURIComponent(id), tab: tab || 'summary', sub: sub || '' }; }
   return { page: h.slice(1) || 'home' };
 }
@@ -52,7 +52,7 @@ const roleTags = roles => roles.map(r => `<span class="tag">${esc(ROLE_LABEL[r] 
 
 async function run(task) { if (busy) return; captureEmployment(); captureBank(); busy = true; render(); try { await task(); } finally { busy = false; render(); } }
 
-// メニュー（docs/UX_STRUCTURE.md 3）: 教室管理者は 今日・予定・生徒・月の仕事・設定、講師は 今日・予定・生徒・給与。スマホでは画面の下に出る
+// メニュー（docs/UX_STRUCTURE.md 3）: 教室管理者は ホーム・予定・生徒・月の仕事・設定、講師は ホーム・予定・生徒・給与。スマホでは画面の下に出る
 const ICON = {
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
   schedule: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -67,16 +67,16 @@ function navItems() {
   if (!me) return [];
   if(me.employmentAccess===false)return [['employment','入職の手続き','employment'],['settings','設定']]; // 入職の手続き中は、手続きの画面だけ（給与明細は契約のあとに雇用・勤務の中から）
   const m = me.roles.includes('manager'), t = me.roles.includes('teacher');
-  if (m) return [['home', '今日'], ['schedule', '予定'], ['students', '生徒'], ['families', '契約者'], ['monthly', '月の仕事'], ['settings', '設定']]; // 契約（2026-11-03 本人）
-  if (t) return [['home', '今日'], ['schedule', '予定'], ['students', '生徒'], ['payroll', '給与'], ['settings', '設定']];
-  return [['home', '今日'], ['settings', '設定']]; // システム管理者だけのとき
+  if (m) return [['home', 'ホーム'], ['schedule', '予定'], ['students', '生徒'], ['families', '契約者'], ['monthly', '月の仕事'], ['settings', '設定']]; // 契約（2026-11-03 本人）
+  if (t) return [['home', 'ホーム'], ['schedule', '予定'], ['students', '生徒'], ['payroll', '給与'], ['settings', '設定']];
+  return [['home', 'ホーム'], ['settings', '設定']]; // システム管理者だけのとき
 }
 // いまの画面が、どの入口の下にあるか
 function tabOf(page) {
   const m = me && me.roles.includes('manager');
   if (['family', 'families'].includes(page)) return m ? 'families' : 'students';
   if (['student', 'gradesOf', 'grades'].includes(page)) return 'students';
-  if (['records', 'record'].includes(page)) return 'home';
+  if (['records', 'record', 'clerk'].includes(page)) return 'home';
   if (['plans', 'billing'].includes(page)) return 'monthly';
   if (page === 'payroll') return m ? 'monthly' : 'payroll';
   if (me && me.employmentAccess === false && ['bank', 'employment', 'work'].includes(page)) return 'employment'; // 入職の手続き中は、手続きの画面が入口（振込先・勤務の日はその下）
@@ -247,6 +247,7 @@ function render() {
   else if (r.page === 'docs' && me.roles.includes('manager')) h = docsPage(ctx);
   else if (r.page === 'effects' && me.roles.includes('manager')) h = effectsPage(ctx);
   else if (r.page === 'monthly' && me.roles.includes('manager')) h = monthlyPage(ctx);
+  else if (r.page === 'clerk' && me.roles.includes('manager')) h = clerkPage(ctx);
   else if (r.page === 'settings') h = settingsPage(ctx, me);
   else h = r.page === 'account' ? accountPage() : r.page === 'staff' ? staffPage() : r.page === 'staff-stopped' ? staffPage(true) : (me.roles.includes('manager') || me.roles.includes('teacher')) ? todayPage(ctx, me) : settingsPage(ctx, me);
   app.className = !me || ['invite', 'reset', 'forgot'].includes(r.page) ? 'narrow' : r.page === 'schedule' ? 'wide' : '';
@@ -358,7 +359,7 @@ app.addEventListener('change', ev => { scheduleCreateChange(ev.target); if(ev.ta
 app.addEventListener('input', ev => { if(ev.target.closest('form[data-form^="bank-"]'))captureBank(); if (ev.target.closest('form[data-form^="em-"],form[data-form^="wk-"]')) captureEmployment(); if (route().page === 'record') soonAutosave(); if (ev.target.classList && ev.target.classList.contains('grow')) grow(ev.target); if (ev.target.dataset && ev.target.dataset.slider) return sliderInput(ev.target); const n = ev.target.dataset && ev.target.dataset.input; if (n && !studentsInput(ctx, n, ev.target)) familiesInput(ctx, n, ev.target); });
 window.addEventListener('hashchange', () => {
   resetBank(); if(lastHash.startsWith('#bank')||location.hash.startsWith('#bank'))resetEmployment();
-  // 「今日」「生徒」に戻ってきたら読み直す（記録を書いたあとなど）。同じ生徒の画面のタブを切り替えるときは読み直さない
+  // 「ホーム」「生徒」に戻ってきたら読み直す（記録を書いたあとなど）。同じ生徒の画面のタブを切り替えるときは読み直さない
   const pg = route().page, hash = location.hash || '#home';
   if (lastPage === 'record' && pg !== 'record') autosaveOnLeave(ctx); // 記録の画面を離れた: 書きかけを下書きとして自動で保存
   const navKind = pg === lastPage ? (hash !== lastHash && pg !== 'record' ? 'fade' : '') : trail.lastIndexOf(hash) >= 0 ? 'pop' : !parentOf(route()) ? 'tab' : 'push';
@@ -370,6 +371,7 @@ window.addEventListener('hashchange', () => {
   }
   lastHash = hash; staffOpen = '';
   if (pg === 'home') resetToday();
+  if (pg === 'clerk') resetClerk();
   if (pg === 'monthly') resetMonthly();
   if ((pg === 'student' && lastPage !== 'student') || pg === 'students') resetStudents();
   lastPage = pg;
