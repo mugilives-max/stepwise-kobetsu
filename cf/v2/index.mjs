@@ -32,7 +32,8 @@ import { monthlyRoutes } from './monthly.mjs';
 import { recordEffects, deliverEffects } from './effects.mjs';
 import { effectsAdminRoutes, retryFailedEffects, sweepStaleEffects } from './effects-admin.mjs';
 import { termsRoutes } from './terms.mjs';
-import { serviceActor, serviceWriteActor, SERVICE_READS } from './service.mjs';
+import { serviceActor, serviceWriteActor, serviceClerkActor, SERVICE_READS, CLERK_WRITES } from './service.mjs';
+import { clerkRoutes } from './clerk.mjs';
 import { backupRoutes, backupToR2, backupAlerts } from './backup.mjs';
 import { trialRoutes } from './trial.mjs';
 import { enrollmentRoutes } from './enrollment.mjs';
@@ -46,7 +47,8 @@ import { agreementDocumentRoutes } from './agreement-documents.mjs';
 import { contractRoutes } from './contracts.mjs';
 import { tentativeCalendarRoutes, syncTentativeCalendar } from './tentative-calendar.mjs';
 
-const ROUTES = { ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...migrateRoutes, ...scheduleRoutes, ...migrateScheduleRoutes, ...recordRoutes, ...migrateRecordsRoutes, ...billingRoutes, ...migrateBillingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...migrateCheckRoutes, ...cutoverRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes };
+const ROUTES = { ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...migrateRoutes, ...scheduleRoutes, ...migrateScheduleRoutes, ...recordRoutes, ...migrateRecordsRoutes, ...billingRoutes, ...migrateBillingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...migrateCheckRoutes, ...cutoverRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes };
+const MCP_WRITES = new Set([...SERVICE_WRITES, 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close']); // 書き込みの鍵で通す道（事務員の日誌も。本人が会話で呼んだとき）
 const MAX_BODY = 200000;
 
 // 毎日8時10分（Worker の定期実行）: まず台帳の控えを R2 に置き（その日の処理の前の姿）、終わった授業を実施済みにする。請求は自動で確定しない（代表が押す。2026-11-24 本人「請求の自動確定も代表が押す形にして」）。
@@ -103,10 +105,16 @@ export async function handleV2(request, env, ctx, head = {}) {
     c.serviceStaff = who; delete body.serviceKey; delete body.auth;
   } else if (body.serviceWriteKey !== undefined) {
     // 書き込み用の鍵: mcp/ の道だけ（予定の保存・選んだ授業のお知らせ・日程の変更・体験生の登録と、その読み戻し）
-    if (!SERVICE_WRITES.has(route)) return reply(403, { ok: false, error: { code: 'service', message: 'この鍵で使えるのは MCP の書き込み用の操作だけです' } });
+    if (!MCP_WRITES.has(route)) return reply(403, { ok: false, error: { code: 'service', message: 'この鍵で使えるのは MCP の書き込み用の操作だけです' } });
     const who = await serviceWriteActor(c, body.serviceWriteKey);
     if (!who) return reply(401, { ok: false, error: { code: 'badKey', message: '鍵が正しくありません' } });
     c.serviceStaff = who; c.serviceWrite = true; delete body.serviceWriteKey; delete body.auth;
+  } else if (body.clerkKey !== undefined) {
+    // 事務員の鍵: 下書き・未送信の直し・読み戻し・プレビュー・日誌だけ（docs/CLERK.md 6 章）
+    if (!CLERK_WRITES.has(route)) return reply(403, { ok: false, error: { code: 'service', message: '事務員の鍵で使えるのは、下書き・読み戻し・プレビュー・日誌だけです' } });
+    const who = await serviceClerkActor(c, body.clerkKey);
+    if (!who) return reply(401, { ok: false, error: { code: 'badKey', message: '鍵が正しくありません' } });
+    c.serviceStaff = who; c.serviceWrite = true; c.clerk = true; delete body.clerkKey; delete body.auth;
   }
   // 予定の終わりを過ぎた決定の授業を実施済みにしてから答える（cf/v2/schedule.mjs settlePastLessons）
   if (body.dryRun !== true) { try { await settlePastLessons(c); } catch (e) { console.error('settle', e && e.stack || e); } } // 試すだけの操作では何も変えない

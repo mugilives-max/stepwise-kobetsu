@@ -1,4 +1,4 @@
-// スタッフの「今日」（docs/UX_STRUCTURE.md 3）。開いてすぐ「対応すること」と今日・明日の授業が分かるように、ほかの領域の読み取りを1回にまとめる。
+// スタッフの「ホーム」（docs/UX_STRUCTURE.md 3。2026-11-27 に「今日」から改名）。開いてすぐ「対応すること」と今日・明日の授業が分かるように、ほかの領域の読み取りを1回にまとめる。
 // 中身はそれぞれの領域の操作をそのまま呼ぶ（見える範囲の決まり＝講師は担当の分だけ、もそちらに任せる）。
 import { requireStaff, rolesOf } from './staff.mjs';
 import { todayJst, addDays, scheduleRoutes } from './schedule.mjs';
@@ -7,6 +7,7 @@ import { gradesRoutes } from './grades.mjs';
 import { billingRoutes } from './billing.mjs';
 import { failedEffectsCount } from './effects-admin.mjs';
 import { lessonAlerts } from './alerts.mjs';
+import { openClerkAsks } from './clerk.mjs';
 
 export const homeRoutes = {
   'home/today': async (c, b) => {
@@ -31,6 +32,8 @@ export const homeRoutes = {
       and not exists (select 1 from invoices v where v.familyId = s.familyId and v.month = ? and v.status <> 'void')`).bind(prevEnd, prevEnd, prevMonth).first()).n : 0;
     // アラート（未公開・重複。cf/v2/alerts.mjs）: 対応することより上に出す。教室管理者だけ
     const alerts = manager ? await lessonAlerts(c) : [];
+    // 事務員（AI）から代表への確認（docs/CLERK.md 5 章）。上限なし（2026-11-27 本人「上限なし」）
+    const clerk = manager ? await openClerkAsks(c) : [];
     const todo = [];
     const add = (key, label, count, link, note = '') => { if (count) todo.push({ key, label, count, link, note }); };
     // 予定の画面の「対応すること」を開いた状態で（2026-10-30 本人「押しても、カレンダーに飛ぶだけ…どんな連絡が来ているのか分からない」）
@@ -54,6 +57,6 @@ export const homeRoutes = {
     const lessons = range.lessons.filter(l => ['held', 'proposed', 'decided', 'done'].includes(l.status)).sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start))
       .map(l => ({ id: l.id, date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind, status: l.status, asked: l.asked, confirmBy: l.confirmBy, deliveryMode: l.deliveryMode, meetUrl: l.meetUrl, version: l.version,
         studentId: l.studentId, studentName: name[l.studentId] || '', staffName: staff[l.staffId] || '', needsRecord: pendingIds.has(l.id) }));
-    return { today, tomorrow, nowMs: c.now, alerts, todo, lessons, live: range.live };
+    return { today, tomorrow, nowMs: c.now, alerts, clerk, todo, lessons, live: range.live };
   },
 };
