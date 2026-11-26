@@ -4,7 +4,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createV2 } = require('./helpers/v2-harness.cjs');
 
-test.before(async () => { const { generate } = await import('../scripts/build-gas-bundle.mjs'); generate(); });
 
 async function legacyWorld() {
   const h = await createV2(); const auth = await h.owner();
@@ -47,15 +46,14 @@ test('when the check finds a real difference, nothing is switched and the curren
   assert.equal(h.db._sqlite.prepare("select count(*) n from config where key = 'v2CutoverAt'").get().n, 0, '今の仕組みは元のまま');
 });
 
-test('the current system refuses reads, writes and login after the switch and keeps only the health flag', async () => {
+test('the old API answers only MOVED and the health keeps the cutover flag', async () => {
   const { h, auth } = await legacyWorld();
   const worker = (await import('../cf/worker/index.mjs')).default;
   const env = { ...h.env, WRITE_MODE: 'worker', ALLOW_ORIGIN: 'https://www.stepwise-education.jp' };
   const post = body => worker.fetch(new Request('https://api.invalid/', { method: 'POST', body: JSON.stringify(body) }), env, { waitUntil() {} }).then(r => r.json());
   const health = async () => (await (await worker.fetch(new Request('https://api.invalid/'), env, { waitUntil() {} })).json()).cutover;
   assert.deepEqual(await health(), { live: false, oldReadOnlySince: '' });
-  const before = await post({ action: 'admin', op: 'setFee', token: 'x', studentId: 's1', rate30: 1600 });
-  assert.notEqual(before.errorCode, 'movedToV2', '切り替える前は今までどおり');
+  // 前の仕組みの API は 2026-11-27 に外したので、切り替える前でも MOVED を返す（切り替える前の動きは見ない）
   await h.ok('admin/cutover/apply', { auth, confirm: '切り替える' });
   const h2 = await health();
   assert.equal(h2.live, true); assert.ok(h2.oldReadOnlySince);

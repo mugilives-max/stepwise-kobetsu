@@ -2,14 +2,14 @@
 
 （2026-10-08 にリポジトリ名を stepwise-eisu から stepwise-kobetsu に変えた。塾は「ステップワイズ個別指導」で、英数教室は前身の名前のため。古い URL は GitHub が転送する。）
 
-Claude / Codex 共通。塾のホームページと予約・管理システム。画面はGitHub Pages、APIはApps Script、業務データはDriveの2台帳にある。
+Claude / Codex 共通。塾のホームページと管理システム。画面は GitHub Pages（`/staff/`・`/family/`・`/student/`）、API は Cloudflare Worker `stepwise-api` の `/v2/`（`cf/v2/`）、台帳は D1 `stepwise-v2`。メール・カレンダーの代行だけが独立した Apps Script（`gas-effects/`）。前の仕組み（Apps Script とシートの台帳・旧 API）は 2026-11-27 に外した（`git show 7ccdbdc:gas/` などで読める。旧台帳 D1 `stepwise` は 2027-03 まで残し、控えは R2 `stepwise-files` の `old-ledger/`）。
 
 ## 重要な制約
 
 - 作業開始時はGitの状態を確認し、既存の変更を上書きしない。共有作業先は `C:\Users\mugir\dev\stepwise-kobetsu`。同じファイルを同時編集しない。
 - 動作確認の書き込みは名前が `【テスト】` で始まる生徒だけ。実生徒の予定・記録はテストで変更しない。移行・上書き・削除は対象と差分を確認し、復元可能にしてから行う。
 - 公開リポジトリに実生徒の氏名・ID・専用リンク・認証情報を置かない。先生のパスワードは本人が入力する。新しいOAuth権限への同意はユーザーの明示的な承認が必要。既に許可された作業で段階ごとの再承認は求めない。
-- 関連する変更はローカルでまとめて開発・検証し、公開を一括で行う。公開単位と例外は [SYSTEM.md 6章](docs/SYSTEM.md#6-更新デプロイ手順) を参照する。`gas/*.gs` は本番へ反映するソースで、開発中の未反映差分はGitで区別する。GitへのpushだけではGASに反映されない。
+- 関連する変更はローカルでまとめて開発・検証し、公開を一括で行う。公開単位と例外は [SYSTEM.md 6章](docs/SYSTEM.md#6-更新デプロイ手順) を参照する。`gas-effects/` は Apps Script へ手で反映するソースで、GitへのpushだけではApps Scriptに反映されない（手順は `gas-effects/README.md`）。
 
 ## 画面の大原則：レイアウトに説明させる（2026-10-25 本人）
 

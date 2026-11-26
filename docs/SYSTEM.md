@@ -9,6 +9,8 @@
 
 最終更新: 2026-10-08 / 管理者: 麦倉優輔 (mugilives@gmail.com)
 
+> **2026-11-27 に前の仕組みを外した。** Worker の旧 API（`cf/worker` の読み書き・同期・中継・資料の読み取り・Web プッシュ）、前の Apps Script のコード（`gas/`）とそのテストを消した。Worker に残るのは `/v2/`・疎通確認（新しい画面が読む `cutover.live`）・前のリンクへの「新しいページに切り替えました」だけ。旧台帳 D1 `stepwise` は切り替えの目印のために 2027-03 まで残す（控えは R2 `stepwise-files` の `old-ledger/stepwise-20261127.sql`）。この文書の Apps Script・シート・旧 API の節は、その時点の記録として読む。
+
 > **2026-10-08 に作り直し（v2）へ切り替えた。** 画面は `/staff/`・`/family/`・`/student/`、API は Worker `stepwise-api` の `/v2/`、台帳は D1 `stepwise-v2`（DB2）。構成・表・公開の記録は [REBUILD_DESIGN.md](REBUILD_DESIGN.md)、画面の組み立ては [UX_STRUCTURE.md](UX_STRUCTURE.md)、切り替えの記録は [CUTOVER_RUNBOOK.md](CUTOVER_RUNBOOK.md)。この文書の以下の記述は、今の仕組み（`/kanri/`・`/hogosha/`・`/yoyaku/`、Apps Script、D1 `stepwise`）のもので、切り替え後は読むだけ。旧 MCP（`stepwise-mcp`）は書き込みが断られ、読む内容は切り替え時点で止まる。
 
 現行の構成・台帳・API・反映手順の正本。作業対象に関係する節を参照する。共通の制約と資料案内は [AGENTS.md](../AGENTS.md)、未完了事項は [FUTURE_WORK.md](FUTURE_WORK.md)。
