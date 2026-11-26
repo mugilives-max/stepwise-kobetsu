@@ -68,7 +68,7 @@ Claude / Codex 共通。塾のホームページと予約・管理システム�
 |---|---|
 | 構成、台帳、画面、API、デプロイ | [SYSTEM.md](docs/SYSTEM.md) |
 | 本人が自分で試す検証環境（ステージング。架空のデータ・メールは送らない・最初の状態に戻せる） | [SYSTEM.md 6-0](docs/SYSTEM.md#6-0-検証環境ステージング2026-10-19) |
-| 未完了事項、次の作業、運用上の判断 | [FUTURE_WORK.md](docs/FUTURE_WORK.md) |
+| 未完了事項、次の作業、運用上の判断 | Kura の目標 `targets/stepwise-system-backlog.md`（2026-11-27 から。[FUTURE_WORK.md](docs/FUTURE_WORK.md) は移した先の案内だけ） |
 | UI・UXの目的、合意した方針、課題・改善候補・未決事項 | [UI_UX_REVIEW.md](docs/UI_UX_REVIEW.md) |
 | 保護者認証の変更・検証・復旧 | [PARENT_AUTH.md](docs/PARENT_AUTH.md) |
 | メール通知（誰に・いつ・何を送るか、止め方）の追加・変更 | [EMAIL_NOTIFICATIONS.md](docs/EMAIL_NOTIFICATIONS.md) |
@@ -83,6 +83,6 @@ Claude / Codex 共通。塾のホームページと予約・管理システム�
 
 本人が決めたこと（条件・方針・数値）をこのリポジトリの文書に書いたら、同じときに Kura の記憶にも残す（MCP の `remember`。誰が・いつ・前の値も。me の `skills/memory-write.md` の「決まったことと状態の書き方」、2026-10-15）。記憶の外で決めたことが記憶に入らず、古い草案から話が進んだことがあるため。
 
-仕様や運用が変わったら該当する正本を更新し、後続作業に影響する未解決事項だけをFUTURE_WORKへ残す。別の引き継ぎ資料やDriveの本文コピーを増やさない。
+仕様や運用が変わったら該当する正本を更新する。後続作業に影響する未解決事項（やること・判断待ち）は、このリポジトリの文書ではなく Kura に置く：まとまりは目標（MCP の `update_target` で `targets/stepwise-system-backlog.md` の終了条件に足す。大きければ `add_target`）、外から決まった期限は締切（`write_deadline`、area 塾）、本人が決めることは意思決定（2026-11-27 本人「作業でやらないといけないこととか、それはKuraでもう管理しておかないと多分忘れちゃう」）。別の引き継ぎ資料やDriveの本文コピーを増やさない。
 
 確認は影響に合わせる。文書だけならリンク・参照・記述の整合、コードなら変更した機能の構文・回帰テスト、公開時は影響する画面/APIの反映を確認する。全テストや本番操作を毎回一律に行わない。
