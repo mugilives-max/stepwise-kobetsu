@@ -12,6 +12,6 @@ GitHub Pages (main ブランチ / root) で配信しています。
 
 - AI共通の制約と、作業別の資料案内: [AGENTS.md](AGENTS.md)（Claudeも同じ指示を使用）
 - 現行の構成・台帳・API・反映手順: [SYSTEM.md](docs/SYSTEM.md)
-- 未完了事項と判断待ち: [FUTURE_WORK.md](docs/FUTURE_WORK.md)
+- 未完了事項と判断待ち: 本人の Kura（2026-11-27 から。[FUTURE_WORK.md](docs/FUTURE_WORK.md) は移した先の案内）
 
 文書の正本はこのリポジトリ。Driveの同名資料は正本への案内と、日付付きの原案・過去の記録を残す。すべての資料を毎回読む必要はありません。
