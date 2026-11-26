@@ -2,7 +2,7 @@
 
 （2026-10-08 にリポジトリ名を stepwise-eisu から stepwise-kobetsu に変えた。塾は「ステップワイズ個別指導」で、英数教室は前身の名前のため。古い URL は GitHub が転送する。）
 
-Claude / Codex 共通。塾のホームページと管理システム。画面は GitHub Pages（`/staff/`・`/family/`・`/student/`）、API は Cloudflare Worker `stepwise-api` の `/v2/`（`cf/v2/`）、台帳は D1 `stepwise-v2`。メール・カレンダーの代行だけが独立した Apps Script（`gas-effects/`）。前の仕組み（Apps Script とシートの台帳・旧 API）は 2026-11-27 に外した（`git show 7ccdbdc:gas/` などで読める。旧台帳 D1 `stepwise` は 2027-03 まで残し、控えは R2 `stepwise-files` の `old-ledger/`）。
+Claude / Codex 共通。塾のホームページと管理システム。画面は GitHub Pages（`/staff/`・`/family/`・`/student/`）、API は Cloudflare Worker `stepwise-api` の `/v2/`（`cf/v2/`）、台帳は D1 `stepwise-v2`。メール・カレンダーの代行だけが独立した Apps Script（`gas-effects/`）。前の仕組み（Apps Script とシートの台帳・旧 API）は 2026-11-27 に外した（`git show 7ccdbdc:gas/` などで読める。旧台帳 D1 `stepwise` も 2026-11-27 に消した。控えは R2 `stepwise-files` の `old-ledger/stepwise-20261127.sql`）。
 
 ## 重要な制約
 

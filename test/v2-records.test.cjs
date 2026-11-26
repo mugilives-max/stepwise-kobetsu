@@ -1,5 +1,5 @@
 'use strict';
-// 作り直し（v2）4段目: 授業記録・宿題・引き継ぎメモ、今の台帳からの写し。cf/v2/records.mjs・migrate-records.mjs
+// 作り直し（v2）4段目: 授業記録・宿題・引き継ぎメモ。cf/v2/records.mjs（今の台帳からの写しは 2026-11-27 に外した）
 // 時計は 2026-10-02 12:00（日本時間）から始まる。
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -104,31 +104,6 @@ test('handover notes reach the next teacher, who can mark them read', async () =
   assert.equal((await h.ok('records/pending', { auth: teacherAuth })).unreadHandover, 0);
 });
 
-test('the copy from the current ledger keeps records, the published version, private notes and homework states', async () => {
-  const h = await createV2(); const auth = await h.owner();
-  const q = (sql, ...a) => h.db._sqlite.prepare(sql).run(...a);
-  q("insert into students (id, name, active, code, rate30) values ('s1', '架空 一郎', 1, 'code-one-xxxxxxxx', 1500)");
-  q("insert into familyAccounts (id, label, status) values ('A', 'x', 'pending')"); q("insert into familyLinks (id, familyId, studentId, active) values ('l1', 'A', 's1', 1)");
-  q("insert into slots (id, date, start, min, status, studentId, done, subject, deliveryMode) values ('a', '2026-09-20', '17:00', 60, 'booked', 's1', 'true', '数学', 'in_person')");
-  q("insert into lessonRecords (id, studentId, slotId, lessonDate, subject, content, progress, nextFocus, status, reportJson, revision) values ('r1', 's1', 'a', '2026-09-20', '数学', '直したコメント', '', '分数', 'active', ?, 2)", JSON.stringify({ actualUnit: '一次関数', understanding: '3', parentMessage: '連絡' }));
-  q("insert into lessonPublicSnapshots (id, recordId, studentId, slotId, revision, content, reportJson, publishedAt) values ('r1:1', 'r1', 's1', 'a', 1, '公開したコメント', ?, '2026-09-20T10:00:00Z')", JSON.stringify({ actualUnit: '一次関数' }));
-  q("insert into lessonPrivateNotes (recordId, teacherNote) values ('r1', '先生だけのメモ')");
-  q("insert into tasks (id, studentId, type, title, due, sourceRecordId, dueMode, doneAt, reviewedAt) values ('t1', 's1', '宿題', 'ワーク', '', 'r1', 'nextLesson', '2026-09-22', '2026-09-23'), ('t2', 's1', '持ち物', '辞書', '2026-10-01', '', 'date', '', '')");
-  q("insert into lessonPreparations (id, slotId, studentId, body, lessonDate, subject) values ('p1', 'a', 's1', '約分から確認する', '2026-09-20', '数学')");
-  q("insert into lessonPreparations (id, slotId, studentId, body, lessonDate, subject) values ('record-draft:p1', 'a', 's1', '{\"form\":{\"content\":\"書きかけ\"},\"baseRevision\":0}', '2026-09-20', '数学')"); // 記録の一時保存は引き継ぎメモに写さない
-  await h.ok('admin/migrate/identity/apply', { auth, confirm: true });
-  assert.equal((await h.call('admin/migrate/records/apply', { auth, confirm: true })).error.code, 'noLessons');
-  await h.ok('admin/migrate/schedule/apply', { auth, confirm: true });
-  const pre = await h.ok('admin/migrate/records/preview', { auth });
-  assert.deepEqual([pre.records.total, pre.records.published, pre.homework.total, pre.homework.confirmed, pre.handover], [1, 1, 2, 1, 1]);
-  await h.ok('admin/migrate/records/apply', { auth, confirm: true });
-  const r = h.rows('select * from lessonRecords')[0];
-  assert.deepEqual([r.status, r.range, r.comment, JSON.parse(r.publishedJson).comment], ['published', '一次関数', '直したコメント', '公開したコメント']);
-  assert.deepEqual(JSON.parse(r.staffNotes), { understanding: '3', nextFocus: '分数', memo: '先生だけのメモ' });
-  assert.deepEqual(h.rows('select kind, status, dueMode, dueDate from homework order by id').map(x => [x.kind, x.status, x.dueMode, x.dueDate]), [['homework', 'confirmed', 'nextLesson', ''], ['item', 'open', 'date', '2026-10-01']]);
-  await h.ok('admin/migrate/records/apply', { auth, confirm: true });
-  assert.equal(h.rows('select count(*) n from homework')[0].n, 2, '写し直しても増えない');
-});
 
 test('teacher-only fields: understanding, pace and homework are chosen from fixed values; pace needs a planned unit; range parts suggest materials', async () => {
   const { h, teacherAuth, make } = await world();
@@ -154,30 +129,6 @@ test('free text copied from the current ledger stays until it is changed', async
   assert.equal(kept.record.staffNotes.understanding, 'まあまあ');
 });
 
-test('a record whose lesson is gone is not copied; copying everything again keeps the order of the steps', async () => {
-  const h = await createV2(); const auth = await h.owner();
-  const q = (sql, ...a) => h.db._sqlite.prepare(sql).run(...a);
-  q("insert into students (id, name, active, code, rate30) values ('s1', '架空 一郎', 1, 'code-one-xxxxxxxx', 1500)");
-  q("insert into familyAccounts (id, label, status) values ('A', 'x', 'pending')"); q("insert into familyLinks (id, familyId, studentId, active) values ('l1', 'A', 's1', 1)");
-  q("insert into slots (id, date, start, min, status, studentId, done, subject, deliveryMode) values ('a', '2026-09-20', '17:00', 60, 'booked', 's1', 'true', '数学', 'in_person')");
-  q("insert into lessonRecords (id, studentId, slotId, lessonDate, lessonStart, lessonMin, subject, content, status, reportJson, revision) values ('r1', 's1', 'a', '2026-09-20', '17:00', 60, '数学', 'ある', 'active', '{}', 1), ('r2', 's1', 'gone', '2026-08-29', '18:00', 90, '', '消えた枠', 'active', '{}', 1)");
-  q("insert into events (id, studentId, date, kind, title) values ('e1', 's1', '2026-10-20', 'test', '中間テスト')");
-  await h.ok('admin/migrate/identity/apply', { auth, confirm: true });
-  await h.ok('admin/migrate/schedule/apply', { auth, confirm: true });
-  const r = await h.ok('admin/migrate/records/apply', { auth, confirm: true });
-  assert.equal(r.records, 1);
-  assert.match(r.problems.join(), /授業の枠が消えているため写しません/);
-  assert.equal(h.rows("select count(*) n from lessons where legacyId like 'orphan:%'")[0].n, 0);
-  assert.equal((await h.call('admin/migrate/schedule/apply', { auth, confirm: true })).error.code, 'useAll', '記録のあとで予定だけを写し直さない');
-  assert.equal((await h.call('admin/migrate/identity/apply', { auth, confirm: true })).error.code, 'useAll');
-  q("insert into slots (id, date, start, min, status, studentId, done, subject, deliveryMode) values ('b', '2026-10-05', '17:00', 60, 'booked', 's1', '', '英語', 'in_person')");
-  const all = await h.ok('admin/migrate/all/apply', { auth, confirm: true });
-  assert.deepEqual([all.identity.students, all.schedule.lessons, all.records.records], [1, 2, 1]);
-  assert.equal(h.rows('select count(*) n from lessons')[0].n, 2, '写し直しても増えない');
-  assert.equal(h.rows('select count(*) n from sharedEvents')[0].n, 1);
-  h.db2._sqlite.prepare("insert into settings (key, value, updatedAt) values ('live', '1', '')").run();
-  assert.equal((await h.call('admin/migrate/all/apply', { auth, confirm: true })).error.code, 'live', '切り替えたあとは使えない');
-});
 
 test('homework is checked one by one in the next lesson record: done is confirmed, partial and not done carry over, families see the result', async () => {
   const { h, parent, teacherAuth, make, k } = await world();

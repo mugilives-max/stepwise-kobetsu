@@ -29,13 +29,6 @@
   },
   "d1_databases": [
     {
-      "binding": "DB",
-      "database_name": "stepwise",
-      // 本番 D1。`wrangler d1 create stepwise` の出力で置き換える（docs/D1_MIGRATION.md 段階 A）。
-      "database_id": "889ff9cf-4bb0-4ef9-ba0e-b4ce2105f039",
-      "migrations_dir": "migrations"
-    },
-    {
       // 作り直し（v2）の台帳。家族が根っこの新しい表（cf/migrations-v2）。切り替えまでは今の DB と並べて置く
       "binding": "DB2",
       "database_name": "stepwise-v2",
@@ -49,12 +42,6 @@
     "local": {
       "vars": { "ALLOW_ORIGIN": "*", "AUTH_MODE": "mock", "NL_ENABLED": "0" },
       "d1_databases": [
-        {
-          "binding": "DB",
-          "database_name": "stepwise-local",
-          "database_id": "00000000-0000-4000-8000-000000000001",
-          "migrations_dir": "migrations"
-        },
         {
           "binding": "DB2",
           "database_name": "stepwise-v2-local",

@@ -1,5 +1,5 @@
 'use strict';
-// 作り直し（v2）5段目: 受講合意書・キャンセル料・請求、今の台帳からの写し。cf/v2/billing.mjs・plan-calc.mjs・migrate-billing.mjs
+// 作り直し（v2）5段目: 受講合意書・キャンセル料・請求。cf/v2/billing.mjs・plan-calc.mjs（今の台帳からの写しは 2026-11-27 に外した）
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createV2 } = require('./helpers/v2-harness.cjs');
@@ -172,39 +172,6 @@ test('bills are never confirmed at night (2026-11-24 本人「請求の自動確
   assert.equal((await h.ok('home/today', { auth })).todo.some(t => t.key === 'invoices'), false);
 });
 
-test('the copy from the current ledger: plans, cancelled lessons with fees, and family invoices that compare equal', async () => {
-  const h = await createV2(); const auth = await h.owner();
-  const q = (sql, ...a) => h.db._sqlite.prepare(sql).run(...a);
-  q("insert into students (id, name, active, code, rate30) values ('s1', '架空 一郎', 1, 'code-one-xxxxxxxx', 1500), ('s2', '架空 花子', 1, 'code-two-xxxxxxxx', 1500)");
-  q("insert into familyAccounts (id, label, status) values ('A', 'x', 'pending')"); q("insert into familyLinks (id, familyId, studentId, active) values ('l1', 'A', 's1', 1), ('l2', 'A', 's2', 1)");
-  q("insert into slots (id, date, start, min, status, studentId, done, subject, deliveryMode) values ('a', '2026-09-08', '17:00', 90, 'booked', 's1', 'true', '数学', 'in_person'), ('b', '2026-09-10', '17:00', 60, 'booked', 's2', 'true', '英語', 'in_person')");
-  q("insert into planLines (id, studentId, subject, kind, count, startDate, endDate, lessonMin, rate30, status, approvedCount, approvedVia, consentDate) values ('p1', 's1', '数学', '', 4, '2026-09-01', '2026-09-30', 90, 833, 'approved', 4, '保護者ページ', '2026-08-25'), ('p2', 's2', '英語', '', 4, '2026-09-01', '2026-09-30', 60, 1500, 'approved', 4, 'LINE', '2026-08-26')");
-  const quote = { type: 'late', amount: 1000, slot: { id: 'gone', date: '2026-09-15', start: '17:00', min: 60, subject: '英語', deliveryMode: 'in_person' }, receivedAt: '2026-09-14T15:00:00Z' };
-  q("insert into cancellationFees (id, studentId, slotId, status, decisionJson, createdAt) values ('c1', 's2', 'gone', 'confirmed', ?, '2026-09-14T15:01:00Z')", JSON.stringify({ choice: 'charge', amount: 1000, quote }));
-  const item = (id, date, min, subject, amount) => ({ id, date, start: '17:00', min, subject, kind: '', amount, lineId: id === 'a' ? 'p1' : 'p2' });
-  q(`insert into "入金管理" ("年月", "生徒ID", "請求額", "請求日", "状態", "請求ID", "実績JSON") values ('2026-09', 's1', 2499, '2026-10-03', '未入金', 'inv1', ?), ('2026-09', 's2', 4000, '2026-10-03', '未入金', 'inv2', ?)`,
-    JSON.stringify([item('a', '2026-09-08', 90, '数学', 2499)]), JSON.stringify([item('b', '2026-09-10', 60, '英語', 3000), { id: 'cancel-fee:c1', type: 'cancellation', date: '2026-09-15', start: '17:00', subject: '英語', min: 0, amount: 1000 }]));
-  q("insert into approvalEvents (id, studentId, ym, event, recordedAt) values ('e1', 'family:A', '2026-09', 'transferReported', '2026-10-04T01:00:00Z')");
-  await h.ok('admin/migrate/identity/apply', { auth, confirm: true });
-  await h.ok('admin/migrate/schedule/apply', { auth, confirm: true });
-  await h.ok('admin/migrate/records/apply', { auth, confirm: true });
-  const pre = await h.ok('admin/migrate/billing/preview', { auth });
-  assert.deepEqual([pre.planLines.total, pre.cancelled, pre.fees, pre.invoices.total], [2, 1, 1, 1]);
-  await h.ok('admin/migrate/billing/apply', { auth, confirm: true });
-  assert.deepEqual(h.rows('select fee from planLines order by id').map(r => r.fee), [2500, 3000], '30分あたりに直す前の、入力した金額に戻す');
-  assert.match(pre.problems.join(), /2499円 ではなく 2500円/);
-  const inv = h.rows('select * from invoices')[0];
-  assert.deepEqual([inv.total, inv.status, inv.reportedAt], [6499, 'reported', '2026-10-04T01:00:00Z'], '家族でまとめ、振込の連絡も写す');
-  assert.deepEqual(h.rows("select status from lessons where legacyId like 'cx:%'").map(r => r.status), ['cancelled']);
-  assert.equal(h.rows('select invoiceId from cancellationFees')[0].invoiceId, inv.id);
-  assert.equal(h.rows("select count(*) n from lessons where invoiceId <> ''")[0].n, 2);
-  const cmp = await h.ok('admin/migrate/billing/compare', { auth, month: '2026-09' });
-  assert.deepEqual([cmp.families[0].old, cmp.families[0].new, cmp.families[0].same], [6499, 6500, false], '今の仕組みは 2,500円の計画を 2,499円で請求していた。比べると1円の違いとして出る');
-  assert.equal((await h.call('admin/migrate/schedule/apply', { auth, confirm: true })).error.code, 'useAll');
-  const all = await h.ok('admin/migrate/all/apply', { auth, confirm: true });
-  assert.equal(all.billing.invoices, 1);
-  assert.equal(h.rows('select count(*) n from invoices')[0].n, 1, '写し直しても増えない');
-});
 
 test('a lesson shorter or longer than the plan is charged by the time, rounding down; lessons go to the plan with the same length first', async () => {
   const { h, auth, kid, plan, line, lesson, done } = await world();
@@ -218,8 +185,6 @@ test('a lesson shorter or longer than the plan is charged by the time, rounding 
   assert.deepEqual(items, [['2026-09-05', 60, '60分の計画', 1500], ['2026-09-06', 90, '90分の計画', 5000], ['2026-09-07', 45, '90分の計画', 2500]], '45分は 5,000 × 45 ÷ 90');
   const { lessonAmount } = await import('../cf/v2/plan-calc.mjs');
   assert.equal(lessonAmount({ fee: 5000, minutes: 90 }, { minutes: 60 }), 3333, '1円未満は切り捨て');
-  const { typedFee } = await import('../cf/v2/migrate-billing.mjs');
-  assert.deepEqual([typedFee(933, 90), typedFee(833, 90), typedFee(700, 90), typedFee(1667, 90), typedFee(1234, 60)], [2800, 2500, 2100, 5000, 2468]);
 });
 
 test('staff can send a reminder for plans still waiting for approval, once a day per family', async () => {

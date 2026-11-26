@@ -1,5 +1,5 @@
 'use strict';
-// 作り直し（v2）2段目: 家族・生徒の管理、保護者・生徒から見た自分の情報、今の台帳からの写し。cf/v2/people.mjs・migrate-identity.mjs
+// 作り直し（v2）2段目: 家族・生徒の管理、保護者・生徒から見た自分の情報。cf/v2/people.mjs（今の台帳からの写しは 2026-11-27 に外した）
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createV2 } = require('./helpers/v2-harness.cjs');
@@ -75,35 +75,3 @@ function seedLegacy(h) {
   q("insert into familyProfiles (id, familyName, givenName) values ('A', '架空', '花子')");
 }
 
-test('the copy from the current ledger keeps families, children, links and parent passwords, and can be redone', async () => {
-  const h = await createV2(); const auth = await h.owner(); seedLegacy(h);
-  const teacher = await h.staffWith(auth, ['manager'], 'manager@example.invalid');
-  assert.equal((await h.call('admin/migrate/identity/preview', { auth: teacher })).error.code, 'forbidden', '写すのはシステム管理者だけ');
-  const pre = await h.ok('admin/migrate/identity/preview', { auth });
-  assert.equal(h.rows('select count(*) n from families')[0].n, 0, '見るだけでは書かない');
-  const kaku = pre.families.find(f => f.legacyId === 'A');
-  assert.deepEqual([kaku.name, kaku.guardianName, kaku.phone, kaku.status, kaku.hasPassword], ['架空 花子', '架空 花子', '090-0000-0000', 'active', true]);
-  assert.deepEqual(kaku.students.map(s => [s.name, s.status, s.baseRate30]), [['架空 一郎', 'enrolled', 1500], ['架空 二郎', 'paused', 0]]);
-  assert.equal(kaku.students[0].enrolledOn, '2025-04-01'); assert.equal(kaku.students[0].familyKana, 'かくう');
-  assert.ok(pre.problems.some(p => p.includes('ひとり 三郎') && p.includes('新しい家族')));
-  assert.ok(pre.problems.some(p => p.includes('架空 二郎') && p.includes('0円')));
-  assert.equal(pre.families.find(f => f.legacyId === 'T').testOnly, true);
-  assert.equal((await h.call('admin/migrate/identity/apply', { auth })).error.code, 'needConfirm');
-  const done = await h.ok('admin/migrate/identity/apply', { auth, confirm: true });
-  assert.deepEqual([done.families, done.students], [3, 4]);
-  // 保護者は今のパスワードのままログインでき、子どもが見える。生徒は今の専用リンクのまま使える
-  const fam = await h.ok('family/login', { email: 'parent@example.invalid', password: 'legacy family pass' });
-  assert.deepEqual((await h.ok('family/students', { auth: fam.auth })).students.map(s => s.name), ['架空 一郎', '架空 二郎']);
-  assert.equal((await h.ok('student/me', { k: 'code-one-xxxxxxxx' })).me.name, '架空 一郎');
-  assert.equal((await h.call('student/me', { k: 'code-solo-xxxxxxx' })).error.code, 'badLink', '退会した生徒のリンクは使えない');
-  // 写し直し: 同じ結果になり、写した家族のログインは切れる（新しい仕組みで作った家族は残る）
-  const mine = (await h.ok('admin/families/create', { auth, name: '新しく作った家' })).family;
-  await h.ok('admin/migrate/identity/apply', { auth, confirm: true });
-  assert.equal(h.rows('select count(*) n from students')[0].n, 4);
-  assert.equal(h.rows('select count(*) n from families')[0].n, 4);
-  assert.ok(h.rows('select id from families').some(r => r.id === mine.id));
-  assert.equal((await h.call('family/students', { auth: fam.auth })).error.code, 'needLogin');
-  // 新しい仕組みで作った生徒が写した家族にいるときは、消してしまわないように止める
-  await h.ok('admin/students/create', { auth, familyId: 'fa_A', familyName: '新', givenName: '生徒' });
-  assert.equal((await h.call('admin/migrate/identity/apply', { auth, confirm: true })).error.code, 'mixed');
-});
