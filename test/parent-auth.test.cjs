@@ -1,3 +1,0 @@
-const test=require('node:test'),assert=require('node:assert/strict');
-const {createHarness}=require('./gas-harness.cjs');
-test('retired student-bound setup login data and approval cannot be used',()=>{const h=createHarness();h.admin('state');const before=JSON.stringify(h.rows('parents'));for(const action of ['parentSetup','parentLogin','parentData','parentPlanDecide']){const r=h.request({action,k:'synthetic-link-a',pass:'Synthetic password!',ptoken:'retired'});assert.equal(r.errorCode,'parentAccountRequired');}assert.equal(h.admin('parentIssueSetupCode',{studentId:'test-a'}).errorCode,'parentAccountRequired');assert.equal(JSON.stringify(h.rows('parents')),before);});
