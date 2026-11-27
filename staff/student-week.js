@@ -23,7 +23,7 @@ function weekBar(days, off, act) {
 }
 
 // スタッフのホームの「今週の授業」（2026-11-27 本人「この一週間のカレンダーをスタッフのホームにも」）。教室の全員の授業を同じ 7 日のカレンダーに置く。
-// 同じ時刻の授業は 1 つにまとめ、月の予定表と同じ短い名前（姓。同じ姓がいれば名）を並べる。講師は自分の担当だけ（API schedule/staff/range）
+// 押すとその日の予定の画面が開く（実施済み・記録・Meet はそこで）。同じ時刻の授業は 1 つにまとめ、月の予定表と同じ短い名前（姓。同じ姓がいれば名）を並べる。講師は自分の担当だけ（API schedule/staff/range）
 export function classWeekBox(esc, today, w = {}) {
   const off = w.off || 0, days = weekDates(today, off);
   const students = w.students || [], fam = {};
@@ -32,7 +32,7 @@ export function classWeekBox(esc, today, w = {}) {
   const list = (w.lessons || []).filter(l => days.includes(l.date) && ACTIVE.includes(l.status)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   const groups = []; for (const l of list) { const g = groups.find(x => x.date === l.date && x.start === l.start); if (g) g.items.push(l); else groups.push({ date: l.date, start: l.start, items: [l] }); }
   const open = list.filter(tentative).length;
-  const chip = g => `<a class="wk-l${g.items.every(l => l.status === 'done') ? ' done' : g.items.some(tentative) ? ' tent' : ''}" href="#schedule"><b>${esc(g.start)}</b>${esc(g.items.map(l => short[l.studentId] || '').join('・'))}</a>`;
+  const chip = g => `<a class="wk-l${g.items.every(l => l.status === 'done') ? ' done' : g.items.some(tentative) ? ' tent' : ''}" href="#schedule/day=${g.date}"><b>${esc(g.start)}</b>${esc(g.items.map(l => short[l.studentId] || '').join('・'))}</a>`;
   const day = (d, i) => `<div class="wk-d${d === today ? ' today' : ''}${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}"><div class="wk-h"><span>${WD[i]}</span>${md(d)}</div>${groups.filter(g => g.date === d).map(chip).join('')}</div>`;
   const sum = w.error ? `<p class="notice error">${esc(w.error)}</p>` : !w.lessons ? '<p class="muted small">読み込んでいます…</p>'
     : `<span class="wk-n"><strong>${list.length}</strong>コマ</span>${open ? `<span class="tag warn">調整中 ${open}</span>` : ''}`;

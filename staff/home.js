@@ -1,8 +1,8 @@
-// スタッフの「ホーム」（docs/UX_STRUCTURE.md 3。2026-11-27 に「今日」から改名）。上の帯に「ホーム」と日付。事務員から（代表の番）、対応すること（色つきのアイコンと件数）と、今日・明日の授業（1枚の枠）。
-// 始まった決定の授業は右の鉛筆の丸ボタンで「実施済みにして記録」へ。記録が済んだ授業は ✓
+// スタッフの「ホーム」（docs/UX_STRUCTURE.md 3。2026-11-27 に「今日」から改名）。上の帯に「ホーム」と日付。事務員から（代表の番）、対応すること（色つきのアイコンと件数）と、今週の授業（7 日のカレンダー）。
+// 今日・明日の授業の一覧は、週のカレンダーと重なるので外した（2026-11-27 本人「今日の授業・明日の授業は不要」）。授業を押すとその日の予定の画面が開き、実施済み・記録はそこで
 import { mdw, endOf, statusTag } from '/assets/v2/schedule-view.js?v=20261028-r16b';
 import { iconBox, ICON } from '/staff/ui.js?v=20261124-noauto';
-import { classWeekBox, weekDates } from '/staff/student-week.js?v=20261127-homeweek';
+import { classWeekBox, weekDates } from '/staff/student-week.js?v=20261127-droptoday';
 
 let today = null;
 // 週のカレンダー（今週から何週ずれているか・読んだ週の授業。週の日曜の日付ごと）
@@ -50,23 +50,6 @@ export function todayPage(ctx, me) {
     return `<a class="rec-row" href="${esc(x.link)}"><span class="ibox" style="background:${color}" aria-hidden="true"><svg viewBox="0 0 24 24">${ICON[ic]}</svg></span><span class="v"><span class="lbl">${esc(x.label)}</span></span><span class="cnt">${x.count}</span></a>`; }).join('') + '</div>';
   // 今週の授業（生徒の画面の概要と同じ 7 日のカレンダー。教室の全員）
   h += classWeekBox(esc, t.today, homeWeek(ctx, t.today));
-  // 今日・明日の授業
-  for (const [day, label] of [[t.today, '今日の授業'], [t.tomorrow, '明日の授業']]) {
-    const ls = t.lessons.filter(l => l.date === day);
-    h += `<div class="sec-title">${label}${ls.length ? ` <span class="count gray">${ls.length}</span>` : ''}</div>`;
-    if (!ls.length) { h += '<p class="small">授業はありません。</p>'; continue; }
-    h += '<div class="group">' + ls.map(l => {
-      const started = Date.parse(l.date + 'T' + l.start + ':00+09:00') <= t.nowMs;
-      let act = '';
-      if (l.status === 'decided' && started) act = `<button class="ibtn primary" data-action="td-done" data-id="${esc(l.id)}" data-version="${l.version}" aria-label="実施済みにして記録"${ctx.dis()}>${roundIcon('pencil', '実施済みにして記録')}</button>`;
-      else if (l.status === 'done' && l.needsRecord) act = `<a class="ibtn" href="#record=${encodeURIComponent(l.id)}" aria-label="記録を書く">${roundIcon('pencil', '記録を書く')}</a>`;
-      else if (l.status === 'done') act = `<span class="ibtn ok" role="img" aria-label="記録済み">${roundIcon('check', '記録済み')}</span>`;
-      else if (l.meetUrl) act = `<a class="ibtn" href="${esc(l.meetUrl)}" target="_blank" rel="noopener" aria-label="Meet を開く">${roundIcon('video', 'Meet')}</a>`;
-      return `<div class="lrow"><span class="t">${l.start}<small>〜${endOf(l.start, l.minutes)}</small></span>
-        <a class="b" href="#record=${encodeURIComponent(l.id)}"><span class="nm"><strong>${esc(l.studentName)}</strong> ${esc(l.subject)}${l.kind && l.kind !== '通常' ? '<small>（' + esc(l.kind) + '）</small>' : ''}</span>
-        <span class="tags">${statusTag(l)}${l.deliveryMode === 'online' ? '<small class="muted">オンライン</small>' : ''}${ctx.isManager ? `<small class="muted">${esc(l.staffName || '担当未定')}</small>` : ''}</span></a>${act}</div>`;
-    }).join('') + '</div>';
-  }
   return h;
 }
 
@@ -77,11 +60,7 @@ export async function todayClick(ctx, a, b) {
     if (r.ok) { today = null; clerkLog = null; ctx.render(); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
     return true;
   }
-  if (a !== 'td-done') return false;
-  const r = await ctx.call('schedule/lessons/done', { id: b.dataset.id, version: Number(b.dataset.version) });
-  if (r.ok) { today = null; location.hash = '#record=' + encodeURIComponent(b.dataset.id); }
-  else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
-  return true;
+  return false;
 }
 
 // 事務員の日誌（#clerk。代表だけ）: この 14 日にやったこと・代表に聞いたこと。新しい順
