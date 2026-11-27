@@ -48,10 +48,13 @@ const secTitle = (t, extra = '') => `<div class="sec-title">${t}${extra}</div>`;
 function needLearning() { if (!learning) { learning = { loading: true }; call('student/learning', { k }).then(r => { learning = r.ok ? r : { records: [], homework: [] }; if (!r.ok) say(r.error.message, 'error'); render(); }); } return learning.loading; }
 function needGrades() { if (!grades) { grades = { loading: true }; call('student/grades', { k }).then(r => { grades = r.ok ? r : { exams: [], files: [] }; if (!r.ok) say(r.error.message, 'error'); render(); }); } return grades.loading; }
 // ホームの週の授業を読む（月の予定表と同じ API に期間を渡す）
+// 前後の週も先に読んでおく（2026-11-27 本人「週を動かしたときに一瞬読み取りの時間がある」）。描き直すのは今見ている週が届いたときだけ
 function homeWeek() {
-  const days = weekDates(sched.today, wkOff), key = 'w:' + days[0];
-  if (!calData[key]) { calData[key] = { loading: true }; call('student/schedule', { k, from: days[0], to: days[6] }).then(r => { calData[key] = r.ok ? r : { error: r.error.message }; render(); }); }
-  const d = calData[key];
+  for (const off of [wkOff, wkOff - 1, wkOff + 1]) {
+    const days = weekDates(sched.today, off), key = 'w:' + days[0];
+    if (!calData[key]) { calData[key] = { loading: true }; call('student/schedule', { k, from: days[0], to: days[6] }).then(r => { calData[key] = r.ok ? r : { error: r.error.message }; if (weekDates(sched.today, wkOff)[0] === days[0]) render(); }); }
+  }
+  const d = calData['w:' + weekDates(sched.today, wkOff)[0]];
   return { off: wkOff, lessons: d.loading || d.error ? null : d.lessons, error: d.error };
 }
 const upcoming = () => sched.lessons.filter(l => notOver(l, sched.today) && ['proposed', 'decided'].includes(l.status));

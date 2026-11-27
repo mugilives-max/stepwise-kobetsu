@@ -9,18 +9,21 @@ let today = null;
 // 週のカレンダー（今週から何週ずれているか・読んだ週の授業。週の日曜の日付ごと）
 let wkOff = 0, wkWeeks = {};
 export function resetToday() { today = null; wkWeeks = {}; }
+// 前後の週も先に読んでおく（2026-11-27 本人「週を動かしたときに一瞬読み取りの時間がある。気持ち悪い」）。描き直すのは今見ている週が届いたときだけ
 function homeWeek(ctx, day) {
-  const days = weekDates(day, wkOff), from = days[0], mine = wkWeeks;
-  if (!mine[from]) {
+  const mine = wkWeeks;
+  for (const off of [wkOff, wkOff - 1, wkOff + 1]) {
+    const days = weekDates(day, off), from = days[0];
+    if (mine[from]) continue;
     mine[from] = {};
     ctx.call('schedule/staff/range', { from, to: days[6] }).then(r => {
       if (wkWeeks !== mine) return;
       mine[from] = r.ok ? { lessons: r.lessons, students: r.students } : { error: r.error.message };
       if (!r.ok) ctx.handleAuth(r);
-      ctx.render();
+      if (weekDates(day, wkOff)[0] === from) ctx.render();
     });
   }
-  return { off: wkOff, ...mine[from] };
+  return { off: wkOff, ...mine[weekDates(day, wkOff)[0]] };
 }
 export const todayBar = () => today && today.today ? { title: 'ホーム', sub: '', right: '' } : null;
 // 対応することのアイコン（種類ごと）
