@@ -27,7 +27,7 @@ test('finished and coming lessons of this week are counted by subject; rests, ca
   assert.match(h, /wk-d today/);
   assert.match(h, /wk-l tent"[^>]*><b>19:30<\/b>数学<small>演習<\/small>/);
   assert.match(h, /wk-l done"/);
-  assert.doesNotMatch(h, /次の授業/, '今週これから授業があれば、次の授業は出さない');
+  assert.match(h, /次の授業<\/span><b>11\/5（木）16:20<\/b>/, '次の授業はいつも出す（2026-11-27 本人「目立つように」）');
 });
 
 test('a lesson in both lists counts once, and an empty week points to the next lesson', async () => {
@@ -36,7 +36,7 @@ test('a lesson in both lists counts once, and an empty week points to the next l
   assert.equal(weekLessons(world([same], [same])).length, 1);
   const h = weekBox(esc, world([], [l('g', '2026-11-12', '10:00', '数学', 'decided')]));
   assert.match(h, /<strong>0<\/strong>コマ/);
-  assert.match(h, /次の授業 11\/12 10:00 数学/);
+  assert.match(h, /次の授業<\/span><b>11\/12（木）10:00<\/b><span>数学/);
 });
 
 test('moving by a week shifts the dates across a month end, and today stays this week', async () => {

@@ -2,7 +2,7 @@
 // 今日・明日の授業の一覧は、週のカレンダーと重なるので外した（2026-11-27 本人「今日の授業・明日の授業は不要」）。授業を押すとその日の予定の画面が開き、実施済み・記録はそこで
 import { mdw, endOf, statusTag } from '/assets/v2/schedule-view.js?v=20261028-r16b';
 import { iconBox, ICON } from '/staff/ui.js?v=20261124-noauto';
-import { classWeekBox, weekDates } from '/staff/student-week.js?v=20261127-droptoday';
+import { classWeekBox, weekDates } from '/staff/student-week.js?v=20261127-nextbold';
 import { uploadFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
 
 let today = null;
