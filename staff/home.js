@@ -116,7 +116,7 @@ export function todayPage(ctx, me) {
   // （2026-11-27 本人「足りないかどうかを確認するんじゃなくて、テスト前が近づいているから、そろそろ対策していかないといけないなっていうのを把握したい」）。
   // 3 週間以内に始まるテストを日付の順に。14 日以内は「対策の時期」、それより前は「そろそろ」。同じテストの日程（北辰など）は 1 行にまとめて名前を並べる
   const prep = t.testPrep || [], md2 = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8)), first = n => n.split(' ').slice(1).join(' ') || n;
-  // 週の下は 2 列（PC。スマホは 1 列）: 左に授業のこと（アラート・テスト前）、右に頼まれごと（事務員から・対応すること）（2026-11-27 本人「ただ直列に並んでいるだけ。配置を工夫して」）
+  // 週の下は 1 列: アラート → テスト前 → 対応すること（2026-11-28 本人「やっぱりホーム画面、今のところは直列でいい」。11/27 に試した 2 列はやめた）
   let L = '', R = '', P = '';
   // ホームでは人数だけ（2026-11-27 本人「全員表示してたらわけわかんなくなる。テスト前の生徒が何人いるかが分かって、押したら誰がテスト前なのかが分かる」）。押すと #prep
   const studs = prepStudents(prep);
@@ -133,8 +133,7 @@ export function todayPage(ctx, me) {
   if (t.todo.length) R += `<section class="ha-sec" aria-labelledby="ha-todo">${head('ha-todo', '対応すること', total)}<div class="ha-tiles">`
     + t.todo.map(x => `<a class="ha-tile" href="${esc(x.link)}"><span>${esc(x.label)}</span><span class="n serif">${x.count}</span></a>`).join('') + '</div></section>';
   L += P; // アラートが先、テスト前が後
-  const cols = [L, R].filter(Boolean);
-  if (cols.length) h += `<div class="ha-cols">${cols.map(c => `<div class="ha-col">${c}</div>`).join('')}</div>`;
+  h += L + R;
   return `<div class="home-a">${h}</div>`;
 }
 
