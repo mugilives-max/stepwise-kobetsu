@@ -207,3 +207,10 @@ test('同じテスト（題名・日付が同じ）を受ける生徒は 1 つ�
   assert.deepEqual(tests.map(e => e.summary), ['【テスト】北辰テスト（3年7回）（2人）'], '三重にしない');
   assert.match(tests[0].description, /受ける生徒: 架空 一郎さん・架空 花子さん/);
 });
+
+test('写しが 2 つ同時に走っても、予定は 1 つだけできる（2026-11-27 同じテストの予定が 2 つできたことから）', async () => {
+  const { h, base, cal, sync } = await world();
+  await h.ok('schedule/lessons/create', { ...base, date: '2026-10-09', start: '18:00', send: 'show' });
+  await Promise.all([sync(), sync()]);
+  assert.equal(cal.events.size, 1);
+});

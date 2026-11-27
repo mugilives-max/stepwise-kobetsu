@@ -49,10 +49,10 @@ export async function saveSession(c, b, by) {
   if (b.id && !old) fail('notFound', 'テストの日程が見つかりません', 404);
   if (old && Number(b.version) !== Number(old.version)) fail('conflict', 'ほかの操作で変わりました。画面を読み直してください', 409);
   const n = sessionInput(b, old || {});
-  if (!old) {
-    const dup = await c.db.prepare('select id from testSessions where series = ? and name = ? and date = ?').bind(n.series, n.name, n.date).first();
-    if (dup) fail('duplicate', `${sessionTitle(n)} ${n.date} はもう登録されています`, 409, { sessionId: dup.id });
-  }
+  // 同じ回は同じ年度に 1 つだけ（2026-11-27 本人「北辰テストは全生徒同じタイミングで受ける模試なので、複数存在することはありません」）。日付が違っても止める
+  const fy = d => { const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)); return m >= 4 ? y : y - 1; };
+  const same = (await c.db.prepare('select id, date from testSessions where series = ? and name = ?').bind(n.series, n.name).all()).results.filter(x => x.id !== (old && old.id) && fy(x.date) === fy(n.date));
+  if (same.length) fail('duplicate', `${sessionTitle(n)} は ${same[0].date} にもう登録されています（同じ回は 1 年度に 1 つ）`, 409, { sessionId: same[0].id });
   const current = old ? ((await membersOf(c, [old.id]))[old.id] || []) : [];
   let add = [], remove = [];
   if (Array.isArray(b.studentIds)) {
