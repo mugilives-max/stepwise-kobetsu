@@ -6,7 +6,7 @@ import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enroll
 // 一覧は白い枠に 1 件 1 行、操作（連絡・承認・振込の連絡・申請）は押すと下から出る画面で（assets/v2/portal-ui.js）。
 // ログイン・招待・再設定、アカウント（右上）。切り替える前は「準備中」の案内を出す（health の cutover.live で決める）。
 import { call, session, esc, liveState } from '/assets/v2/api.js';
-import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-weeknext';
+import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nexttent';
 import { gradesView, gradesClickShared, uploadFile, openFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261103-shortbars2';
 import { EVENT_KIND, endOf } from '/assets/v2/schedule-view.js?v=20261028-r16b';
@@ -134,7 +134,8 @@ const secTitle = (t, extra = '') => `<div class="sec-title">${t}${extra}</div>`;
 function homePage() {
   if (need('sched', 'learning', 'money')) return loading;
   let h = `${prep()}${noticeHtml()}`;
-  const next = upcoming().filter(l => l.status === 'decided'); // ホームは確定した授業だけ。確定前の授業は「やること」の日程の確認に（2026-10-27 本人「配置が違う」）
+  // 次の授業は、調整中・確認待ちも入れる（印で分かるように。2026-11-27 本人「調整中であっても、次回の授業には一応反映されるように…次回の授業がなしと表記されていたので来ない、という可能性もある」）
+  const next = upcoming().slice().sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   // 1 週間の予定を先頭に（2026-11-27 本人「生徒や保護者もこれを先頭に」）。きょうだいがいるときは名前を添える
   h += portalWeekBox(esc, sched.today, homeWeek(), multiKids() ? Object.fromEntries(kids().map(s => [s.id, given(s.name)])) : null, next[0]); // 次の授業は週の下に 1 行（前の大きな枠をまとめた。2026-11-27 本人）
   // やること（押すとその画面へ）。行の下は値（だれ・どの月・締め切り・金額）だけ
