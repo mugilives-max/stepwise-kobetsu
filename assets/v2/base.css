@@ -1215,3 +1215,9 @@ body.staff-a a.back:active { background: #f1ede3; }
   body.staff-a.has-tabs nav#nav a.on { color: #1f2f57; font-weight: 700; }
   body.staff-a.has-tabs nav#nav a.on::before { content: ""; position: absolute; top: -5px; left: 30%; right: 30%; height: 2px; background: #1f2f57; border-radius: 2px; }
 }
+
+/* ---- スタッフの全画面の地とカード 案A（2026-11-27 本人「全画面の地とカード」）。色の変数をスタッフの画面だけで置き換える：
+   紙の地・生成りのカード・温かい線・藍（ボタン・リンク・選んだもの）・墨の文字。見出しは明朝 ---- */
+body.staff-a { --ink: #1d2433; --muted: #6b6558; --line: #ddd6c8; --paper: #f6f3ec; --soft: #eef0f6; --white: #fffdf8; --primary: #1f2f57; --primary-dark: #0f1a36; }
+body.staff-a h1, body.staff-a h2, body.staff-a .sec-title { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; }
+body.staff-a button.wk-go:hover { background: #e3e6ef; }
