@@ -2,6 +2,7 @@
 // ctx は app.js から渡す共通の道具（call / say / render / run / esc / busy / notice）。
 // 一覧はすっきり、直す・足す・生徒ごとの操作は押すと下から出る画面で（famSheet = { mode, id }）。
 import { sheet, rowButton, rowLink } from '/staff/ui.js?v=20261124-noauto';
+import { familyBillingPart } from '/staff/billing.js?v=20261127-famtab'; // app.js と同じ URL（同じ部品の状態を使う）
 import { gradeOptions } from '/assets/v2/grade-options.js?v=20261114-newformat';
 import { subjectFields, readSubjects } from '/assets/v2/subject-options.js?v=20261026-subjects';
 const STATUS = { invited: ['warn', '招待前・登録待ち'], active: ['', '利用中'], stopped: ['gray', '停止'] };
@@ -71,7 +72,7 @@ function studentInputs(esc, s) {
 
 export const familyBar = () => detail && detail.name ? { title: contractorOf(detail), sub: '契約者', right: '' } : { title: '契約者', sub: '', right: '' };
 // 契約者のページのタブ（2026-11-04 本人「各契約者のページの中にタブを作って、その中に『契約』を設置」）
-const FAM_TABS = [['basic', '基本情報'], ['contracts', '契約']];
+const FAM_TABS = [['basic', '基本情報'], ['contracts', '契約'], ['billing', '請求']]; // 請求（月謝の内訳・入金）は 2026-11-27 本人
 export function familyDetailPage(ctx, id, tab = 'basic', kind = '') {
   const { esc } = ctx;
   if (!detail || detail.id !== id) { loadDetail(ctx, id); return '<p class="muted" style="margin-top:24px">読み込んでいます…</p>'; }
@@ -81,6 +82,7 @@ export function familyDetailPage(ctx, id, tab = 'basic', kind = '') {
   if (shown) h += `<div class="notice ok"><p>${esc(shown.text)}</p>${shown.url ? `<p class="copy">${esc(shown.url)}</p><button data-action="copy" data-text="${esc(shown.url)}">リンクをコピー</button>` : ''}</div>`;
   h += '<div class="tabs2" role="tablist">' + FAM_TABS.map(([k, label]) => `<a role="tab" href="#family=${encodeURIComponent(f.id)}${k === 'basic' ? '' : '/' + k}" class="${k === tab ? 'on' : ''}"${k === tab ? ' aria-selected="true"' : ''}>${label}</a>`).join('') + '</div>';
   if (tab === 'contracts') return h + contractsTab(ctx, f, kind) + familySheet(ctx, f);
+  if (tab === 'billing') return h + '<div style="margin-top:12px">' + familyBillingPart(ctx, f.id) + '</div>';
   // 保護者の情報は生徒の基本情報と同じ罫線の表。操作はその行の中に置き、停止はページのいちばん下（2026-10-28 本人「ここがなんかごちゃごちゃしてます」）
   const row = (k, v) => v ? `<tr><th scope="row"><span>${k}</span></th><td>${v}</td></tr>` : '';
   const cell = (text, btns) => `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="flex:1 1 180px;min-width:0">${text}</span>${btns}</div>`;
