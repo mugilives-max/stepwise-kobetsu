@@ -21,11 +21,31 @@ function homeWeek(ctx, day) {
   }
   return { off: wkOff, ...mine[from] };
 }
-export const todayBar = () => today && today.today ? { title: 'ホーム', sub: mdw(today.today), right: '' } : null;
+export const todayBar = () => today && today.today ? { title: 'ホーム', sub: '', right: '' } : null;
 // 対応することのアイコン（種類ごと）
 const TODO_ICON = { requests: ['mail', '#d0533c'], records: ['comment', '#2f6fde'], handover: ['memo', '#138a8a'], homework: ['homework', '#7b4fd6'], sheets: ['file', '#2e9b5f'], tests: ['accuracy', '#e0a100'], fees: ['yen', '#c0392b'], plans: ['plan', '#5b6672'], effects: ['mail', '#c0392b'] };
 const ALERT_ICON = '<path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.2v.3"/>';
 const roundIcon = (k, label, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg><span class="sr">${label}</span>`;
+
+// 見た目は案A「ノート」（2026-11-27 本人「案 A で進みましょう」。紙の地・藍の文字・明朝の見出し、朱はアラートだけ。https://claude.ai/artifact/RdqU2d2ccvyKCzzo7k5z7P）
+// いちばん上に今日の帯（日付・今日のコマ数・次の授業）。上の帯の日付はここに移した
+const WDJ = ['日', '月', '火', '水', '木', '金', '土'];
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function todayBand(esc, t) {
+  const d = new Date(t.today + 'T00:00:00Z'), now = new Date((t.nowMs || Date.now()) + 9 * 3600e3).toISOString().slice(11, 16);
+  const live = l => !['held', 'rested', 'cancelled'].includes(l.status);
+  const list = (t.lessons || []).filter(live).sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start));
+  const todays = list.filter(l => l.date === t.today);
+  const next = list.find(l => l.status !== 'done' && (l.date > t.today || l.start >= now));
+  // 同じ時刻の 1:2 は 1 つにまとめる
+  const pair = next ? list.filter(l => l.date === next.date && l.start === next.start) : [];
+  const who = pair.map(l => `${esc((l.studentName || '').split(' ')[0])}さん ${esc(l.subject)}`).join('・');
+  return `<section class="ha-today" aria-label="今日"><div class="ha-date"><small>${d.getUTCFullYear()}年</small><b class="serif">${d.getUTCMonth() + 1}月${d.getUTCDate()}日<span>${WDJ[d.getUTCDay()]}曜日</span></b></div>`
+    + `<div class="ha-stats"><a class="ha-stat" href="#schedule/day=${t.today}"><small>今日の授業</small><span class="n serif">${todays.length}<span>コマ</span></span></a>`
+    + (next ? `<a class="ha-stat" href="#schedule/day=${next.date}"><small>次の授業${next.date === t.today ? '' : '（明日）'}</small><span class="nx">${esc(next.start)}　${who}</span></a>` : '')
+    + '</div></section>';
+}
+const head = (id, title, count, extra = '', shu = false) => `<div class="ha-head"><h2 id="${id}">${title}</h2>${count ? `<span class="c${shu ? ' shu' : ''}">${count}件</span>` : ''}${extra}</div>`;
 
 export function todayPage(ctx, me) {
   const { esc } = ctx;
@@ -33,24 +53,23 @@ export function todayPage(ctx, me) {
   if (today.loading) return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
   if (today.error) return `<h1>ホーム</h1><p class="notice error">${esc(today.error)}</p>`;
   const t = today;
-  let h = ctx.notice();
-  // アラート（未公開・重複。cf/v2/alerts.mjs）: 授業が保護者に見えていない・同時に持てない重なり。対応することより上に、赤で
+  let h = ctx.notice() + todayBand(esc, t);
+  // アラート（未公開・重複。cf/v2/alerts.mjs）: 授業が保護者に見えていない・同時に持てない重なり。対応することより上に、朱で
   const alerts = t.alerts || [];
-  if (alerts.length) h += `<div class="sec-title">アラート <span class="count" style="background:var(--danger-soft);color:var(--danger)">${alerts.length}</span></div><div class="group">` + alerts.map(x =>
-    `<a class="rec-row" href="${esc(x.key === 'unpublished' && x.lessonIds && x.lessonIds.length ? '#schedule/publish=' + x.lessonIds.join(',') : x.link)}"><span class="ibox" style="background:var(--danger)" aria-hidden="true"><svg viewBox="0 0 24 24">${ALERT_ICON}</svg></span><span class="v" style="white-space:normal"><span class="lbl"><strong style="color:var(--danger)">${esc(x.label)}</strong> ${mdw(x.date)} ${esc(x.start)} ${esc(x.studentNames.join('・'))}</span><small class="muted" style="display:block">${esc(x.detail)}</small></span><span class="cnt"></span></a>`).join('') + '</div>';
+  if (alerts.length) h += `<section class="ha-sec" aria-labelledby="ha-alert">${head('ha-alert', 'アラート', alerts.length, '', true)}<div class="ha-box ha-alert">` + alerts.map(x =>
+    `<a class="ha-row" href="${esc(x.key === 'unpublished' && x.lessonIds && x.lessonIds.length ? '#schedule/publish=' + x.lessonIds.join(',') : x.link)}"><span class="ha-tag">${esc(x.label)}</span><span class="b"><span class="t">${mdw(x.date)} ${esc(x.start)}　${esc(x.studentNames.join('・'))}</span>${x.detail ? `<span class="d">${esc(x.detail)}</span>` : ''}</span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
   // 事務員から（docs/CLERK.md 5 章）: AI の事務員が代表に決めてほしいこと。行を押すと対象の画面へ、右の ✓ で済み。日誌は見出しの右から
   const asks = t.clerk || [];
-  if (asks.length) h += `<div class="sec-title">事務員から <span class="count">${asks.length}</span><span style="flex:1"></span><a class="link small" href="#clerk">日誌</a></div><div class="group">` + asks.map(x => {
-    const inner = `<span class="v" style="white-space:normal"><span class="lbl"><strong>${esc(x.title)}</strong></span>${x.body ? `<small style="display:block;white-space:pre-wrap">${esc(x.body)}</small>` : ''}${x.recommend ? `<small style="display:block;font-weight:600;color:var(--accent,#2b4c9b)">→ ${esc(x.recommend)}</small>` : ''}</span>`;
-    return `<div class="lrow" style="grid-template-columns:minmax(0,1fr) auto">${x.link ? `<a class="b" style="color:inherit;text-decoration:none" href="${esc(x.link)}">${inner}</a>` : `<span class="b">${inner}</span>`}<button class="ibtn" data-action="clerk-done" data-id="${esc(x.id)}" aria-label="済みにする"${ctx.dis()}>${roundIcon('check', '済みにする')}</button></div>`; }).join('') + '</div>';
-  // 対応すること
+  if (asks.length) h += `<section class="ha-sec" aria-labelledby="ha-clerk">${head('ha-clerk', '事務員から', asks.length, '<a href="#clerk">日誌 ›</a>')}<div class="ha-box">` + asks.map(x => {
+    const inner = `<span class="t">${esc(x.title)}</span>${x.body ? `<span class="d" style="white-space:pre-wrap">${esc(x.body)}</span>` : ''}${x.recommend ? `<span class="rec">→ ${esc(x.recommend)}</span>` : ''}`;
+    return `<div class="ha-row">${x.link ? `<a class="b" href="${esc(x.link)}">${inner}</a>` : `<span class="b">${inner}</span>`}<button class="ha-check" data-action="clerk-done" data-id="${esc(x.id)}" aria-label="済みにする"${ctx.dis()}>${CHECK}</button></div>`; }).join('') + '</div></section>';
+  // 対応すること: 名前と件数のタイル。何もなければ枠ごと出さない
   const total = t.todo.reduce((n, x) => n + x.count, 0);
-  // 何もなければ枠ごと出さない（空の見出しと「ありません」を置かない）
-  if (t.todo.length) h += `<div class="sec-title">対応すること <span class="count">${total}</span></div><div class="group">` + t.todo.map(x => { const [ic, color] = TODO_ICON[x.key] || ['memo', '#5b6672'];
-    return `<a class="rec-row" href="${esc(x.link)}"><span class="ibox" style="background:${color}" aria-hidden="true"><svg viewBox="0 0 24 24">${ICON[ic]}</svg></span><span class="v"><span class="lbl">${esc(x.label)}</span></span><span class="cnt">${x.count}</span></a>`; }).join('') + '</div>';
+  if (t.todo.length) h += `<section class="ha-sec" aria-labelledby="ha-todo">${head('ha-todo', '対応すること', total)}<div class="ha-tiles">`
+    + t.todo.map(x => `<a class="ha-tile" href="${esc(x.link)}"><span>${esc(x.label)}</span><span class="n serif">${x.count}</span></a>`).join('') + '</div></section>';
   // 今週の授業（生徒の画面の概要と同じ 7 日のカレンダー。教室の全員）
-  h += classWeekBox(esc, t.today, homeWeek(ctx, t.today));
-  return h;
+  h += `<section class="ha-sec ha-week">${classWeekBox(esc, t.today, homeWeek(ctx, t.today))}</section>`;
+  return `<div class="home-a">${h}</div>`;
 }
 
 export async function todayClick(ctx, a, b) {

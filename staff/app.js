@@ -10,7 +10,7 @@ import { schedulePage, scheduleSubmit, scheduleClick, resetSchedule, schedulePic
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261124-noauto';
 import { plansPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261127-famtab';
 import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261127-agreedonly';
-import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk } from '/staff/home.js?v=20261127-publish';
+import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk } from '/staff/home.js?v=20261127-homea';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-oneline';
 import { payrollPage, ratesPage, payrollSubmit, payrollClick, payrollPrint, resetPayroll, leavePayroll, sampleStatementHtml } from '/staff/payroll.js?v=20261124-noauto';
 import { sheet, rowButton, sliderInput } from '/staff/ui.js?v=20261124-noauto';
@@ -114,6 +114,7 @@ function renderBack(r) {
     bar.querySelector('.bar-title').insertAdjacentHTML('afterend', `<div class="bar-right">${info.right}</div>`);
   }
   document.body.classList.toggle('focus', r.page === 'record' && !!me);
+  document.body.classList.toggle('page-home', r.page === 'home' && !!me); // 案A の紙の地（今はホームだけ）
   document.body.classList.toggle('has-bar', !!info);
 }
 // 書くと高さが伸びる入力欄
