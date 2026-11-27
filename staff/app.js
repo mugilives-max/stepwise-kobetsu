@@ -27,7 +27,7 @@ let lastPage = '';
 let me = null, busy = false, notice = null, staffList = null, shownLink = null, bootstrap = null, staffOpen = '';
 
 // 上の帯に出す画面の名前（本文には大見出しを置かない）
-const PAGE_TITLE = { clerk: '事務員の日誌', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '月の仕事', settings: '設定', plans: '受講計画書', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
+const PAGE_TITLE = { clerk: '事務員の日誌', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '室長業務', settings: '設定', plans: '受講計画書', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
 const legacyToken = () => { try { return localStorage.getItem('sw_admt') || ''; } catch { return ''; } };
 function route() {
   const h = location.hash;
@@ -52,7 +52,7 @@ const roleTags = roles => roles.map(r => `<span class="tag">${esc(ROLE_LABEL[r] 
 
 async function run(task) { if (busy) return; captureEmployment(); captureBank(); busy = true; render(); try { await task(); } finally { busy = false; render(); } }
 
-// メニュー（docs/UX_STRUCTURE.md 3）: 教室管理者は ホーム・予定・生徒・月の仕事・設定、講師は ホーム・予定・生徒・給与。スマホでは画面の下に出る
+// メニュー（docs/UX_STRUCTURE.md 3）: 教室管理者は ホーム・予定・生徒・契約者・室長業務・設定（2026-11-27「月の仕事」から改名）、講師は ホーム・予定・生徒・給与。スマホでは画面の下に出る
 const ICON = {
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
   schedule: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -67,7 +67,7 @@ function navItems() {
   if (!me) return [];
   if(me.employmentAccess===false)return [['employment','入職の手続き','employment'],['settings','設定']]; // 入職の手続き中は、手続きの画面だけ（給与明細は契約のあとに雇用・勤務の中から）
   const m = me.roles.includes('manager'), t = me.roles.includes('teacher');
-  if (m) return [['home', 'ホーム'], ['schedule', '予定'], ['students', '生徒'], ['families', '契約者'], ['monthly', '月の仕事'], ['settings', '設定']]; // 契約（2026-11-03 本人）
+  if (m) return [['home', 'ホーム'], ['schedule', '予定'], ['students', '生徒'], ['families', '契約者'], ['monthly', '室長業務'], ['settings', '設定']]; // 契約（2026-11-03 本人）
   if (t) return [['home', 'ホーム'], ['schedule', '予定'], ['students', '生徒'], ['payroll', '給与'], ['settings', '設定']];
   return [['home', 'ホーム'], ['settings', '設定']]; // システム管理者だけのとき
 }
