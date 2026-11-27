@@ -54,7 +54,14 @@ const POST_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 17a2
 // 事務員から（お願い・提出箱・日誌）はポストにまとめる（2026-11-27 本人「事務員からも、ポストのマークに統合」）。押すと #clerk。件数はお願いと振り分け待ちの合計
 const postButton = (asks, inbox) => { const n = asks + inbox, what = [asks ? `お願い ${asks}件` : '', inbox ? `提出箱 振り分け待ち ${inbox}件` : ''].filter(Boolean).join('・');
   return `<a class="ibtn post-btn" href="#clerk" title="事務員から${what ? '（' + what + '）' : ''}" aria-label="事務員から${what ? '（' + what + '）' : ''}">${POST_ICON}${n ? `<span class="post-n">${n}</span>` : ''}</a>`; };
-export const todayBar = () => today && today.today ? { title: 'ホーム', sub: '', right: postButton((today.clerk || []).length, today.inbox || 0) } : null;
+export const todayBar = () => today && today.today ? { title: 'ホーム', sub: '', right: '' } : null;
+// ポストはどの画面にも（2026-11-27 本人「ポストはどの画面にも出しておいて」）。件数はホームの読み込み（home/today）から。
+// 事務員からの画面を開いたあとは、その画面で読んだお願いの数を使う。まだ読んでいなければ、ここで一度だけ読む
+export function postSlot(ctx) {
+  if (!today) { today = { loading: true }; ctx.call('home/today').then(r => { today = r.ok ? r : { error: r.error.message }; ctx.render(); }); }
+  const asks = clerkLog && clerkLog.asks ? clerkLog.asks.length : (today.clerk || []).length;
+  return postButton(asks, today.inbox || 0).replace('class="ibtn post-btn"', 'class="ibtn post-btn post-slot"');
+}
 // 対応することのアイコン（種類ごと）
 const TODO_ICON = { requests: ['mail', '#d0533c'], records: ['comment', '#2f6fde'], handover: ['memo', '#138a8a'], homework: ['homework', '#7b4fd6'], sheets: ['file', '#2e9b5f'], tests: ['accuracy', '#e0a100'], fees: ['yen', '#c0392b'], plans: ['plan', '#5b6672'], effects: ['mail', '#c0392b'] };
 const ALERT_ICON = '<path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.2v.3"/>';
