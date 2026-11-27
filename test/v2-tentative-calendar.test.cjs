@@ -145,3 +145,22 @@ test('作成が送れなかった予定は、次の晩に新しい ID で作り�
   assert.equal(h.rows('select status from effects where id = ?', first.effectId)[0].status, 'dismissed');
   assert.notEqual(h.rows('select eventId from tentativeEvents')[0].eventId, first.eventId);
 });
+
+test('調整中の授業を動かすと、毎晩を待たずにその場で写しも動く（2026-11-27 本人「カレンダーに調整中のやつが残ってるので二重で登録されちゃう」）', async () => {
+  const { h, base, cal, sync, lessonAt } = await world();
+  await h.ok('schedule/lessons/create', { ...base, date: '2026-10-09', start: '18:00', send: 'show' });
+  await sync();
+  assert.deepEqual([...cal.events.values()].map(e => e.start.dateTime), ['2026-10-09T09:00:00.000Z']);
+  const l = lessonAt('2026-10-09', '18:00');
+  // 本物の Worker と同じに、応答のあとの仕事（ctx.waitUntil）を待つ
+  const { handleV2 } = await import('../cf/v2/index.mjs');
+  const waits = [], ctx = { waitUntil: p => waits.push(p) };
+  const realNow = Date.now, realFetch = globalThis.fetch; Date.now = () => h.clock; globalThis.fetch = cal.fetcher;
+  try {
+    const body = { auth: base.auth, id: l.id, version: l.version, date: l.date, start: '19:30', minutes: l.minutes, subject: l.subject, kind: l.kind, deliveryMode: l.deliveryMode, staffId: l.staffId };
+    const res = await handleV2(new Request('https://api.example.invalid/v2/schedule/lessons/update', { method: 'POST', body: JSON.stringify(body) }), { ...h.env, ...GAS }, ctx);
+    assert.equal((await res.json()).ok, true);
+    await Promise.all(waits);
+  } finally { Date.now = realNow; globalThis.fetch = realFetch; }
+  assert.deepEqual([...cal.events.values()].map(e => e.start.dateTime), ['2026-10-09T10:30:00.000Z'], '前の時刻の写しは消え、新しい時刻だけが残る');
+});
