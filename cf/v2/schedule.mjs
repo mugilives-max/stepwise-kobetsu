@@ -214,8 +214,25 @@ async function checkEmploymentAssignment(c,x,meeting=false) {
   if(!r?.meetingConfigured||!r.meetingHourly)fail('meetingNotReady','面談の給与を本人へ書面で示し、時給を設定してから担当を登録してください',409);
  }
 }
-export async function checkConflicts(c, candidates, { force, exceptId = '', more = [], alongside = [] } = {}) {
+// 「動かない」授業: 確認待ち（保護者に確認をお願いした）・確定・実施済み。同じ講師の 3 人同時は、これらの間では作らない
+export const firmLesson = l => ['decided', 'done'].includes(l.status) || (l.status === 'proposed' && !!l.askedAt);
+// 確認をお願いする・確定するときの見張り（2026-11-27 本人「調整中なのに重ねたりとかしづらいというのはシステムの欠陥」）。
+// 下書き・調整中は 3 人重ねて考えられる（checkConflicts は要確認で止めるだけ）。動かない授業にするときは、動かない授業どうしで 3 人同時にならないこと
+export async function assertFirmPairs(c, rows) {
+  if (!rows.length) return;
+  const dates = [...new Set(rows.map(x => x.date))], ids = new Set(rows.map(x => x.id));
+  const others = (await c.db.prepare(`select * from lessons where date in (${dates.map(() => '?').join(', ')}) and status in ('proposed', 'decided', 'done')`).bind(...dates).all()).results.filter(l => !ids.has(l.id) && firmLesson(l));
+  const firm = others.concat(rows);
+  for (const x of rows) {
+    const same = firm.filter(o => o.id !== x.id && o.staffId && o.staffId === x.staffId && overlap(o, x));
+    if (same.some((o, k) => same.some((p, m) => m > k && overlap(o, p)))) fail('overlap', `${x.date} ${x.start} は同じ講師の授業が3つ重なります。確認をお願いする・確定する前に、2人までにしてください（調整中のあいだは重ねておけます）`, 409);
+  }
+}
+export async function checkConflicts(c, candidates, { force, exceptId = '', more = [], alongside = [], firm = false } = {}) {
   for(const x of candidates)await checkEmploymentAssignment(c,x);
+  // 入れる授業が動かない授業か（直す授業は今の状態で決める。新しく作るのは firm を渡したときだけ）
+  const before = exceptId ? await c.db.prepare('select status, askedAt from lessons where id = ?').bind(exceptId).first() : null;
+  const firmNew = firm || (!!before && firmLesson(before));
   const dates = [...new Set(candidates.map(x => x.date))];
   const q = `(${dates.map(() => '?').join(', ')})`;
   const lessons = (await c.db.prepare(`select * from lessons where date in ${q} and status in ('held', 'proposed', 'decided', 'done') and id <> ?`).bind(...dates, exceptId).all()).results;
@@ -227,7 +244,9 @@ export async function checkConflicts(c, candidates, { force, exceptId = '', more
     if (others.some(o => o.studentId === x.studentId && overlap(o, x))) errors.push(`${x.date} ${x.start} は同じ生徒の授業と重なっています`);
     // 同じ講師の授業の重なり: 2人まで（2人同時は確かめずに通す。2026-11-07 本人「その確認は不要」）。オンラインも同じ（2026-10-27 本人「オンラインも例外なく1:2まで行える」）。給与は講師が働いた時間で数える（重なりは1回。cf/v2/payroll.mjs）
     const same = x.staffId ? others.filter(o => o.staffId === x.staffId && overlap(o, x)) : [];
-    if (same.some((o, k) => same.some((p, m) => m > k && overlap(o, p)))) errors.push(`${x.date} ${x.start} は同じ講師の授業が3つ重なります（同時の授業は2人まで）`);
+    // 3 人同時: 下書き・調整中なら要確認（承知なら入れられる。確認をお願いする・確定するときに 2 人までにする）。動かない授業なら断る。
+    // 動かない授業どうしで 3 人になるかは、確認・確定の側（assertFirmPairs）で見る
+    if (same.some((o, k) => same.some((p, m) => m > k && overlap(o, p)))) (firmNew ? errors : warnings).push(firmNew ? `${x.date} ${x.start} は同じ講師の授業が3つ重なります（同時の授業は2人まで）` : `${x.date} ${x.start} は同じ講師の授業が3つ重なります（調整中のあいだは入れられます。確認をお願いする・確定する前に2人までにしてください）`);
     const span = o => o.start ? { date: o.date, start: o.start, minutes: toMin(o.end) - toMin(o.start) } : { date: o.date, start: '00:00', minutes: 1440 };
     if (offs.some(o => (!o.staffId || o.staffId === x.staffId) && overlap(span(o), x))) warnings.push(`${x.date} ${x.start} は講師の休みに入っています`);
     if (events.some(e => e.studentId === x.studentId && e.date <= x.date && x.date <= e.dateTo && (!e.start || overlap({ date: x.date, start: e.start, minutes: toMin(e.end) - toMin(e.start) }, x)))) warnings.push(`${x.date} ${x.start} は生徒が「授業ができない」と共有した日です`);
@@ -389,6 +408,7 @@ const lineForLine = text => `【ステップワイズ】${text}\n${FAMILY_URL}#c
 async function askLessons(c, b) {
   await requireStaff(c, b, 'manager');
   const { s, rows, today } = await pickedLessons(c, b, ['draft', 'adjusting']);
+  await assertFirmPairs(c, rows); // 確認待ちにする前に、同じ講師の 3 人同時をなくす
   if (s.trial) return decideTrial(c, s, rows);
   const extras = await extrasFor(c.db, s.id, rows);
   const bys = confirmByFor(rows.map(l => l.date), today, b.confirmBy || ''), now = iso(c.now);
@@ -536,7 +556,7 @@ export const scheduleRoutes = {
     // ② の承認のお願いには、受講計画の外の授業の授業料を書く（受講計画書には足さない。2026-10-27 本人「自動で受講計画に足すのはやめましょう」）
     // ① 確定で入れる授業が受講計画を超えるときは、重なりの確認と一緒に確かめる
     const extras = (mode === 'ask' || decide) && !trial ? await extrasFor(c.db, s.id, candidates) : {};
-    await checkConflicts(c, candidates, { force: !!b.force, more: decide ? overPlanWarnings(candidates, extras) : [] });
+    await checkConflicts(c, candidates, { force: !!b.force, more: decide ? overPlanWarnings(candidates, extras) : [], firm: done || decide || trial || (mode === 'ask' && !trial) });
     const hold = mode === 'hold', ask = mode === 'ask' && !trial, bys = ask ? confirmByFor(candidates.map(x => x.date), today, b.confirmBy || '') : candidates.map(() => '');
     const status = done ? 'done' : hold ? 'held' : trial || decide ? 'decided' : 'proposed';
     const stmts = candidates.map((x, i) => c.db.prepare('insert into lessons (id, studentId, staffId, date, start, minutes, subject, kind, deliveryMode, status, confirmBy, askedAt, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -595,6 +615,7 @@ export const scheduleRoutes = {
     await requireStaff(c, b, 'manager');
     const l = await getLesson(c, b.id); sameVersion(l, b);
     if (!['held', 'proposed'].includes(l.status)) fail('badStatus', '下書き・調整中・確認待ちの授業だけ確定できます');
+    await assertFirmPairs(c, [l]);
     const s = await studentRow(c, l.studentId);
     const over = s.trial ? [] : overPlanWarnings([l], await extrasFor(c.db, s.id, [l]));
     if (over.length && !b.force) fail('needForce', over.join('。') + '。それでも確定しますか？', 409, { needForce: true });

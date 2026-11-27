@@ -290,7 +290,7 @@ test('show: chosen drafts become 調整中 on the family page with zero mail; dr
   assert.equal((await w('mcp/lessons/show', { studentId: trialId, lessonIds: [t1], requestId: 'req-show-0004' })).error.code, 'trial');
 });
 
-test('two at once: the dry run judges a request like the real save; a third at the same time is refused; drafts and sent lessons can move into a pair without a check', async () => {
+test('two at once: the dry run judges a request like the real save; a third waits as a draft only with force and cannot be asked; drafts and sent lessons can move into a pair without a check', async () => {
   const { h, auth, A, a, b, w, wok, count } = await world();
   const c = (await h.ok('admin/students/create', { auth, familyId: A.fam.id, familyName: '【テスト】青木', givenName: '二郎', grade: '中1', baseRate30: 1500 })).student;
   const at = (key, s, extra) => item(key, s.id, '2026-10-20', '17:00', extra);
@@ -298,15 +298,21 @@ test('two at once: the dry run judges a request like the real save; a third at t
 
   // 同じ依頼の中の授業どうしも、試し実行と本当の保存で同じに判定する
   const plain = [at('p1', a), at('p2', b), at('p3', c)];
-  assert.deepEqual(statuses(await wok('mcp/lessons/save', { dryRun: true, items: plain })), ['wouldCreate', 'wouldCreate', 'conflict']);
+  // 3 人目: 下書き・調整中なら要確認（承知なら force で入る。2026-11-27 本人）
+  assert.deepEqual(statuses(await wok('mcp/lessons/save', { dryRun: true, items: plain })), ['wouldCreate', 'wouldCreate', 'needsConfirm']);
   const forced = [at('f1', a), at('f2', b), at('f3', c, { force: true })];
   const dry = await wok('mcp/lessons/save', { dryRun: true, items: forced });
-  assert.deepEqual(statuses(dry), ['wouldCreate', 'wouldCreate', 'conflict']);
-  assert.match(dry.items[2].error, /同時の授業は2人まで/);
+  assert.deepEqual(statuses(dry), ['wouldCreate', 'wouldCreate', 'wouldCreate']);
   assert.equal(count('select count(*) n from lessons'), 0, 'dryRun は何も書かない');
   const saved = await wok('mcp/lessons/save', { requestId: 'req-pair-0001', items: forced });
-  assert.deepEqual(statuses(saved), ['created', 'created', 'conflict']);
-  assert.equal(count('select count(*) n from lessons'), 2);
+  assert.deepEqual(statuses(saved), ['created', 'created', 'created']);
+  assert.equal(count('select count(*) n from lessons'), 3);
+  // 確認をお願いする（メール）ときは 2 人までにする: 3 人目の送信は断る
+  const ofKid = k => saved.lessons.find(l => l.studentId === k.id), f3 = ofKid(c);
+  await wok('mcp/notices/send', { requestId: 'req-pair-001a', lessonIds: [ofKid(a).id], studentIds: [a.id], confirm: (await wok('mcp/notices/preview', { lessonIds: [ofKid(a).id], studentIds: [a.id] })).confirm });
+  await wok('mcp/notices/send', { requestId: 'req-pair-001b', lessonIds: [ofKid(b).id], studentIds: [b.id], confirm: (await wok('mcp/notices/preview', { lessonIds: [ofKid(b).id], studentIds: [b.id] })).confirm });
+  const p3 = await wok('mcp/notices/preview', { lessonIds: [f3.id], studentIds: [c.id] });
+  assert.equal((await w('mcp/notices/send', { requestId: 'req-pair-001c', lessonIds: [f3.id], studentIds: [c.id], confirm: p3.confirm })).error.code, 'overlap');
 
   // 下書きの直し: 確かめなしで 2 人同時にできる（2026-11-07 本人）
   const drafted = (await wok('mcp/lessons/save', { requestId: 'req-pair-0002', items: [item('d1', c.id, '2026-10-21', '17:00')] })).lessons[0];
@@ -327,7 +333,10 @@ test('two at once: the dry run judges a request like the real save; a third at t
   const moved = await wok('mcp/lessons/reschedule', { ...move, requestId: 'req-pair-0008', confirm: preview.confirm });
   assert.equal(moved.lesson.date, '2026-10-23');
   const third = (await wok('mcp/lessons/save', { requestId: 'req-pair-0009', items: [item('m3', a.id, '2026-10-24', '17:00')] })).lessons[0];
-  assert.equal((await w('mcp/lessons/reschedule', { lessonId: third.id, version: third.version, date: '2026-10-23', start: '17:00', dryRun: true, force: true })).error.code, 'overlap');
+  assert.equal((await w('mcp/lessons/reschedule', { lessonId: third.id, version: third.version, date: '2026-10-23', start: '17:00', dryRun: true })).error.code, 'needForce', '下書きの 3 人目は要確認');
+  assert.equal((await wok('mcp/lessons/reschedule', { lessonId: third.id, version: third.version, date: '2026-10-23', start: '17:00', dryRun: true, force: true })).dryRun, true, '承知なら下書きは重ねられる');
+  const firmNow = (await wok('mcp/lessons/get', { lessonIds: [moving.id] })).lessons[0];
+  assert.equal((await w('mcp/lessons/reschedule', { lessonId: moving.id, version: firmNow.version, date: '2026-10-20', start: '17:00', dryRun: true, force: true })).error.code, 'overlap', '確認待ちの授業は 3 人目にできない');
 });
 
 test('more tools: sent lessons change subject, kind, mode and teacher; adjusting lessons go back to drafts; lessons rest without mail; teacher off, contacts and exam results', async () => {

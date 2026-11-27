@@ -62,7 +62,7 @@ test('findOverlaps: a pair is normal, also in-person with online; ended lessons 
   assert.deepEqual(findOverlaps([L('1', 'a', '10:00', 'in_person', 'st1'), L('2', 'a', '10:00', 'in_person', 'st2')]).map(g => g.reasons), [['同一生徒']]);
 });
 
-test('mixed pair (2026-11-20): in-person + online with the same teacher saves without force and raises no alert; a third is refused', async () => {
+test('mixed pair (2026-11-20): in-person + online with the same teacher saves without force and raises no alert; a third waits as 調整中 only (2026-11-27)', async () => {
   const h = await createV2(); const auth = await h.owner();
   const me = (await h.ok('staff/me', { auth })).me;
   const fam = (await h.ok('admin/families/create', { auth, name: '架空家', email: 'parent@example.invalid' })).family;
@@ -72,9 +72,19 @@ test('mixed pair (2026-11-20): in-person + online with the same teacher saves wi
   await h.ok('schedule/lessons/create', lesson(room, 'in_person'));
   await h.ok('schedule/lessons/create', lesson(net, 'online'));
   assert.deepEqual((await h.ok('home/today', { auth })).alerts, []);
-  const r = await h.call('schedule/lessons/create', lesson(more, 'online', { start: '10:30', force: true }));
-  assert.equal(r.ok, false); assert.equal(r.error.code, 'overlap');
-  assert.match(r.error.message, /3つ重なります/);
+  // 調整中なら 3 人目も要確認で入れられる（2026-11-27 本人「調整中なのに重ねたりとかしづらいというのはシステムの欠陥」）
+  const r = await h.call('schedule/lessons/create', lesson(more, 'online', { start: '10:30' }));
+  assert.equal(r.error.code, 'needForce'); assert.match(r.error.message, /調整中のあいだは入れられます/);
+  await h.ok('schedule/lessons/create', lesson(more, 'online', { start: '10:30', force: true }));
+  const third = h.rows(`select id, version from lessons where studentId = '${more.id}'`)[0];
+  // 確認をお願いする・確定するときは 2 人までにする（先に確認をお願いした 2 人が動かない授業になる。調整中どうしなら先にお願いしたほうが通る）
+  for (const k of [room, net]) await h.ok('schedule/lessons/ask', { auth, studentId: k.id, lessonIds: h.rows(`select id from lessons where studentId = '${k.id}'`).map(r => r.id) });
+  const ask = await h.call('schedule/lessons/ask', { auth, studentId: more.id, lessonIds: [third.id] });
+  assert.equal(ask.error.code, 'overlap'); assert.match(ask.error.message, /3つ重なります/);
+  assert.equal((await h.call('schedule/lessons/decide', { auth, id: third.id, version: third.version })).error.code, 'overlap');
+  // 確認待ち・確定で作るときは、今までどおり断る
+  const firm = await h.call('schedule/lessons/create', lesson(more, 'online', { start: '11:00', send: 'decide', force: true }));
+  assert.equal(firm.error.code, 'overlap');
 });
 
 test('month chips: each lesson keeps its own status colour in a shared start time', async () => {
