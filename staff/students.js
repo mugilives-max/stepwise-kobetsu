@@ -350,6 +350,8 @@ async function enrollDone(ctx, r, okText) {
 const C_STATUS = { proposed: ['同意待ち', 'warn'], agreed: ['同意済み', 'ok'], replaced: ['前の版', 'gray'], ended: ['終了', 'gray'] };
 const P_STATUS = { proposed: ['承認待ち', 'warn'], approved: ['承認', 'ok'], declined: ['見送り', 'gray'] };
 const consentText = (at, via, who) => [at ? jaAt(at) : '', via, who].filter(Boolean).join('・');
+// 合意のないまま置き換わった版は出さない（2026-11-27 本人「合意してもらってないやつは、情報量として全く価値がない」）。同意待ちと、同意・承認の記録がある版だけ
+const worth = x => x.status === 'proposed' || x.status === 'agreed' || !!x.agreedAt;
 function contracts(ctx, x) {
   const { esc } = ctx, id = x.student.id;
   if (!ctr || ctr.for !== id) {
@@ -366,12 +368,12 @@ function contracts(ctx, x) {
     row('今の版', esc(cur.version || '決めていません'), /^https:\/\//.test(cur.url || '') ? `<a class="small-btn" href="${esc(cur.url)}" target="_blank" rel="noopener">全文を開く</a>` : ''),
     row('同意', ag.version ? `${esc(ag.version)}　${tag(ag.version === cur.version ? ['同意済み', 'ok'] : ['前の版', 'gray'])}<small class="muted" style="display:block">${esc(consentText(ag.at, ag.via, ag.consenterName))}</small>` : tag(['まだ', 'warn'])),
   ]);
-  h += '<h2>個別受講条件書</h2>' + (ctr.conditions.length ? table(ctr.conditions.map(cd => row(`第${cd.no}版`,
+  h += '<h2>個別受講条件書</h2>' + (ctr.conditions.filter(worth).length ? table(ctr.conditions.filter(worth).map(cd => row(`第${cd.no}版`,
     `${esc(jaMonth(cd.fromMonth))}から・1回${cd.minutes}分 ${yen(cd.fee)}・${esc(cd.deliveryLabel)}　${tag(C_STATUS[cd.status] || [cd.status, 'gray'])}${cd.agreedAt ? `<small class="muted" style="display:block">同意 ${esc(consentText(cd.agreedAt, cd.agreedVia, cd.consenterName))}</small>` : ''}`, open(cd.docFileId)))) : '<p class="muted small">ありません。</p>');
-  if (ctr.specials.length) h += '<h2>特別単価合意書</h2>' + table(ctr.specials.map(sp => row(esc(sp.title) + (sp.no > 1 ? ` 第${sp.no}版` : ''),
+  if (ctr.specials.filter(worth).length) h += '<h2>特別単価合意書</h2>' + table(ctr.specials.filter(worth).map(sp => row(esc(sp.title) + (sp.no > 1 ? ` 第${sp.no}版` : ''),
     `${md(sp.fromDate)}〜${md(sp.toDate)}・1回${sp.minutes}分 ${yen(sp.fee)}　${tag(C_STATUS[sp.status] || [sp.status, 'gray'])}${sp.agreedAt ? `<small class="muted" style="display:block">承認 ${esc(consentText(sp.agreedAt, sp.agreedVia, sp.consenterName))}</small>` : ''}`, open(sp.docFileId))));
   if (ctr.plans.length) h += '<h2>受講計画書</h2>' + table(ctr.plans.map(l => row(`${md(l.startDate)}〜`,
-    `${esc(l.subject)}${l.kind && l.kind !== '通常' ? '（' + esc(l.kind) + '）' : ''}・${l.count}回・1回${l.minutes}分 ${yen(l.fee)}　${tag(P_STATUS[l.status] || [l.status, 'gray'])}${l.approvedAt ? `<small class="muted" style="display:block">${esc(consentText(l.approvedAt, l.approvedVia, ''))}</small>` : ''}`)));
+    `${esc(l.subject)}${l.kind && l.kind !== '通常' ? '（' + esc(l.kind) + '）' : ''}・${l.count}回・1回${l.minutes}分 ${yen(l.fee)}　${tag(P_STATUS[l.status] || [l.status, 'gray'])}${l.approvedAt ? `<small class="muted" style="display:block">${esc(consentText(l.consentDate || l.approvedAt, l.approvedVia, l.consenterName))}</small>` : ''}`)));
   const o = ctr.enrollment && ctr.enrollment.offer;
   if (o && o.status === 'applied') h += '<h2>入塾のお申込み</h2>' + table([row('申込みの日', esc(jaAt(o.appliedAt))), row('同意', '共通規約・個別受講条件書')]);
   // 契約の更新の案内も、ここから送れる（家族の画面と同じ欄。案内は家族に 1 通）
