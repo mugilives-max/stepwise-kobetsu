@@ -1139,3 +1139,58 @@ form[data-form="em-registration"]:not(:has(input[name="otherEmployment"][value="
 .sp-sum span { font-size: 12px; color: var(--muted); }
 .sp-sum b { font-size: 18px; }
 @media (max-width: 420px) { .sp-sum b { font-size: 15px; } .sp-sum > div { padding: 8px; } }
+
+/* ---- スタッフのホーム 案A「ノート」（2026-11-27 本人「案 A で進みましょう」）。紙の地・藍・明朝の見出し・朱はアラートだけ。まずはホームだけ ---- */
+body.page-home { background: #f6f3ec; }
+.home-a { --ha-ink: #1d2433; --ha-ai: #1f2f57; --ha-muted: #6b6558; --ha-line: #ddd6c8; --ha-line2: #ebe5d9; --ha-card: #fffdf8; --ha-shu: #b23a2a;
+  display: flex; flex-direction: column; gap: 32px; padding: 24px 0 8px; color: var(--ha-ink); }
+.home-a .serif, .home-a h2, .home-a .sec-title { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; }
+.ha-today { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 44px; padding-bottom: 22px; border-bottom: 1px solid var(--ha-line); }
+.ha-date { flex: 1 1 260px; }
+.ha-date small { display: block; font-size: 13px; color: var(--ha-muted); letter-spacing: .1em; }
+.ha-date b { display: block; font-size: 40px; line-height: 1.2; }
+.ha-date b span { font-size: 20px; margin-left: 10px; color: var(--ha-muted); }
+.ha-stats { display: flex; flex-wrap: wrap; gap: 16px 40px; }
+.ha-stat { color: inherit; text-decoration: none; }
+.ha-stat small { display: block; font-size: 13px; color: var(--ha-muted); }
+.ha-stat .n { display: block; font-size: 32px; font-weight: 700; color: var(--ha-ai); line-height: 1.2; }
+.ha-stat .n span { font-size: 14px; margin-left: 3px; }
+.ha-stat .nx { display: block; font-size: 17px; font-weight: 700; line-height: 1.9; }
+.ha-sec { display: flex; flex-direction: column; gap: 10px; }
+.ha-head { display: flex; align-items: baseline; gap: 10px; }
+.ha-head h2 { margin: 0; font-size: 20px; }
+.ha-head h2::after { display: none; }
+.ha-head .c { font-size: 13px; font-weight: 700; color: var(--ha-ai); }
+.ha-head .c.shu { color: var(--ha-shu); }
+.ha-head a { margin-left: auto; font-size: 14px; color: var(--ha-ai); text-decoration: none; }
+.ha-box { background: var(--ha-card); border: 1px solid var(--ha-line); border-radius: 6px; }
+.ha-box.ha-alert { border-color: #e3c9c2; }
+.ha-row { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-top: 1px solid var(--ha-line2); color: inherit; text-decoration: none; }
+.ha-row:first-child { border-top: 0; }
+.ha-row .b { flex: 1; min-width: 0; color: inherit; text-decoration: none; display: block; }
+.ha-row .t { display: block; font-weight: 700; }
+.ha-row .d { display: block; font-size: 14px; color: var(--ha-muted); }
+.ha-row .rec { display: block; font-size: 14px; color: var(--ha-ai); margin-top: 2px; }
+.ha-row .go { color: #8b8578; }
+.ha-tag { flex: none; font-size: 12px; font-weight: 700; color: #fff; background: var(--ha-shu); padding: 2px 9px; border-radius: 3px; }
+.ha-check { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #c9c1b1; background: #fbf9f4; color: var(--ha-ai); display: grid; place-items: center; padding: 0; }
+.ha-check svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.ha-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.ha-tile { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 12px 18px; background: var(--ha-card); border: 1px solid var(--ha-line); border-radius: 6px; color: inherit; text-decoration: none; }
+.ha-tile .n { font-size: 26px; font-weight: 700; color: var(--ha-ai); line-height: 1.3; }
+a.ha-row:hover, .ha-row a.b:hover, .ha-tile:hover, .ha-stat:hover { background: #fbf7ee; }
+/* 週のカレンダー（部品は生徒の画面と同じ。色だけ案A に） */
+.ha-week .sec-title { margin: 0; font-size: 20px; }
+.home-a .wk { background: var(--ha-card); border-color: var(--ha-line); border-radius: 6px; margin: 0; }
+.home-a .wk-cal { border-color: var(--ha-line2); border-radius: 4px; }
+.home-a .wk-bar, .home-a .wk-h { border-color: var(--ha-line2); }
+.home-a .wk-d { border-color: var(--ha-line2); }
+.home-a .wk-n strong { color: var(--ha-ai); font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", serif; }
+.home-a button.wk-go { background: #f1ede3; color: var(--ha-ai); }
+.home-a .wk-d.today { background: #eef0f6; }
+.home-a .wk-d.today .wk-h { color: var(--ha-ai); }
+.home-a .wk-d.sun .wk-h span { color: var(--ha-shu); } .home-a .wk-d.sat .wk-h span { color: var(--ha-ai); }
+.home-a .wk-l { background: var(--ha-ai); border-radius: 4px; }
+.home-a .wk-l.done { background: #e9e6de; color: var(--ha-muted); }
+.home-a .wk-l.tent { background: var(--ha-card); color: #8a5a0c; box-shadow: inset 0 0 0 1px #a86f12; }
+@media (max-width: 640px) { .home-a { gap: 26px; padding-top: 16px; } .ha-date b { font-size: 32px; } .ha-row { padding: 12px 14px; } }
