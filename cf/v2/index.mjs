@@ -36,6 +36,7 @@ import { mcpWriteRoutes, SERVICE_WRITES } from './mcp-writes.mjs';
 import { planUsageRoutes } from './plan-usage.mjs';
 import { inboxRoutes } from './inbox.mjs';
 import { testSessionRoutes } from './test-sessions.mjs';
+import { testPrepRoutes } from './test-prep.mjs';
 import { conditionRoutes } from './conditions.mjs';
 import { billingDocRoutes } from './billing-doc.mjs';
 import { specialRoutes } from './specials.mjs';
@@ -45,8 +46,8 @@ import { agreementDocumentRoutes } from './agreement-documents.mjs';
 import { contractRoutes } from './contracts.mjs';
 import { tentativeCalendarRoutes, syncTentativeCalendar } from './tentative-calendar.mjs';
 
-const ROUTES = { ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...inboxRoutes, ...testSessionRoutes };
-const MCP_WRITES = new Set([...SERVICE_WRITES, 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/inbox/list', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の日誌も。本人が会話で呼んだとき）
+const ROUTES = { ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...inboxRoutes, ...testSessionRoutes, ...testPrepRoutes };
+const MCP_WRITES = new Set([...SERVICE_WRITES, 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/inbox/list', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save', 'mcp/tests/prep']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の日誌も。本人が会話で呼んだとき）
 const MAX_BODY = 200000;
 // 授業を作る・動かす・段階を変える道（調整中の写しをその場で直す。下の handleV2）
 const LESSON_WRITES = /^(schedule\/lessons\/|mcp\/lessons\/|mcp\/notices\/send$|family\/lessons\/|student\/lessons\/|schedule\/events\/|mcp\/events\/|family\/events\/|student\/events\/|tests\/sessions\/|mcp\/tests\/)/; // 生徒のテストも写す（tentative-calendar.mjs）
