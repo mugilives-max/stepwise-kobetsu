@@ -30,7 +30,7 @@
 import { fail, audit, newId, iso, sha256Hex, selectIn, CONTRACTOR } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { recordEffects } from './effects.mjs';
-import { scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, askText, FAMILY_URL, overPlanWarnings, MOVED_SUBJECT, movedText } from './schedule.mjs';
+import { assertFirmPairs, scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, askText, FAMILY_URL, overPlanWarnings, MOVED_SUBJECT, movedText } from './schedule.mjs';
 import { gradesRoutes, scoreFields } from './grades.mjs';
 import { extrasFor } from './plan-extra.mjs';
 import { studentHubRoutes } from './student-hub.mjs';
@@ -284,6 +284,8 @@ export const mcpWriteRoutes = {
     try { plan = await noticePlan(c, b); }
     catch (e) { await finishRequest(c, b.requestId, 'failed', { error: e.message }); throw e; }
     if (plan.confirm !== String(b.confirm)) { await finishRequest(c, b.requestId, 'failed', { error: 'stale' }); fail('stale', 'プレビューのあとで対象が変わりました。もう一度 notices/preview で確かめてください（何も送っていません）', 409); }
+    try { await assertFirmPairs(c, await selectIn(c.db, 'select * from lessons where id in {in}', plan.targets.map(t => t.lessonId))); }
+    catch (e) { await finishRequest(c, b.requestId, 'failed', { error: e.message }); throw e; }
     const now = iso(c.now), today = todayJst(c.now);
     // 状態を変える（版と未送信の両方が合うものだけ）。全部が合わなければ何も変えない
     const ups = plan.targets.map(t => t.action === 'decideTrial'
@@ -560,6 +562,7 @@ export const mcpWriteRoutes = {
     if (problems.length) fail('badTargets', '確定できない授業が入っています（下書き・調整中・確認待ちの、選んだ生徒の授業だけ。何も変えていません）', 409, { problems });
     const agreement = String(b.agreement || '').trim().slice(0, 200) || 'LINE・対面などで合意（塾が登録）';
     const extras = s.trial ? {} : await extrasFor(c.db, s.id, rows);
+    await assertFirmPairs(c, rows); // 確定する前に、同じ講師の 3 人同時をなくす（調整中のあいだは重ねておける）
     const overPlan = s.trial ? [] : overPlanWarnings(rows, extras);
     const preview = { student: studentLabel(s), agreement, becomes: 'decided',
       lessons: rows.map(l => ({ id: l.id, version: l.version, date: l.date, start: l.start, end: endOf(l.start, l.minutes), subject: l.subject, kind: l.kind, deliveryMode: l.deliveryMode, staffId: l.staffId, stage: stageOf(l), extraFee: (extras[l.id] || {}).fee || 0 })),
