@@ -9,7 +9,8 @@
 // - 設定 settings.calendarTentative: 'off' で写さない（あるものは次の晩に消す）、'held' で下書きも写す。既定（空）は調整中・確認待ちだけ
 // - 生徒のテスト（sharedEvents の kind='test'）も、同じ仕組みで「【テスト】岡野 美空さん 期末テスト」として写す（2026-11-27 本人「ステップワイズの仕組みを通してカレンダーに登録してほしい。
 //   じゃないと二重に登録されちゃう」。写すのはテストだけ。学校の行事・授業ができない日は写さない）。終日（時刻があればその時刻）・予定なし・通知なし。
-//   tentativeEvents の lessonId に 'ev:<予定の ID>' で持つ。終わったテストの予定は消さずに表から外す（過去の記録として残す）
+//   同じテスト（題名・日付・時刻が同じ）は 1 つにまとめ、受ける生徒は説明欄に（題名は 1 人なら名前、2 人以上なら人数）。
+//   tentativeEvents の lessonId に 'evg:<終わる日>:<指紋>' で持つ。終わったテストの予定は消さずに表から外す（過去の記録として残す）
 import { sha256Hex } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { isLive } from './accounts.mjs';
@@ -40,18 +41,31 @@ export function tentativeBody(l, name) {
     extendedProperties: { private: { stepwiseLesson: l.id, stepwiseTentative: '1' } },
   };
 }
-export const EVENT_KEY = 'ev:';
+export const EVENT_KEY = 'ev:';      // 前の形（生徒ごとに 1 つ）。残っていれば次に写すときに消える
+export const GROUP_KEY = 'evg:';     // 同じテスト（題名・日付・時刻が同じ）を 1 つにまとめた予定。'evg:<終わる日>:<指紋>'
 const nextDay = d => new Date(Date.parse(d + 'T00:00:00Z') + 86400e3).toISOString().slice(0, 10);
-export function testEventBody(e, name) {
-  const timed = !!(e.start && e.end);
+// 同じテストを受ける生徒をまとめる（2026-11-27 本人「同じ北辰テストが三重に登録されているのは困る。北辰テスト3年7回でまとめて、誰が受けるかは説明欄に」）
+export function groupTests(tests) {
+  const groups = new Map();
+  for (const e of tests) {
+    const k = [e.title || 'テスト', e.date, e.dateTo || e.date, e.start || '', e.end || ''].join('|');
+    if (!groups.has(k)) groups.set(k, { title: e.title || 'テスト', date: e.date, dateTo: e.dateTo || e.date, start: e.start || '', end: e.end || '', members: [] });
+    groups.get(k).members.push(e);
+  }
+  return [...groups.entries()].map(([k, g]) => ({ key: GROUP_KEY + g.dateTo + ':' + sha256Hex(k).slice(0, 16), ...g }));
+}
+export function testEventBody(g) {
+  const timed = !!(g.start && g.end);
+  const names = g.members.map(e => [e.familyName, e.givenName].filter(Boolean).join(' ') + 'さん');
   return {
-    summary: '【テスト】' + name + 'さん ' + (e.title || 'テスト'),
-    description: 'ステップワイズの管理システムに入っている生徒のテストです。直す・消すのは管理システムから（このカレンダーで直しても、次に写すときに戻ります）。',
-    start: timed ? { dateTime: new Date(startMs(e.date, e.start)).toISOString(), timeZone: 'Asia/Tokyo' } : { date: e.date },
-    end: timed ? { dateTime: new Date(startMs(e.dateTo || e.date, e.end)).toISOString(), timeZone: 'Asia/Tokyo' } : { date: nextDay(e.dateTo || e.date) },
+    // 1 人なら名前を題名に（学校ごとの定期テスト）。2 人以上なら人数だけ、名前は説明欄に
+    summary: '【テスト】' + g.title + (names.length === 1 ? '（' + names[0] + '）' : '（' + names.length + '人）'),
+    description: '受ける生徒: ' + names.join('・') + '\nステップワイズの管理システムに入っている生徒のテストです。直す・消すのは管理システムから（このカレンダーで直しても、次に写すときに戻ります）。',
+    start: timed ? { dateTime: new Date(startMs(g.date, g.start)).toISOString(), timeZone: 'Asia/Tokyo' } : { date: g.date },
+    end: timed ? { dateTime: new Date(startMs(g.dateTo, g.end)).toISOString(), timeZone: 'Asia/Tokyo' } : { date: nextDay(g.dateTo) },
     colorId: '5', transparency: 'transparent',
     reminders: { useDefault: false, overrides: [] },
-    extendedProperties: { private: { stepwiseEvent: e.id, stepwiseTentative: '1' } },
+    extendedProperties: { private: { stepwiseEvents: g.members.map(e => e.id).join(','), stepwiseTentative: '1' } },
   };
 }
 const bodyHash = b => sha256Hex(JSON.stringify([b.summary, b.description, b.start.dateTime || b.start.date, b.end.dateTime || b.end.date, b.colorId, b.transparency]));
@@ -79,16 +93,18 @@ export async function syncTentativeCalendar(env, db, now = Date.now(), fetcher =
     where se.kind = 'test' and se.dateTo >= ? and se.date <= ? and f.testOnly = 0 and s.status <> 'left' order by se.date`).bind(today, until).all()).results;
   const have = (await db.prepare("select t.*, l.date, l.start, l.minutes, se.dateTo evDateTo, e.status effectStatus from tentativeEvents t left join lessons l on l.id = t.lessonId left join sharedEvents se on ('ev:' || se.id) = t.lessonId left join effects e on e.id = t.effectId").all()).results;
   const byLesson = new Map(have.map(r => [r.lessonId, r]));
-  const wanted = new Set(want.map(l => l.id).concat(tests.map(e => EVENT_KEY + e.id)));
+  const groups = groupTests(tests);
+  const wanted = new Set(want.map(l => l.id).concat(groups.map(g => g.key)));
   const items = [], rows = [], counts = { created: 0, recreated: 0, deleted: 0, forgotten: 0, kept: 0 };
   const del = eventId => items.push({ kind: 'calendarDelete', eventId, audience: 'calendar', held: !live });
   for (const r of have) {
     if (wanted.has(r.lessonId)) continue;
-    const past = r.lessonId.startsWith(EVENT_KEY) ? (!!r.evDateTo && r.evDateTo < today) : (!!r.date && startMs(r.date, r.start) + Number(r.minutes) * 60000 <= now);
+    const past = r.lessonId.startsWith(GROUP_KEY) ? r.lessonId.slice(GROUP_KEY.length, GROUP_KEY.length + 10) < today
+      : r.lessonId.startsWith(EVENT_KEY) ? (!!r.evDateTo && r.evDateTo < today) : (!!r.date && startMs(r.date, r.start) + Number(r.minutes) * 60000 <= now);
     if (!past) { del(r.eventId); counts.deleted++; } else counts.forgotten++;
     rows.push({ op: 'drop', lessonId: r.lessonId });
   }
-  const targets = want.map(l => ({ key: l.id, body: tentativeBody(l, fullName(l)) })).concat(tests.map(e => ({ key: EVENT_KEY + e.id, body: testEventBody(e, fullName(e)) })));
+  const targets = want.map(l => ({ key: l.id, body: tentativeBody(l, fullName(l)) })).concat(groups.map(g => ({ key: g.key, body: testEventBody(g) })));
   for (const { key, body } of targets) {
     const l = { id: key }, hash = bodyHash(body), r = byLesson.get(key);
     if (r && r.hash === hash && r.effectStatus === 'sent') { counts.kept++; continue; }
