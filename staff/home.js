@@ -37,7 +37,7 @@ export function todayPage(ctx, me) {
   // アラート（未公開・重複。cf/v2/alerts.mjs）: 授業が保護者に見えていない・同時に持てない重なり。対応することより上に、赤で
   const alerts = t.alerts || [];
   if (alerts.length) h += `<div class="sec-title">アラート <span class="count" style="background:var(--danger-soft);color:var(--danger)">${alerts.length}</span></div><div class="group">` + alerts.map(x =>
-    `<a class="rec-row" href="${esc(x.link)}"><span class="ibox" style="background:var(--danger)" aria-hidden="true"><svg viewBox="0 0 24 24">${ALERT_ICON}</svg></span><span class="v" style="white-space:normal"><span class="lbl"><strong style="color:var(--danger)">${esc(x.label)}</strong> ${mdw(x.date)} ${esc(x.start)} ${esc(x.studentNames.join('・'))}</span><small class="muted" style="display:block">${esc(x.detail)}</small></span><span class="cnt"></span></a>`).join('') + '</div>';
+    `<a class="rec-row" href="${esc(x.key === 'unpublished' && x.lessonIds && x.lessonIds.length ? '#schedule/publish=' + x.lessonIds.join(',') : x.link)}"><span class="ibox" style="background:var(--danger)" aria-hidden="true"><svg viewBox="0 0 24 24">${ALERT_ICON}</svg></span><span class="v" style="white-space:normal"><span class="lbl"><strong style="color:var(--danger)">${esc(x.label)}</strong> ${mdw(x.date)} ${esc(x.start)} ${esc(x.studentNames.join('・'))}</span><small class="muted" style="display:block">${esc(x.detail)}</small></span><span class="cnt"></span></a>`).join('') + '</div>';
   // 事務員から（docs/CLERK.md 5 章）: AI の事務員が代表に決めてほしいこと。行を押すと対象の画面へ、右の ✓ で済み。日誌は見出しの右から
   const asks = t.clerk || [];
   if (asks.length) h += `<div class="sec-title">事務員から <span class="count">${asks.length}</span><span style="flex:1"></span><a class="link small" href="#clerk">日誌</a></div><div class="group">` + asks.map(x => {
