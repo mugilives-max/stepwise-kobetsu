@@ -3,7 +3,7 @@
 // 一覧は白い枠に 1 件 1 行、宿題は左の丸を押して「できた」（assets/v2/portal-ui.js）。
 // 鍵は端末に保存して URL から消す。保護者が「保護者だけ」にした操作はできない。切り替える前は「準備中」の案内を出す（health の cutover.live で決める）。
 import { call, esc, liveState } from '/assets/v2/api.js';
-import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-weeknext';
+import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nexttent';
 import { gradesView, gradesClickShared, uploadFile, openFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261103-shortbars2';
 import { EVENT_KIND } from '/assets/v2/schedule-view.js?v=20261028-r16b';
@@ -109,7 +109,8 @@ function render() {
   } else {
     // ホーム: 次の授業（大きく）・宿題（左の丸を押して「できた」）・次のテスト
     h += `${preview ? '' : prep()}${noticeHtml()}`;
-    const next = upcoming().filter(l => l.status === 'decided'); // ホームは確定した授業だけ（2026-10-27）
+    // 次の授業は、調整中・確認待ちも入れる（印で分かるように。2026-11-27 本人「調整中であっても、次回の授業には一応反映されるように…次回の授業がなしと表記されていたので来ない、という可能性もある」）
+    const next = upcoming().slice().sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     h += portalWeekBox(esc, sched.today, homeWeek(), null, next[0]); // 1 週間の予定を先頭に（2026-11-27 本人「生徒や保護者もこれを先頭に」）。次の授業は週の下に 1 行（前の大きな枠をまとめた）
     h += secTitle('宿題');
     if (needLearning()) h += loadingHtml;
