@@ -30,7 +30,7 @@
 import { fail, audit, newId, iso, sha256Hex, selectIn, CONTRACTOR } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { recordEffects } from './effects.mjs';
-import { scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, askText, FAMILY_URL, overPlanWarnings } from './schedule.mjs';
+import { scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, askText, FAMILY_URL, overPlanWarnings, MOVED_SUBJECT, movedText } from './schedule.mjs';
 import { gradesRoutes, scoreFields } from './grades.mjs';
 import { extrasFor } from './plan-extra.mjs';
 import { studentHubRoutes } from './student-hub.mjs';
@@ -345,7 +345,7 @@ export const mcpWriteRoutes = {
     const calendar = l.status === 'decided' && (moved || n.subject !== l.subject || n.deliveryMode !== l.deliveryMode) ? 'patch' : 'none';
     const preview = { lessonId: l.id, student: studentLabel(s), before: fields(l), after: fields(n), status: l.status, stage: stageOf(l),
       becomes: stageOf(l) === 'asking' && moved ? 'adjusting' : stageOf(l),
-      effects: { mails: mail ? 1 : 0, to: mail ? maskEmail(s.familyEmail) : '', calendar, cancelFee: 'none' } };
+      effects: { mails: mail ? 1 : 0, to: mail ? maskEmail(s.familyEmail) : '', mail: mail ? { subject: '【ステップワイズ】' + MOVED_SUBJECT, body: movedText(fullName(s), l, n) } : null, calendar, cancelFee: 'none' } };
     const confirm = hash({ ...preview, version: l.version }).slice(0, 32);
     if (b.dryRun === true) return { dryRun: true, ...preview, confirm, note: l.status === 'held' ? '下書き（未送信）の授業なので、メールもカレンダーも動きません'
       : done ? '実施済みの授業の直しです。メールもカレンダーも動きません（請求・給与はこの内容で数えます）。確かめてから confirm を付けて実行してください'

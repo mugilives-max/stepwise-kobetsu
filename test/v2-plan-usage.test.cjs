@@ -96,3 +96,63 @@ test('draft: no agreed rate means no draft; the read key cannot write', async ()
   assert.match(r.lines[0].problem, /単価が決まりません/);
   assert.equal((await read('mcp/plans/draft', { studentId: kid.id, month: '2026-12', dryRun: true })).error.code, 'service');
 });
+
+// 保護者の承諾の記録（mcp/plans/consent。2026-11-27 本人「入力は AI、本人は決めるだけ」）
+test('consent: the dry run shows the lines, the copy mail and its address; it needs the confirm; the clerk cannot; the server rules come back as they are', async () => {
+  const { h, kid, lesson, line, write, clerk } = await world();
+  line('英語', 4, { status: 'proposed' }); line('数学', 2);
+  lesson('2026-11-03', '英語', 'done');
+  h.db2._sqlite.prepare("update families set status = 'active' where id = ?").run(kid.familyId); // 保護者ページの登録済み（控えが届く）
+  const ids = h.rows("select id from planLines order by subject").map(r => r.id);
+  const base = { studentId: kid.id, lineIds: ids, consenterName: '架空 保護者', consentedAt: '2026-11-01T20:45:00+09:00', via: 'LINE', proposedAt: '2026-11-01' };
+  const n = h.mails().length;
+  const dry = await write('mcp/plans/consent', { ...base, dryRun: true });
+  assert.equal(dry.ok, true, JSON.stringify(dry));
+  assert.deepEqual(dry.lines.map(l => [l.subject, l.status, l.becomes, l.approvedCount, l.fee]), [['英語', 'proposed', 'approved', 4, 4500], ['数学', 'draft', 'approved', 2, 4500]]);
+  assert.equal(dry.total, 27000);
+  assert.equal(dry.consent.consentedAtJst, '2026-11-01 20:45');
+  assert.equal(dry.mail.subject, '【ステップワイズ】受講計画書の控え');
+  assert.match(dry.mail.body, /承認：11月1日・LINE・架空 保護者\n内容：\n・英語 4回・1回90分 4,500円（税込）\n・数学 2回・1回90分 4,500円（税込）\n予定総額：27,000円（税込）/);
+  assert.match(dry.mail.to, /^ao\*\*\*@example\.invalid$/);
+  assert.equal(h.rows("select count(*) n from planLines where status = 'approved'")[0].n, 0, 'dry_run は何も書かない');
+  assert.equal((await write('mcp/plans/consent', { ...base, requestId: 'plan-consent-0001' })).error.code, 'needConfirm');
+  assert.equal((await clerk('mcp/plans/consent', { ...base, dryRun: true })).error.code, 'service', '事務員の鍵では通らない');
+  const r = await write('mcp/plans/consent', { ...base, requestId: 'plan-consent-0001', confirm: dry.confirm });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.lines.map(l => l.status), ['approved', 'approved']);
+  const got = h.mails().slice(n).filter(m => m.to === 'aoki@example.invalid');
+  assert.equal(dry.mail.willSend, true);
+  assert.equal(got.length, 1, '控えは 1 通');
+  assert.equal(got[0].subject, dry.mail.subject);
+  assert.ok(got[0].body.startsWith(dry.mail.body), '見せた本文がそのまま届く');
+  const row = h.rows('select proposedAt, approvedVia, consenterName from planLines where id = ?', ids[0])[0];
+  assert.deepEqual([row.proposedAt, row.approvedVia, row.consenterName], ['2026-11-01', 'LINE', '架空 保護者']);
+  assert.equal((await write('mcp/plans/consent', { ...base, requestId: 'plan-consent-0001', confirm: dry.confirm })).repeated, true);
+  assert.equal((await write('mcp/plans/consent', { ...base, dryRun: true })).error.code, 'badStatus', 'もう承認された');
+});
+
+test('consent: lessons before the consent time are refused with the server reason; nothing is written', async () => {
+  const { h, kid, lesson, line, write } = await world();
+  line('英語', 4); lesson('2026-11-03', '英語', 'done');
+  const id = h.rows('select id from planLines')[0].id;
+  const r = await write('mcp/plans/consent', { studentId: kid.id, lineIds: [id], consenterName: '架空 保護者', consentedAt: '2026-11-06T20:45:00+09:00', via: 'LINE', dryRun: true });
+  assert.equal(r.error.code, 'afterLessonConsent');
+  assert.match(r.error.message, /授業開始後の承認/);
+  assert.equal((await write('mcp/plans/consent', { studentId: kid.id, lineIds: [id], consenterName: '架空 保護者', consentedAt: '2026-11-01', via: 'LINE', dryRun: true })).error.code, 'needConsentTime', '時刻まで');
+  assert.equal(h.rows("select status from planLines")[0].status, 'draft');
+});
+
+// 月の計画と消化（students/plan を読み取りの鍵で。2026-11-27）
+test('students/plan: the read key gets counts, unit prices, plans with use, totals and lessons outside the plans', async () => {
+  const { kid, lesson, line, read } = await world();
+  line('英語', 2, { status: 'approved' });
+  lesson('2026-11-03', '英語', 'done'); lesson('2026-11-10', '英語', 'done'); lesson('2026-11-24', '英語', 'decided');
+  lesson('2026-11-14', '理科', 'proposed');
+  const r = await read('students/plan', { studentId: kid.id, month: '2026-11' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const en = r.subjects.find(x => x.subject === '英語');
+  assert.deepEqual([en.total, en.done, en.decided, en.fee], [3, 2, 1, 4500]);
+  assert.deepEqual(r.plans.map(p => [p.subject, p.status, p.count, p.used]), [['英語', 'approved', 2, 2]]);
+  assert.equal(r.planTotal, 9000);
+  assert.deepEqual(r.outside.map(l => [l.date, l.subject, l.reason]), [['2026-11-14', '理科', 'noPlan'], ['2026-11-24', '英語', 'overPlan']]);
+});
