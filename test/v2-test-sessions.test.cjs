@@ -23,6 +23,8 @@ test('a session is registered once; each chosen student gets a test event; movin
   assert.deepEqual(s.members.map(m => m.name).sort(), ['【テスト】架空 一郎', '【テスト】架空 花子']);
   assert.deepEqual(events(a.id).map(e => [e.title, e.date, e.sessionId]), [['北辰テスト（3年7回）', '2026-12-06', s.id]]);
   assert.equal((await h.call('tests/sessions/save', { ...base })).error.code, 'duplicate', '同じ回・同じ日は 1 つだけ');
+  assert.equal((await h.call('tests/sessions/save', { ...base, date: '2026-12-20' })).error.code, 'duplicate', '日付が違っても同じ年度の同じ回は 1 つだけ');
+  assert.equal((await h.ok('tests/sessions/save', { ...base, date: '2027-12-05' })).session.title, '北辰テスト（3年7回）', '次の年度の同じ回は登録できる');
   // 日付を直すと、つながる生徒の予定もそろう
   const moved = (await h.ok('tests/sessions/save', { auth, id: s.id, version: s.version, date: '2026-12-13' })).session;
   assert.deepEqual([events(a.id)[0].date, events(b.id)[0].date], ['2026-12-13', '2026-12-13']);
@@ -40,7 +42,7 @@ test('a session is registered once; each chosen student gets a test event; movin
     assert.equal((await h.call('tests/sessions/delete', { auth, id: s.id })).error.code, 'hasResult');
   }
   const list = await h.ok('tests/sessions/list', { auth });
-  assert.equal(list.sessions.length, 1);
+  assert.equal(list.sessions.length, 2, '今年度と次の年度');
 });
 
 test('adopt: existing per-student 北辰 events with the same title and date become one session; school tests are left alone', async () => {
