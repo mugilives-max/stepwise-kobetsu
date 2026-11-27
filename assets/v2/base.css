@@ -1221,3 +1221,4 @@ body.staff-a a.back:active { background: #f1ede3; }
 body.staff-a { --ink: #1d2433; --muted: #6b6558; --line: #ddd6c8; --paper: #f6f3ec; --soft: #eef0f6; --white: #fffdf8; --primary: #1f2f57; --primary-dark: #0f1a36; }
 body.staff-a h1, body.staff-a h2, body.staff-a .sec-title { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; }
 body.staff-a button.wk-go:hover { background: #e3e6ef; }
+.ha-row .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* 事務員からは 2 行まで（2026-11-27） */
