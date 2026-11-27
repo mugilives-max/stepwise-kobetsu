@@ -76,8 +76,8 @@ export function todayPage(ctx, me) {
     `<a class="ha-row" href="${esc(x.key === 'unpublished' && x.lessonIds && x.lessonIds.length ? '#schedule/publish=' + x.lessonIds.join(',') : x.link)}"><span class="ha-tag">${esc(x.label)}</span><span class="b"><span class="t">${mdw(x.date)} ${esc(x.start)}　${esc(x.studentNames.join('・'))}</span>${x.detail ? `<span class="d">${esc(x.detail)}</span>` : ''}</span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
   // 事務員から（docs/CLERK.md 5 章）: 種類ごとに 1 行（2026-11-27 本人「長すぎる。表示の仕方を考える必要がある」）。
   // 行は 種類の名前・件数・中身の短い一覧（1 行で切る）。押すと「事務員から」の画面（#clerk）で、題・おすすめ・経緯と ✓
-  // 受け取り箱（cf/v2/inbox.mjs。2026-11-27 本人「ファイルの取り込みや名前付けも事務員に」）: 写真・PDF を入れるだけ。名前付けと生徒・種類への振り分けは事務員
-  const asks = t.clerk || [], inboxRow = `<div class="ha-row"><a class="b" href="#clerk/inbox"><span class="t">受け取り箱${t.inbox ? `<span class="ha-n">振り分け待ち ${t.inbox}件</span>` : ''}</span></a>${inboxButton(ctx)}</div>`;
+  // 提出箱（cf/v2/inbox.mjs。2026-11-27 本人「ファイルの取り込みや名前付けも事務員に」）: 写真・PDF を入れるだけ。名前付けと生徒・種類への振り分けは事務員
+  const asks = t.clerk || [], inboxRow = `<div class="ha-row"><a class="b" href="#clerk/inbox"><span class="t">提出箱${t.inbox ? `<span class="ha-n">振り分け待ち ${t.inbox}件</span>` : ''}</span></a>${inboxButton(ctx)}</div>`;
   h += `<section class="ha-sec" aria-labelledby="ha-clerk">${head('ha-clerk', '事務員から', asks.length)}<div class="ha-box">${inboxRow}`
     + clerkGroups(asks).map(g => `<a class="ha-row" href="#clerk"><span class="b"><span class="t">${g.label}<span class="ha-n">${g.items.length}件</span></span><span class="d one">${esc(g.items.map(shortTitle).join('・'))}</span></span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
   // 対応すること: 名前と件数のタイル。何もなければ枠ごと出さない
@@ -114,7 +114,7 @@ export function clerkPage(ctx, tab = '') {
   if (clerkLog.loading) return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
   if (clerkLog.error) return `<p class="notice error">${esc(clerkLog.error)}</p>`;
   const asks = clerkLog.asks || [], log = clerkLog.log || [];
-  let h = ctx.notice() + `<div class="seg" style="margin-top:12px"><a href="#clerk" class="${clerkTab === 'asks' ? 'on' : ''}">お願い ${asks.length}</a><a href="#clerk/inbox" class="${clerkTab === 'inbox' ? 'on' : ''}">受け取り箱</a><a href="#clerk/log" class="${clerkTab === 'log' ? 'on' : ''}">日誌</a></div>`;
+  let h = ctx.notice() + `<div class="seg" style="margin-top:12px"><a href="#clerk" class="${clerkTab === 'asks' ? 'on' : ''}">お願い ${asks.length}</a><a href="#clerk/inbox" class="${clerkTab === 'inbox' ? 'on' : ''}">提出箱</a><a href="#clerk/log" class="${clerkTab === 'log' ? 'on' : ''}">日誌</a></div>`;
   if (clerkTab === 'inbox') return h + inboxTab(ctx);
   if (clerkTab === 'asks') {
     if (!asks.length) return h + '<p class="small" style="margin-top:20px">事務員からのお願いはありません。</p>';
@@ -130,7 +130,7 @@ export function clerkPage(ctx, tab = '') {
     <span class="tags"><small class="muted">${KIND_LABEL[x.kind] || ''}</small>${x.kind === 'ask' ? `<small class="muted">${STATUS_LABEL[x.status] || ''}</small>` : ''}</span></${x.link ? 'a' : 'span'}></div>`).join('') + '</div>';
 }
 
-// ---- 受け取り箱（cf/v2/inbox.mjs） ----
+// ---- 提出箱（cf/v2/inbox.mjs） ----
 // 入れる: 写真・PDF を選ぶだけ（いくつでも）。写真は送る前に小さくする（uploadFile）
 const inboxButton = ctx => `<label class="ha-add">ファイルを入れる<input type="file" accept="image/*,application/pdf" multiple data-inbox="1" hidden${ctx.dis()}></label>`;
 export async function inboxChange(ctx, input) {
@@ -141,7 +141,7 @@ export async function inboxChange(ctx, input) {
   for (const f of files) { const r = await uploadFile(f, '', meta => ctx.call('inbox/upload', meta)); if (r.ok) ok++; else { err = (r.error && r.error.message) || '送れませんでした'; if (ctx.handleAuth(r)) return; } }
   input.value = '';
   today = null; inboxList = null; clerkLog = null;
-  ctx.say(ok ? `${ok}件を受け取り箱に入れました。事務員が名前を付けて振り分けます${err ? `（${files.length - ok}件は送れませんでした: ${err}）` : ''}` : err, ok ? 'ok' : 'error');
+  ctx.say(ok ? `${ok}件を提出箱に入れました。事務員が名前を付けて振り分けます${err ? `（${files.length - ok}件は送れませんでした: ${err}）` : ''}` : err, ok ? 'ok' : 'error');
   ctx.render();
 }
 const INBOX_STATUS = { new: ['振り分け待ち', 'warn'], filed: ['振り分け済み', 'ok'], dismissed: ['見送り', 'gray'] };
@@ -152,7 +152,7 @@ function inboxTab(ctx) {
   if (inboxList.loading) return h + '<p class="muted">読み込んでいます…</p>';
   if (inboxList.error) return h + `<p class="notice error">${esc(inboxList.error)}</p>`;
   const items = inboxList.items || [];
-  if (!items.length) return h + '<p class="small">受け取り箱は空です。成績票や学校の書類の写真・PDF を入れると、事務員が名前を付けて生徒の「資料」に振り分けます。</p>';
+  if (!items.length) return h + '<p class="small">提出箱は空です。成績票や学校の書類の写真・PDF を入れると、事務員が名前を付けて生徒の「資料」に振り分けます。</p>';
   const when = v => { const d = new Date(Date.parse(v) + 9 * 3600e3).toISOString(); return mdw(d.slice(0, 10)) + ' ' + d.slice(11, 16); };
   return h + '<div class="home-a" style="padding-top:0"><div class="ha-box">' + items.map(x => {
     const [label, cls] = INBOX_STATUS[x.status] || [x.status, 'gray'];

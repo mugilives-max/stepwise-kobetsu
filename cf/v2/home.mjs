@@ -35,7 +35,7 @@ export const homeRoutes = {
     const alerts = manager ? await lessonAlerts(c) : [];
     // 事務員（AI）から代表への確認（docs/CLERK.md 5 章）。上限なし（2026-11-27 本人「上限なし」）
     const clerk = manager ? await openClerkAsks(c) : [];
-    const inbox = manager ? await inboxWaiting(c) : 0; // 受け取り箱で振り分け待ちのファイル（cf/v2/inbox.mjs）
+    const inbox = manager ? await inboxWaiting(c) : 0; // 提出箱で振り分け待ちのファイル（cf/v2/inbox.mjs）
     const todo = [];
     const add = (key, label, count, link, note = '') => { if (count) todo.push({ key, label, count, link, note }); };
     // 予定の画面の「対応すること」を開いた状態で（2026-10-30 本人「押しても、カレンダーに飛ぶだけ…どんな連絡が来ているのか分からない」）
