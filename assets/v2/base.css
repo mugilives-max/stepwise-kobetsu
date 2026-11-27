@@ -1196,6 +1196,10 @@ a.ha-row:hover, .ha-row a.b:hover, .ha-tile:hover, .ha-stat:hover { background: 
 .home-a .wk-l { background: var(--ha-ai); border-radius: 4px; }
 .home-a .wk-l.done { background: #e9e6de; color: var(--ha-muted); }
 .home-a .wk-l.tent { background: var(--ha-card); color: #8a5a0c; box-shadow: inset 0 0 0 1px #a86f12; }
+/* 週の下の 2 列（2026-11-27）。PC で左に授業のこと、右に頼まれごと。片方しかなければ 1 列 */
+.ha-cols { display: grid; gap: 32px; }
+.ha-col { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
+@media (min-width: 980px) { .ha-cols:has(> .ha-col + .ha-col) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; } .ha-col .ha-tiles { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
 @media (max-width: 640px) { .home-a { gap: 26px; padding-top: 16px; } .ha-date b { font-size: 32px; } .ha-row { padding: 12px 14px; } }
 
 /* ---- スタッフの上の帯とメニュー 案A（2026-11-27 本人「上の帯とメニュー」）。生成りの帯・明朝の名前・藍の下線。スタッフの画面だけ（body:is(.staff-a, .family-a, .student-a)） ---- */
@@ -1229,6 +1233,11 @@ body:is(.staff-a, .family-a, .student-a) button.wk-go:hover { background: #e3e6e
 .ha-n { margin-left: 10px; font-size: 13px; color: var(--ha-ai, #1f2f57); }
 .ha-add { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--primary); color: var(--white); font-size: 14px; font-weight: 700; cursor: pointer; } /* 受け取り箱に入れる（2026-11-27） */
 .ha-add:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* ホームの「事務員から」の見出しの右: 提出箱へ入れる小さなボタンと振り分け待ち（2026-11-27） */
+.ha-head-r { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; align-self: center; }
+.ha-head .ha-head-r a { margin-left: 0; font-size: 13px; font-weight: 700; color: var(--ha-shu); }
+.ha-add.mini { min-height: 34px; padding: 0 14px; font-size: 13px; background: transparent; color: var(--primary); border: 1.5px solid var(--primary); }
+.ha-add.mini:hover { background: var(--soft); }
 .ha-when { flex: none; display: grid; justify-items: end; line-height: 1.25; color: var(--ha-muted, #6b6558); } /* テスト前のあと何日（2026-11-27） */
 .ha-when b { font-size: 15px; color: var(--ink); }
 .ha-when small { font-size: 12px; }
