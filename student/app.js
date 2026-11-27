@@ -4,7 +4,7 @@
 // 鍵は端末に保存して URL から消す。保護者が「保護者だけ」にした操作はできない。切り替える前は「準備中」の案内を出す（health の cutover.live で決める）。
 import { call, esc, liveState } from '/assets/v2/api.js';
 import { sideHead, wireSide } from '/assets/v2/side-nav.js?v=20261128-portalside';
-import { moveView } from '/assets/v2/motion.js?v=20261127-motion';
+import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
 import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nexttent';
 import { gradesView, gradesClickShared, uploadFile, openFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261103-shortbars2';

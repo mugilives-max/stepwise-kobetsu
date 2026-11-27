@@ -408,7 +408,7 @@ html { -webkit-tap-highlight-color: transparent; }
   .bsheet, .panel.bottom.open { animation: pop-in var(--mo-in) var(--mo-ease); }
   .bsheet.closing, .panel.bottom.closing { animation: fade-out var(--mo-out) var(--mo-ease-out) forwards; }
 }
-@keyframes pop-in { from { opacity: 0; transform: translate(-50%, -48%) scale(.97); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@keyframes pop-in { from { opacity: 0; transform: translate(-50%, -50%); } to { opacity: 1; transform: translate(-50%, -50%); } } /* 縮めて出さない（2026-11-28 本人「ズームして切り替わるのが気持ち悪い」） */
 #app.fade-in { animation: fade-in var(--mo-in) var(--mo-ease); } /* 中に画面に固定の部品があるので、ずらさず濃さだけ */
 @keyframes content-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .sch-day.enter { animation: content-in var(--mo-in) var(--mo-ease); }
@@ -427,19 +427,14 @@ button:active:not(:disabled), a.btn:active { transform: scale(.97); }
   #app:has(.overlay, .bsheet, .panel.open, .panel-overlay.open) { position: relative; z-index: 20; }
   ::view-transition-old(page), ::view-transition-new(page), ::view-transition-old(topbar), ::view-transition-new(topbar) { animation-duration: var(--mo-in); animation-timing-function: var(--mo-ease); }
   ::view-transition-old(page), ::view-transition-old(topbar) { animation-duration: var(--mo-out); animation-timing-function: var(--mo-ease-out); }
-  html[data-nav="push"]::view-transition-old(page), html[data-nav="pop"]::view-transition-old(page) { animation-duration: var(--mo-in); animation-timing-function: var(--mo-ease); } /* 奥へ・戻るは前の画面も一緒に滑る */
-  html[data-nav="push"]::view-transition-new(page) { animation-name: vt-in-right; }
-  html[data-nav="push"]::view-transition-old(page) { animation-name: vt-out-left; }
-  html[data-nav="pop"]::view-transition-new(page) { animation-name: vt-in-left; }
-  html[data-nav="pop"]::view-transition-old(page) { animation-name: vt-out-right; }
-  html[data-nav="tab"]::view-transition-new(page), html[data-nav="fade"]::view-transition-new(page) { animation-name: vt-fade-in; }
-  html[data-nav="tab"]::view-transition-old(page), html[data-nav="fade"]::view-transition-old(page) { animation-name: vt-fade-out; }
+  /* 画面の切り替えは 1 種類だけ: その場でふわっと入れ替える（2026-11-28 本人「ズームして切り替わったり、逆再生のズームだったり、スライドしたり、統一されていないのが気持ち悪い」）。
+     奥へ・戻る・メニュー・タブの区別なく同じ。前の画面と次の画面の大きさが違うときに枠ごと伸び縮みして「ズーム」に見えていたので、枠は動かさず、絵は上に揃えて伸ばさない */
+  ::view-transition-group(page), ::view-transition-group(topbar), ::view-transition-group(root) { animation: none; }
+  ::view-transition-old(page), ::view-transition-new(page), ::view-transition-old(topbar), ::view-transition-new(topbar) { height: 100%; object-fit: none; object-position: top center; }
+  ::view-transition-new(page), ::view-transition-new(topbar) { animation-name: vt-fade-in; }
+  ::view-transition-old(page), ::view-transition-old(topbar) { animation-name: vt-fade-out; }
 }
-@keyframes vt-in-right { from { transform: translateX(100%); } }
-@keyframes vt-out-left { to { transform: translateX(-28%); opacity: .4; } }
-@keyframes vt-in-left { from { transform: translateX(-28%); opacity: .4; } }
-@keyframes vt-out-right { to { transform: translateX(100%); } }
-@keyframes vt-fade-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes vt-fade-in { from { opacity: 0; } }
 @keyframes vt-fade-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -1292,8 +1287,4 @@ body.focus .post-slot { display: none; }
   body:is(.staff-a, .family-a, .student-a).focus.has-tabs { padding-left: 0; }
   ::view-transition-group(sidenav), ::view-transition-old(sidenav), ::view-transition-new(sidenav) { animation: none; }
   /* 画面の名前は本文と一緒に動く */
-  html[data-nav="push"]::view-transition-new(topbar) { animation-name: vt-in-right; }
-  html[data-nav="push"]::view-transition-old(topbar) { animation-name: vt-out-left; animation-duration: var(--mo-in); animation-timing-function: var(--mo-ease); }
-  html[data-nav="pop"]::view-transition-new(topbar) { animation-name: vt-in-left; }
-  html[data-nav="pop"]::view-transition-old(topbar) { animation-name: vt-out-right; animation-duration: var(--mo-in); animation-timing-function: var(--mo-ease); }
 }

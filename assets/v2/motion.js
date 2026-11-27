@@ -1,5 +1,5 @@
 // 画面の移り変わり（2026-11-27 本人「遷移のアニメーションを統一」）。スタッフ・保護者・生徒の画面で同じものを使う。
-// 動きは 3 種類だけ: 奥へ・戻る（横に滑る。data-nav="push"/"pop"）、入れ替え（ふわっと。メニュー・タブ。"tab"/"fade"）、重ねる（下から出る画面。base.css の .bsheet）。
+// 画面の切り替えはふわっと入れ替える 1 種類だけ（2026-11-28 本人「統一されていないのが気持ち悪い」。前は奥へ・戻るで横に滑っていた）。data-nav の種類は残すが、見た目は同じ。重ねる画面（.bsheet）は別
 // 時間と曲線は base.css の --mo-in・--mo-out・--mo-ease だけ。
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const isLoadingView = app => (app.textContent || '').includes('読み込んでいます'); // 画面のどこかがまだ読み込み中
