@@ -64,3 +64,24 @@ test('inbox: the owner can dismiss; the clerk key cannot upload or dismiss; teac
   assert.equal((await h.call('inbox/dismiss', { auth, fileId: a })).error.code, 'alreadyFiled');
   assert.equal((await h.ok('inbox/list', { auth })).waiting, 0);
 });
+
+test('tidy: the clerk lists a student files, reads one and renames it; system documents and unfiled inbox items are out of reach', async () => {
+  const { h, auth, kid, clerk, put } = await world();
+  const up = await h.ok('students/docs/upload', { auth, studentId: kid.id, name: 'IMG_2231.jpg', mime: 'image/jpeg', size: JPEG.length });
+  assert.equal((await h.raw('POST', up.uploadUrl, JPEG)).status, 200);
+  const sheet = await h.ok('grades/files/upload', { auth, studentId: kid.id, name: 'scan.pdf', mime: 'application/pdf', size: PDF.length });
+  assert.equal((await h.raw('POST', sheet.uploadUrl, PDF)).status, 200);
+  const loose = await put('inbox.jpg', JPEG);
+  const list = await clerk('mcp/files/list', { studentId: kid.id });
+  assert.deepEqual(list.files.map(f => [f.name, f.kind]).sort(), [['IMG_2231.jpg', '学校の書類（塾の中だけ）'], ['scan.pdf', '成績票（保護者・生徒も見られる）']]);
+  const doc = list.files.find(f => f.name === 'IMG_2231.jpg');
+  assert.equal(Buffer.from((await clerk('mcp/files/read', { fileId: doc.fileId })).base64, 'base64').length, JPEG.length);
+  const dry = await clerk('mcp/files/rename', { fileId: doc.fileId, name: '2026年度2学期 行事予定', dryRun: true });
+  assert.deepEqual([dry.dryRun, dry.plan.from, dry.plan.to], [true, 'IMG_2231.jpg', '2026年度2学期 行事予定']);
+  assert.equal(h.rows(`select name from files where id = '${doc.fileId}'`)[0].name, 'IMG_2231.jpg', 'dryRun は書かない');
+  assert.equal((await clerk('mcp/files/rename', { fileId: doc.fileId, name: '2026年度2学期 行事予定' })).renamed, true);
+  assert.equal(h.rows(`select name from files where id = '${doc.fileId}'`)[0].name, '2026年度2学期 行事予定');
+  assert.equal((await clerk('mcp/files/rename', { fileId: loose, name: 'x' })).error.code, 'notFound', '振り分け前は対象外（振り分けで名前を付ける）');
+  assert.equal((await clerk('mcp/files/rename', { fileId: doc.fileId, name: ' ' })).error.code, 'needName');
+  assert.equal((await h.ok('files/rename', { auth, fileId: sheet.fileId, name: '2026-11-08 北辰3年6回 成績票' })).renamed, true, '代表も直せる');
+});
