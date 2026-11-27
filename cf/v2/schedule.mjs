@@ -145,6 +145,9 @@ export async function notifySchedule(c,studentId,text,ids) {
     {type:'schedule',targets:rows.map(l=>({id:l.id,askedAt:l.askedAt,noticeId}))});
   if(!sent) await c.db.batch(rows.map(l=>c.db.prepare("update lessons set noticeState = 'hold' where id = ? and askedAt = ?").bind(l.id,l.askedAt)));
 }
+// 確定した授業の日時を変えたときのお知らせ（会話の AI の dry_run でも同じ文を見せる。mcp/lessons/reschedule）
+export const MOVED_SUBJECT = '授業の日時を変更しました';
+export const movedText = (name, l, n) => `${name}さん ${l.subject}の授業の日時を変更しました。\n変更前: ${l.date} ${l.start}（${l.minutes}分）\n変更後: ${n.date} ${n.start}（${n.minutes}分）`;
 // 授業の 1 行（お知らせの本文・LINE に貼る文）
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const mdText = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8)) + '(' + WD[new Date(d + 'T00:00:00Z').getUTCDay()] + ')';
@@ -645,7 +648,7 @@ export const scheduleRoutes = {
     if (moved) {
       await closeRequests(c, l.id, ['move', 'late'], 'staff:' + c.actor.id);
       // メールは確定した授業だけ（調整中・確認待ちはページの表示が変わるだけ）
-      if (l.status === 'decided') await familyNotice(c, l.studentId, '授業の日時を変更しました', `${fullName(await studentRow(c,l.studentId))}さん ${l.subject}の授業の日時を変更しました。\n変更前: ${l.date} ${l.start}（${l.minutes}分）\n変更後: ${n.date} ${n.start}（${n.minutes}分）${delay ? feeText(delay.fee, '開始を遅らせた分の取消料') : ''}`,familyTarget('schedule',{student:l.studentId,month:n.date.slice(0,7),kind:'lesson',refs:next.id+'.'+next.version}),{type:'lesson',targets:[{id:next.id,version:next.version}]});
+      if (l.status === 'decided') await familyNotice(c, l.studentId, MOVED_SUBJECT, movedText(fullName(await studentRow(c,l.studentId)), l, n) + (delay ? feeText(delay.fee, '開始を遅らせた分の取消料') : ''),familyTarget('schedule',{student:l.studentId,month:n.date.slice(0,7),kind:'lesson',refs:next.id+'.'+next.version}),{type:'lesson',targets:[{id:next.id,version:next.version}]});
     }
     await audit(c, 'lessonUpdate', l.id, { moved, lateStart: !!patch.lateStart, ...(delay ? { delayMinutes: delay.mins } : {}) });
     return { lesson: lessonView(next), backToAdjusting, ...(delay && delay.fee ? { fee: { amount: delay.fee.amount } } : {}) };

@@ -6,15 +6,19 @@
 //  2. mcp/plans/draft  … 計画の下書き（draft）を作る。保護者には見えない・メールは 0。単価は合意済みの特別単価 → 個別受講条件書 → 基本単価から
 //                         Worker が決める（AI は選ばない）。承認待ち・承認済みの行は触らない。過ぎた月は作らない（差を計画で埋めない）。
 //                         ある下書きの回数を直す（update）のは会話の AI だけ（事務員の鍵では断る）
+//  3. mcp/plans/consent … LINE・電話・対面でもらった保護者の承諾を記録する（管理画面の「承諾を記録」と同じ billing/plans/consent・consentGroup）。
+//                         保護者に控えのメールが 1 通届くので、dryRun で宛先（伏せ字）と本文を見せ、その confirm が要る。
+//                         決まり（授業前の承諾・提示日・回数など）で通らないときは、Worker の理由をそのまま返す。会話の AI だけ（事務員の鍵では通らない）
 //
-// 計画は補助（AGENTS.md）。ここは数えて見せるだけで、授業を止めたり、計画に自動で行を足したりしない。保護者に送る・承諾の記録は管理画面。
+// 計画は補助（AGENTS.md）。ここは数えて見せるだけで、授業を止めたり、計画に自動で行を足したりしない。保護者に送るのは管理画面。承諾の記録は 3（会話の AI が本人の「はい」で）。
 import { fail, iso, audit, sha256Hex } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { validMonth, monthEnd, shiftMonth, lineCap, base90 } from './plan-calc.mjs';
 import { agreedSpecialFor } from './specials.mjs';
-import { billingRoutes } from './billing.mjs';
+import { billingRoutes, checkConsent, planCopyText, planCopyGroupText, PLAN_COPY_SUBJECT } from './billing.mjs';
 import { todayJst } from './schedule.mjs';
-import { beginRequest, finishRequest, repeatedRequest, studentWithFamily, checkScope } from './mcp-writes.mjs';
+import { beginRequest, finishRequest, repeatedRequest, studentWithFamily, checkScope, maskEmail } from './mcp-writes.mjs';
+import { COPY_ATTACHED, COPY_PLACE } from './consent-evidence.mjs';
 
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 const kindOf = k => String(k || '') || '通常';
@@ -164,6 +168,61 @@ export const planUsageRoutes = {
     }
     await audit(c, 'planDraftByAi', s.id, { month, lines: saved.length, clerk: !!c.clerk });
     const result = { requestId: b.requestId, ...preview, saved: saved.length, savedLines: saved, at: iso(c.now) };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
+  // 保護者の承諾を記録する（会話の AI が本人の「はい」で押す。2026-11-27 本人「入力は AI、本人は決めるだけ」）
+  'mcp/plans/consent': async (c, b) => {
+    const me = await requireStaff(c, b, 'manager');
+    if (c.clerk) fail('clerk', '承諾の記録は会話で本人に確かめてから（定時の事務員はしません）', 403);
+    const prev = await repeatedRequest(c, b, 'planConsent'); if (prev) return prev;
+    const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
+    const ids = Array.isArray(b.lineIds) ? [...new Set(b.lineIds.map(String))].sort() : [];
+    if (!ids.length || ids.length > 20) fail('needLines', '承諾を記録する計画の行の ID を 1〜20 件、lineIds で選んでください');
+    const rows = [];
+    for (const id of ids) {
+      const l = await c.db.prepare('select * from planLines where id = ?').bind(id).first();
+      if (!l) fail('notFound', `計画の行が見つかりません（${id}）`, 404);
+      if (l.studentId !== s.id) fail('otherStudent', `選んだ生徒の計画ではありません（${id}）`, 409);
+      if (!['draft', 'proposed'].includes(l.status)) fail('badStatus', l.status === 'approved' ? `もう承認されています（${l.subject}）` : `この計画は承諾を記録できません（${l.subject}・${l.status}）`, 409);
+      rows.push(l);
+    }
+    rows.sort((x, y) => x.startDate.localeCompare(y.startDate) || x.subject.localeCompare(y.subject) || kindOf(x.kind).localeCompare(kindOf(y.kind)));
+    if (rows.some(l => l.startDate !== rows[0].startDate || l.endDate !== rows[0].endDate)) fail('mixedLines', '同じ期間の行だけをまとめて記録できます（期間ごとに分けてください）');
+    if (b.approvedCount !== undefined && rows.length > 1) fail('countOne', '回数を変えて承認するときは 1 行ずつ記録してください');
+    const shared = { consenterName: b.consenterName, consentedAt: b.consentedAt, via: b.via, note: b.note, proposedAt: b.proposedAt, approvedCount: b.approvedCount };
+    if (shared.proposedAt === undefined || shared.proposedAt === '') delete shared.proposedAt;
+    // サーバーの決まり（授業前の承諾・提示日・回数・氏名・日時）は管理画面と同じ確かめ。通らなければ、その理由のまま返す（何も書かない）
+    const checked = []; for (const l of rows) checked.push(await checkConsent(c, me, l, shared));
+    const ev = checked[0].evidence;
+    const after = rows.map((l, i) => ({ ...l, approvedCount: checked[i].count, consentedAt: ev.consentedAt, approvedVia: checked[i].via, consenterName: ev.consenterName }));
+    const on = ((await c.db.prepare("select value from settings where key = 'mailAttachments'").first()) || {}).value === 'on';
+    const place = on ? COPY_ATTACHED : COPY_PLACE;
+    const willSend = !!s.familyEmail && s.familyStatus === 'active' && !s.familyTestOnly && !s.testOnly;
+    const reason = willSend ? '' : !s.familyEmail ? '家族のメールが無い' : s.familyStatus !== 'active' ? '保護者ページの登録がまだ' : 'テスト用の家族（送らない）';
+    const jst = new Date(Date.parse(ev.consentedAt) + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+    const preview = {
+      student: { id: s.id, name: fullName(s), grade: s.grade },
+      consent: { consenterName: ev.consenterName, consentedAt: ev.consentedAt, consentedAtJst: jst, via: checked[0].via, proposedAt: checked[0].proposedAt || '', note: checked[0].note, termsVersion: checked[0].termsVersion },
+      lines: after.map(l => ({ id: l.id, version: l.version, subject: l.subject, kind: kindOf(l.kind), startDate: l.startDate, endDate: l.endDate, status: l.status, becomes: 'approved', count: Number(l.count), approvedCount: l.approvedCount, minutes: Number(l.minutes), fee: Number(l.fee), amount: l.approvedCount * Number(l.fee) })),
+      total: after.reduce((n, l) => n + l.approvedCount * Number(l.fee), 0),
+      mail: { mails: willSend ? 1 : 0, to: maskEmail(s.familyEmail), willSend, reason, subject: '【ステップワイズ】' + PLAN_COPY_SUBJECT,
+        body: rows.length > 1 ? planCopyGroupText(fullName(s), after, place) : planCopyText(fullName(s), after[0], place), attachment: '承認した受講計画書の書面（保護者ページの「契約」にも置く）' },
+    };
+    const confirm = sha256Hex(JSON.stringify(preview)).slice(0, 32);
+    if (b.dryRun === true) return { dryRun: true, ...preview, confirm,
+      note: `記録すると ${rows.length} 行が承認済みになり、保護者ページの「契約」に控えが出ます。${willSend ? '保護者に控えのメールが 1 通届きます（本文は mail）。' : 'メールは送りません（' + reason + '）。'}確かめてから confirm を付けて実行してください` };
+    if (String(b.confirm || '') !== confirm) fail('needConfirm', '先に dryRun で確かめ、その confirm を付けて実行してください（何も変えていません）', 409);
+    const req = await beginRequest(c, b.requestId, 'planConsent', { studentId: s.id, lines: rows.map(l => [l.id, l.version]), consent: preview.consent });
+    if (req.status === 'done') return { ...JSON.parse(req.result || '{}'), repeated: true };
+    const body = { ...shared }; delete body.approvedCount;
+    const r = rows.length > 1
+      ? await billingRoutes['billing/plans/consentGroup'](c, { ...body, lines: rows.map(l => ({ id: l.id, version: l.version })) })
+      : await billingRoutes['billing/plans/consent'](c, { ...body, id: rows[0].id, version: rows[0].version, approvedCount: b.approvedCount });
+    const saved = (r.lines || [r.line]).map(l => ({ id: l.id, subject: l.subject, kind: kindOf(l.kind), status: l.status, approvedCount: l.approvedCount, fee: l.fee, consentedAt: l.consentedAt, approvedVia: l.approvedVia }));
+    await audit(c, 'planConsentByAi', s.id, { lines: saved.length });
+    const result = { requestId: b.requestId, student: preview.student, consent: preview.consent, lines: saved, total: preview.total, mails: willSend ? 1 : 0, to: preview.mail.to, at: iso(c.now) };
     await finishRequest(c, b.requestId, 'done', result);
     return result;
   },

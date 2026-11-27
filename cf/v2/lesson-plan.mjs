@@ -51,7 +51,13 @@ export async function monthPlan(c, student, month) {
   const plans = sb.lines.filter(l => l.startDate <= to && from <= l.endDate && l.status !== 'declined')
     .map(l => ({ id: l.id, subject: l.subject, kind: l.kind, startDate: l.startDate, endDate: l.endDate, status: l.status, count: l.status === 'approved' ? l.approvedCount : l.count, fee: l.fee, used: Object.values(hyp.line).filter(x => x && x.id === l.id).length, version: l.version }));
   const planTotal = plans.reduce((n, p) => n + Number(p.count) * Number(p.fee), 0);
-  return { month, subjects: [...subjects.values()], waiting: waitingRows.map(view), unrecorded: unrecorded.map(view), estimate, fixedTotal, planTotal, planPending: plans.some(p => p.status !== 'approved'), plans };
+  // 受講計画書に入らない授業（会話の AI が読む。2026-11-27）: 同じ科目・種類の計画書があれば「超える」（overPlan）、無ければ「計画書が無い」（noPlan）。
+  // agreed は授業ごとの合意の記録があるか（あれば請求できる。無い確定・実施済みは unrecorded にも出る）
+  const monthLines = sb.lines.filter(l => l.startDate <= to && from <= l.endDate && l.status !== 'declined');
+  const outside = fixed.filter(l => !sb.line[l.id]).concat(waitingRows.filter(l => !hyp.line[l.id]))
+    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
+    .map(l => ({ ...view(l), agreed: agreedByLesson(l), reason: monthLines.some(x => lineMatches(x, l)) ? 'overPlan' : 'noPlan' }));
+  return { month, subjects: [...subjects.values()], waiting: waitingRows.map(view), unrecorded: unrecorded.map(view), outside, estimate, fixedTotal, planTotal, planPending: plans.some(p => p.status !== 'approved'), plans };
 }
 
 export const lessonPlanRoutes = {

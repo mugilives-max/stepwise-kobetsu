@@ -5,7 +5,7 @@ import { sha256Hex } from './util.mjs';
 
 export const SERVICE_READS = new Set([
   'students/list', 'students/hub', 'schedule/staff/range', 'home/today', 'monthly/overview',
-  'billing/month', 'billing/family', 'billing/plans/list', 'billing/fees/list', 'plans/usage',
+  'billing/month', 'billing/family', 'billing/plans/list', 'billing/fees/list', 'plans/usage', 'students/plan',
   'records/pending', 'homework/reported', 'grades/overview', 'grades/student',
   'admin/families/list', 'admin/families/get', 'admin/effects/list', 'admin/terms/get','admin/backup/list','admin/conditions/get','admin/specials/get','admin/docs/sample',
 ]);

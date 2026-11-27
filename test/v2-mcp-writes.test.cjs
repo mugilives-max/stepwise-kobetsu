@@ -206,6 +206,18 @@ test('reschedule: unsent lessons move silently; sent lessons need a previewed co
   h.db2._sqlite.prepare("update lessons set status = 'decided', date = '2026-10-02', start = '18:00' where id = ?").run(b1);
   l1 = (await wok('mcp/lessons/get', { lessonIds: [b1] })).lessons[0];
   assert.equal((await w('mcp/lessons/reschedule', { lessonId: b1, version: l1.version, date: '2026-10-25', start: '17:00', dryRun: true })).error.code, 'late');
+  // 確定した授業の日時を変えるときは、dry_run で宛先と届く本文を見せる（2026-11-27。メールが届く操作は押す前に確認）
+  h.db2._sqlite.prepare("update lessons set date = '2026-10-28' where id = ?").run(b1);
+  l1 = (await wok('mcp/lessons/get', { lessonIds: [b1] })).lessons[0];
+  const dm = await wok('mcp/lessons/reschedule', { lessonId: b1, version: l1.version, date: '2026-10-29', start: '17:00', dryRun: true });
+  assert.equal(dm.effects.mails, 1);
+  assert.equal(dm.effects.mail.subject, '【ステップワイズ】授業の日時を変更しました');
+  assert.match(dm.effects.mail.body, /変更前: 2026-10-28 18:00（90分）\n変更後: 2026-10-29 17:00（90分）/);
+  const before = familyMails('sakai@example.invalid').length;
+  await wok('mcp/lessons/reschedule', { requestId: 'req-move-0008', lessonId: b1, version: l1.version, date: '2026-10-29', start: '17:00', confirm: dm.confirm });
+  const sent = familyMails('sakai@example.invalid');
+  assert.equal(sent.length, before + 1);
+  assert.ok(sent.at(-1).body.startsWith(dm.effects.mail.body), '見せた本文がそのまま届く');
 });
 
 test('trial students: dry run writes nothing, no permanent link is made, same names are caught, and no secret leaves the API', async () => {

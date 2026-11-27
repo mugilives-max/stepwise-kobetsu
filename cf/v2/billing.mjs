@@ -231,7 +231,17 @@ async function sendPlanCopy(c, id) {
   let fileId = '';
   try { const d = await planDocument(c, { refs: [{ id: l.id, version: l.version }] }); fileId = await putGenerated(c, { category: 'contract', familyId: s.familyId, studentId: s.id, refType: 'plan', refId: l.id + ':' + l.version, name: `受講計画書_${l.startDate.slice(0, 7)}_${fullName(s)}_${l.subject}.html`, mime: 'text/html; charset=utf-8', bytes: new TextEncoder().encode(d.html), note: '承認の控え' }); } catch { fileId = ''; }
   const m = await copyMail(c.db, fileId);
-  await familyNotice(c, s.id, '受講計画書の控え', `${fullName(s)}さんの受講計画書（${l.subject}${l.kind && l.kind !== '通常' ? '・' + l.kind : ''}・${mdn(l.startDate)}〜${mdn(l.endDate)}）を承認いただきました。\n承認：${consentLine(l.consentedAt || l.approvedAt, l.approvedVia, l.consenterName)}\n内容：${l.approvedCount}回・1回${l.minutes}分 ${Number(l.fee).toLocaleString('ja-JP')}円（税込）\n${m.place.replace('同意した', '承認した')}`, 'contracts', null, m.extra);
+  await familyNotice(c, s.id, PLAN_COPY_SUBJECT, planCopyText(fullName(s), l, m.place), 'contracts', null, m.extra);
+}
+// 控えの件名と本文（会話の AI の dry_run でも同じ文を見せる。mcp/plans/consent）
+export const PLAN_COPY_SUBJECT = '受講計画書の控え';
+export function planCopyText(name, l, place) {
+  return `${name}さんの受講計画書（${l.subject}${l.kind && l.kind !== '通常' ? '・' + l.kind : ''}・${mdn(l.startDate)}〜${mdn(l.endDate)}）を承認いただきました。\n承認：${consentLine(l.consentedAt || l.approvedAt, l.approvedVia, l.consenterName)}\n内容：${l.approvedCount}回・1回${l.minutes}分 ${Number(l.fee).toLocaleString('ja-JP')}円（税込）\n${place.replace('同意した', '承認した')}`;
+}
+export function planCopyGroupText(name, lines, place) {
+  const l = lines[0], total = lines.reduce((n, x) => n + Number(x.approvedCount) * Number(x.fee), 0);
+  const rows = lines.map(x => `・${x.subject}${x.kind && x.kind !== '通常' ? '（' + x.kind + '）' : ''} ${x.approvedCount}回・1回${x.minutes}分 ${Number(x.fee).toLocaleString('ja-JP')}円（税込）`).join('\n');
+  return `${name}さんの受講計画書（${mdn(l.startDate)}〜${mdn(l.endDate)}）を承認いただきました。\n承認：${consentLine(l.consentedAt || l.approvedAt, l.approvedVia, l.consenterName)}\n内容：\n${rows}\n予定総額：${total.toLocaleString('ja-JP')}円（税込）\n${place.replace('同意した', '承認した')}`;
 }
 // 同じ月に一緒に承諾をもらった行は、1 つの書面と 1 通の控えにする（2026-11-06 本人。合意した合計が書面に出るように）
 async function sendPlanCopyGroup(c, ids) {
@@ -239,12 +249,11 @@ async function sendPlanCopyGroup(c, ids) {
   const l = lines[0], s = await getStudent(c, l.studentId);
   let fileId = '';
   try { const d = await planDocument(c, { refs: lines.map(x => ({ id: x.id, version: x.version })) }); fileId = await putGenerated(c, { category: 'contract', familyId: s.familyId, studentId: s.id, refType: 'plan', refId: lines.map(x => x.id + ':' + x.version).join(','), name: `受講計画書_${l.startDate.slice(0, 7)}_${fullName(s)}.html`, mime: 'text/html; charset=utf-8', bytes: new TextEncoder().encode(d.html), note: '承認の控え' }); } catch { fileId = ''; }
-  const m = await copyMail(c.db, fileId), total = lines.reduce((n, x) => n + Number(x.approvedCount) * Number(x.fee), 0);
-  const rows = lines.map(x => `・${x.subject}${x.kind && x.kind !== '通常' ? '（' + x.kind + '）' : ''} ${x.approvedCount}回・1回${x.minutes}分 ${Number(x.fee).toLocaleString('ja-JP')}円（税込）`).join('\n');
-  await familyNotice(c, s.id, '受講計画書の控え', `${fullName(s)}さんの受講計画書（${mdn(l.startDate)}〜${mdn(l.endDate)}）を承認いただきました。\n承認：${consentLine(l.consentedAt || l.approvedAt, l.approvedVia, l.consenterName)}\n内容：\n${rows}\n予定総額：${total.toLocaleString('ja-JP')}円（税込）\n${m.place.replace('同意した', '承認した')}`, 'contracts', null, m.extra);
+  const m = await copyMail(c.db, fileId);
+  await familyNotice(c, s.id, PLAN_COPY_SUBJECT, planCopyGroupText(fullName(s), lines, m.place), 'contracts', null, m.extra);
 }
 // LINE・電話・対面での承諾の記録。確かめる（checkConsent）と書く（saveConsent）を分ける（複数の行は、全部確かめてから書く）
-async function checkConsent(c, me, l, b) {
+export async function checkConsent(c, me, l, b) {
   if (l.status === 'approved') fail('already', 'もう承認されています', 409);
   const consentDate = String(b.consentedAt || b.consentDate || '').slice(0, 10), via = String(b.via || '').trim(), note = String(b.note || '').trim();
   if (!validDate(consentDate) || consentDate > todayJst(c.now)) fail('badDate', '承諾をもらった日（今日まで）を入れてください');
