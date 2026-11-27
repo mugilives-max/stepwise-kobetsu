@@ -67,6 +67,8 @@ export function todayPage(ctx, me) {
   if (today.error) return `<h1>ホーム</h1><p class="notice error">${esc(today.error)}</p>`;
   const t = today;
   let h = ctx.notice() + todayBand(esc, t);
+  // 今週の授業をいちばん上に（2026-11-27 本人「順番としては今週の予定が一番上」）。生徒の画面の概要と同じ 7 日のカレンダー。教室の全員
+  h += `<section class="ha-sec ha-week">${classWeekBox(esc, t.today, homeWeek(ctx, t.today))}</section>`;
   // アラート（未公開・重複。cf/v2/alerts.mjs）: 授業が保護者に見えていない・同時に持てない重なり。対応することより上に、朱で
   const alerts = t.alerts || [];
   if (alerts.length) h += `<section class="ha-sec" aria-labelledby="ha-alert">${head('ha-alert', 'アラート', alerts.length, '', true)}<div class="ha-box ha-alert">` + alerts.map(x =>
@@ -80,8 +82,6 @@ export function todayPage(ctx, me) {
   const total = t.todo.reduce((n, x) => n + x.count, 0);
   if (t.todo.length) h += `<section class="ha-sec" aria-labelledby="ha-todo">${head('ha-todo', '対応すること', total)}<div class="ha-tiles">`
     + t.todo.map(x => `<a class="ha-tile" href="${esc(x.link)}"><span>${esc(x.label)}</span><span class="n serif">${x.count}</span></a>`).join('') + '</div></section>';
-  // 今週の授業（生徒の画面の概要と同じ 7 日のカレンダー。教室の全員）
-  h += `<section class="ha-sec ha-week">${classWeekBox(esc, t.today, homeWeek(ctx, t.today))}</section>`;
   return `<div class="home-a">${h}</div>`;
 }
 
