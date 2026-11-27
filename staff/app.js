@@ -258,7 +258,7 @@ function render() {
   else if (r.page === 'tests' && me.roles.includes('manager')) h = testsPage(ctx, r.id || '');
   else if (r.page === 'settings') h = settingsPage(ctx, me);
   else h = r.page === 'account' ? accountPage() : r.page === 'staff' ? staffPage() : r.page === 'staff-stopped' ? staffPage(true) : (me.roles.includes('manager') || me.roles.includes('teacher')) ? todayPage(ctx, me) : settingsPage(ctx, me);
-  app.className = !me || ['invite', 'reset', 'forgot'].includes(r.page) ? 'narrow' : ['schedule', 'home'].includes(r.page) ? 'wide' : ''; // ホームも広く（週の下が 2 列。2026-11-27）
+  app.className = !me || ['invite', 'reset', 'forgot'].includes(r.page) ? 'narrow' : r.page === 'schedule' ? 'wide' : ''; // ホームはほかの画面と同じ幅（2026-11-27 本人「幅がでかすぎる」で 1200px をやめた）
   const was = app.querySelector('.bsheet, .panel.open'), wasLabel = was && was.getAttribute('aria-label'), wasBody = was && (was.querySelector('.panel-body') || was), wasTop = wasBody ? wasBody.scrollTop : 0;
   const wasLoading = /^\s*読み込んでいます/.test(app.textContent || '');
   app.innerHTML = h;
