@@ -1,5 +1,5 @@
 // スタッフの「生徒」（docs/UX_STRUCTURE.md 3）。#students（家族ごとの一覧）と #student=<id>/<タブ>（1人の生徒の画面）。
-// タブ: 概要・予定・資料（テスト結果と学校の書類）・計画と請求・基本情報。講師は担当の生徒だけで、計画と請求・基本情報は出ない。
+// タブ: 概要・予定・資料（テスト結果・学校の書類・日程の条件）・計画と請求・基本情報。講師は担当の生徒だけで、計画と請求・基本情報は出ない。
 import { hwSubject } from '/assets/v2/learning-view.js?v=20261028-r16b';
 import { mdw, endOf, statusTag } from '/assets/v2/schedule-view.js?v=20261028-r16b';
 import { trendBox, seriesPick, uploadFile, jst } from '/assets/v2/grades-view.js?v=20261105-glatest';
@@ -10,7 +10,7 @@ import { subjectFields, readSubjects } from '/assets/v2/subject-options.js?v=202
 import { renewalBox } from '/staff/families.js?v=20261127-famnames';
 import { schedulePage } from '/staff/schedule.js?v=20261127-publish'; // app.js と同じ URL（同じ部品の状態を使う）
 
-let list = null, query = '', hub = null, hubFor = '', noteEdit = false, noteOpen = false;
+let list = null, query = '', hub = null, hubFor = '', noteEdit = false;
 let wd = null; // 退塾の手続きの画面（admin/withdrawal/show の答え）
 let ctr = null; // 契約のタブ（students/contracts の答え。for = 生徒の id）
 let wkFor = '', wkOff = 0, wkWeeks = {}; // 概要の週の移動（wkOff = 今週から何週ずれているか。wkWeeks = 読んだ週の授業。週の日曜の日付ごと）
@@ -72,7 +72,7 @@ export function studentsInput(ctx, name, el) {
 export const studentHubBar = () => hub && hub.student ? { title: hub.student.name, sub: [hub.student.grade || '', hub.student.status === 'paused' ? '休会' : hub.student.status === 'left' ? '退会' : ''].filter(Boolean).join('・'), right: '' } : { title: '生徒', sub: '', right: '' };
 export function studentPage(ctx, id, tab, sub = '') {
   const { esc } = ctx;
-  if (hubFor !== id) { hubFor = id; hub = null; ctr = null; noteEdit = false; noteOpen = false; ctx.call('students/hub', { studentId: id }).then(r => { if (hubFor !== id) return; hub = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
+  if (hubFor !== id) { hubFor = id; hub = null; ctr = null; noteEdit = false; ctx.call('students/hub', { studentId: id }).then(r => { if (hubFor !== id) return; hub = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
   let h = '';
   if (!hub) return h + '<p class="muted">読み込んでいます…</p>';
   if (hub.error) return h + `<p class="notice error">${esc(hub.error)}</p>`;
@@ -136,18 +136,17 @@ function planList(esc, plans) {
     <small class="muted">${p.used} / ${p.cap}回・1回 ${p.minutes}分 ${yen(p.fee)}</small></span><span><span class="tag ${PLAN[p.status][1]}">${PLAN[p.status][0]}</span></span></div>`).join('') + '</div>';
 }
 // 予定: 予定表と同じ月のカレンダーを、この生徒の分だけで（2026-11-03 本人「普通に生徒のカレンダーを表示したい」）。授業の記録はカレンダーの授業から開く
-// 日程の条件（2026-11-07 本人）: くり返しの条件を自由に書く欄。カレンダーの下に、閉じた 1 行で置き、押すと開く（2026-11-27 本人「位置は一番下。文章なので、はじめから開かれていなくてもいい」）
+// 日程の条件（2026-11-07 本人）: 予定を組むときに気をつけることを自由に書く欄。資料のタブの入口から開く（#student=<id>/grades/note。2026-11-27 本人「資料の中に、予定を組むときに気を付ける点を入れる」。前は予定のタブ）
 function scheduleNote(ctx, x) {
   const { esc } = ctx;
   if (!x.manager) return '';
   if (noteEdit) return `<h2>日程の条件</h2><form class="stack" data-form="hub-schedule-note" data-id="${esc(x.student.id)}"><textarea name="note" rows="4" maxlength="1000">${esc(x.scheduleNote || '')}</textarea>
     <div class="row"><button class="primary"${ctx.dis()}>保存</button><button type="button" data-action="hub-note-edit">やめる</button></div></form>`;
-  if (!x.scheduleNote) return `<div class="sn-head"><h2>日程の条件</h2><button type="button" class="small-btn" data-action="hub-note-edit">書く</button></div>`;
-  return `<div class="sn-head"><button type="button" class="sn-toggle" data-action="hub-note-open" aria-expanded="${noteOpen}"><h2>日程の条件</h2><span class="go">${noteOpen ? '▾' : '▸'}</span></button>${noteOpen ? '<button type="button" class="small-btn" data-action="hub-note-edit">直す</button>' : ''}</div>${noteOpen ? `<p class="sn-text">${esc(x.scheduleNote)}</p>` : ''}`;
+  return `<div class="sn-head"><h2>日程の条件</h2><button type="button" class="small-btn" data-action="hub-note-edit">${x.scheduleNote ? '直す' : '書く'}</button></div>${x.scheduleNote ? `<p class="sn-text">${esc(x.scheduleNote)}</p>` : '<p class="muted small">予定を組むときに気をつけることを書いておけます。</p>'}`;
 }
 function schedule(ctx, x) {
   const { esc } = ctx;
-  if (ctx.me) return schedulePage(ctx, ctx.me, { student: x.student.id }) + scheduleNote(ctx, x);
+  if (ctx.me) return schedulePage(ctx, ctx.me, { student: x.student.id });
   return `<h2>これからの授業 <span class="count">${x.upcoming.length}</span></h2>` + (x.upcoming.length ? '<div class="rows">' + x.upcoming.map(l => lessonRow(esc, l)).join('') + '</div>' : '<p class="muted small">ありません。</p>')
     + (x.events.length ? '<h2>テスト・行事・授業ができない日</h2><div class="rows">' + x.events.map(e => `<div class="ev ${e.kind}"><span class="t">${md(e.date)}${e.dateTo !== e.date ? '〜' : ''}</span><span class="b">${esc(e.title || (e.kind === 'unavailable' ? '授業ができない日' : ''))}</span><span></span></div>`).join('') + '</div>' : '')
     + '<h2>これまでの授業</h2>' + (x.past.length ? '<div class="rows">' + x.past.map(l => lessonRow(esc, l, ['decided', 'done'].includes(l.status) ? '#record=' + encodeURIComponent(l.id) : '')).join('') + '</div>' : '<p class="muted small">まだありません。</p>')
@@ -158,11 +157,12 @@ function schedule(ctx, x) {
 function grades(ctx, x, sub) {
   if (sub === 'tests') return testResults(ctx, x);
   if (sub === 'docs' && x.docs) return schoolDocs(ctx, x);
+  if (sub === 'note' && x.manager) return scheduleNote(ctx, x);
   const { esc } = ctx, sid = encodeURIComponent(x.student.id), g = x.grades;
   const last = g.exams.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
   const testSub = [last ? `${esc(last.series || '')} ${esc(last.name)}（${md(last.date)}）` : 'まだ記録はありません', g.nextTest ? `次は ${esc(g.nextTest.title || 'テスト')} ${md(g.nextTest.date)}` : ''].filter(Boolean).join('・');
   const row = (href, title, small) => `<a class="todo" href="${href}"><span class="b"><strong>${title}</strong><small class="muted">${small}</small></span><span class="go">›</span></a>`;
-  return `<div class="rows" style="margin-top:12px">${row(`#student=${sid}/grades/tests`, 'テスト結果', testSub)}${x.docs ? row(`#student=${sid}/grades/docs`, '学校の書類', x.docs.length ? `${x.docs.length}件（年間行事予定など）` : '年間行事予定や学校のお便り') : ''}</div>`;
+  return `<div class="rows" style="margin-top:12px">${row(`#student=${sid}/grades/tests`, 'テスト結果', testSub)}${x.docs ? row(`#student=${sid}/grades/docs`, '学校の書類', x.docs.length ? `${x.docs.length}件（年間行事予定など）` : '年間行事予定や学校のお便り') : ''}${x.manager ? row(`#student=${sid}/grades/note`, '日程の条件', x.scheduleNote ? esc(x.scheduleNote.replace(/\s+/g, ' ').slice(0, 60)) + (x.scheduleNote.length > 60 ? '…' : '') : '予定を組むときに気をつけること') : ''}</div>`;
 }
 function testResults(ctx, x) {
   const sid = encodeURIComponent(x.student.id), g = x.grades;
@@ -437,7 +437,6 @@ export async function studentsClick(ctx, a, b) {
   }
   if (a === 'sp-month') { spMonth = ymAdd(spMonth, Number(b.dataset.n)); return true; }
   if (a === 'hub-note-edit') { noteEdit = !noteEdit; return true; }
-  if (a === 'hub-note-open') { noteOpen = !noteOpen; return true; }
   if (a === 'wk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return true; }
   if (a === 'sp-ask') {
     const ids = String(b.dataset.ids || '').split(',').filter(Boolean); if (!ids.length || !hub) return true;

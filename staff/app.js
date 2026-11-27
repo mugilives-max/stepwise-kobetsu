@@ -9,7 +9,7 @@ import { familiesPage, familyDetailPage, familyBar, familiesBar, familiesSubmit,
 import { schedulePage, scheduleSubmit, scheduleClick, resetSchedule, schedulePick, scheduleCreateChange } from '/staff/schedule.js?v=20261127-publish';
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261124-noauto';
 import { plansPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261127-famtab';
-import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261127-snote';
+import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261127-notedocs';
 import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk } from '/staff/home.js?v=20261127-publish';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-oneline';
 import { payrollPage, ratesPage, payrollSubmit, payrollClick, payrollPrint, resetPayroll, leavePayroll, sampleStatementHtml } from '/staff/payroll.js?v=20261124-noauto';

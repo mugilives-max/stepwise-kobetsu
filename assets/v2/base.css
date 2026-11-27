@@ -710,7 +710,6 @@ table.gform th { font-weight: 500; color: var(--muted); font-size: 12px; text-al
 /* 週の移動（2026-11-06）: 見出しの右に ‹ ›。今週以外では「今週」で戻れる */
 .sn-head { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .sn-head h2 { flex: 1; margin: 0 2px; }
-.sn-toggle { all: unset; flex: 1; display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 6px 0; } .sn-toggle h2 { flex: none; } .sn-toggle .go { color: var(--muted); }
 .sn-text { margin: 6px 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .wk-sum p { margin: 0; }
 .wk-sum { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 10px; }
