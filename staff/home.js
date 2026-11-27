@@ -56,7 +56,7 @@ function todayBand(esc, t) {
 const CLERK_GROUPS = [
   ['schedule', '日程の調整', ['unconfirmed', 'teacher-off', 'reschedule', 'past-unsettled']],
   ['check', '確かめること', ['unpublished', 'overlap', 'memo-consecutive']],
-  ['exam', 'テストの結果待ち', ['exam-pending']],
+  ['exam', '未登録のテスト結果', ['exam-pending']],
 ];
 function clerkGroups(asks) {
   const out = CLERK_GROUPS.map(([id, label]) => ({ id, label, items: [] })), other = { id: 'other', label: 'そのほか', items: [] };

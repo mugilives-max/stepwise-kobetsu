@@ -114,7 +114,7 @@ function summary(ctx, x) {
   const todo = [];
   if (x.requests.length) todo.push(`<a class="todo" href="#schedule"><span class="b"><strong>連絡 ${x.requests.length}件</strong><small class="muted">${x.requests.map(r => md(r.date) + ' ' + esc(r.subject)).join('・')}</small></span><span class="go">›</span></a>`);
   // 記録待ちは「対応すること」に出さない（授業記録は努力義務。2026-10-27）
-  if (x.grades.pendingTests.length) todo.push(`<a class="todo" href="#grades=${sid}"><span class="b"><strong>結果待ちのテスト</strong><small class="muted">${x.grades.pendingTests.map(t => esc(t.title)).join('・')}</small></span><span class="go">›</span></a>`);
+  if (x.grades.pendingTests.length) todo.push(`<a class="todo" href="#grades=${sid}"><span class="b"><strong>未登録のテスト結果</strong><small class="muted">${x.grades.pendingTests.map(t => esc(t.title)).join('・')}</small></span><span class="go">›</span></a>`);
   // 予定がいちばん大事なので、今週の授業を先に、対応することはその下に（2026-11-27 本人「対応することは日程の下でいいです。一番大事なのは予定なので」）
   h += weekBox(esc, x, weekView(ctx, x));
   if (todo.length) h += `<h2>対応すること</h2><div class="rows">${todo.join('')}</div>`;

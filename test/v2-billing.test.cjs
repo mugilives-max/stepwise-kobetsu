@@ -160,7 +160,7 @@ test('bills are never confirmed at night (2026-11-24 本人「請求の自動確
   assert.ok(!h.mails().some(m => /請求で確かめることがあります/.test(m.subject)));
   h.clock = at('2026-10-04T09:00:00');
   const today = await h.ok('home/today', { auth });
-  assert.deepEqual(today.todo.filter(t => t.key === 'invoices').map(t => [t.label, t.count, t.link]), [['9月分の請求（確定前）', 2, '#billing']]);
+  assert.deepEqual(today.todo.filter(t => t.key === 'invoices').map(t => [t.label, t.count, t.link]), [['未確定の請求（9月分）', 2, '#billing']]);
   // 通常の期限（10/31）まで 14 日あるうちは 10/31。遅れたら確定の日から 14 日後
   const pv = (await h.ok('billing/family', { auth, familyId: fam2.id, month: '2026-09' })).preview;
   assert.deepEqual([pv.normalDue, pv.dueDate], ['2026-10-31', '2026-10-31']);
