@@ -3,6 +3,7 @@
 // 一覧は白い枠に 1 件 1 行、宿題は左の丸を押して「できた」（assets/v2/portal-ui.js）。
 // 鍵は端末に保存して URL から消す。保護者が「保護者だけ」にした操作はできない。切り替える前は「準備中」の案内を出す（health の cutover.live で決める）。
 import { call, esc, liveState } from '/assets/v2/api.js';
+import { sideHead, wireSide } from '/assets/v2/side-nav.js?v=20261128-portalside';
 import { moveView } from '/assets/v2/motion.js?v=20261127-motion';
 import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nexttent';
 import { gradesView, gradesClickShared, uploadFile, openFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
@@ -79,7 +80,8 @@ function render() {
   if (!k) { app.innerHTML = '<h1>マイページ</h1><p class="notice error">先生から届いた専用リンクを開いてください。</p>'; return; }
   if (!sched) { load(); app.innerHTML = loadingHtml; return; }
   if (sched.error) { app.innerHTML = `<h1>マイページ</h1><p class="notice error">${esc(sched.error)}</p>`; return; }
-  nav.innerHTML = TABS.map(([key, l]) => `<a href="#${key}" class="${page === key ? 'on' : ''}"${page === key ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[key]}</svg><span>${l}</span></a>`).join('');
+  nav.innerHTML = sideHead('生徒のマイページ') + TABS.map( // PC では左のメニュー（2026-11-27 本人「保護者と生徒の画面も左のメニューに」）
+    ([key, l]) => `<a href="#${key}" class="${page === key ? 'on' : ''}"${page === key ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[key]}</svg><span>${l}</span></a>`).join('');
   document.body.classList.add('has-tabs');
   renderBar(page);
   // プレビューでは画面に帯を出さない（本物と同じ見え方を確かめるため。本人 2026-10-09）。見分けはタブの題名だけ
@@ -165,3 +167,4 @@ window.addEventListener('hashchange', () => {
   moveView(app, 'tab', render); // 入れ替え（assets/v2/motion.js。スタッフの画面と同じ時間と曲線）
 });
 render();
+wireSide(nav, 'sw2_side_closed_student', render); // 左のメニューを畳む・開く（PC）

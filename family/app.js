@@ -6,6 +6,7 @@ import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enroll
 // 一覧は白い枠に 1 件 1 行、操作（連絡・承認・振込の連絡・申請）は押すと下から出る画面で（assets/v2/portal-ui.js）。
 // ログイン・招待・再設定、アカウント（右上）。切り替える前は「準備中」の案内を出す（health の cutover.live で決める）。
 import { call, session, esc, liveState } from '/assets/v2/api.js';
+import { sideHead, wireSide } from '/assets/v2/side-nav.js?v=20261128-portalside';
 import { moveView } from '/assets/v2/motion.js?v=20261127-motion';
 import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nexttent';
 import { gradesView, gradesClickShared, uploadFile, openFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
@@ -360,6 +361,7 @@ function renderBar(page) {
   const title = me ? (page === 'enroll' ? enrollTitle() : TITLE[page]) : ''; // 入塾のお申込み / 契約の更新
   if (title) bar.firstElementChild.insertAdjacentHTML('afterend', `<div class="bar-title"><strong>${esc(title)}</strong></div>`);
   document.body.classList.toggle('has-bar', !!title);
+  document.body.classList.toggle('page-home', page === 'home'); // PC ではホームの名前を出さない
 }
 function render() {
   applyTarget();
@@ -367,7 +369,10 @@ function render() {
   const r = route(), kind0 = targetParts(r.target || '').kind, page0 = pageOf(r.page.split('/')[0]), sub = r.page.split('/')[1];
   const page = page0 === 'money' && kind0 === 'plan' ? 'plan' : page0 === 'money' && ['condition', 'special'].includes(kind0) ? 'agree' : page0;
   const tabs = me && page !== 'enroll'; // 入塾のお申込みの間は手続きだけ
-  nav.innerHTML = tabs ? TABS.map(([k, l]) => `<a href="#${k}" class="${page === k ? 'on' : ''}"${page === k ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg><span>${l}</span></a>`).join('') : '';
+  // PC では左のメニュー（2026-11-27 本人「保護者と生徒の画面も左のメニューにして」）。いちばん上に名前と畳むボタン、アカウントはいちばん下（PC だけ。スマホは右上）
+  const acctOn = page === 'account';
+  nav.innerHTML = tabs ? sideHead('保護者ページ') + TABS.map(([k, l]) => `<a href="#${k}" class="${page === k ? 'on' : ''}"${page === k ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg><span>${l}</span></a>`).join('')
+    + `<a href="#account" class="side-acct${acctOn ? ' on' : ''}"${acctOn ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.2-6 8-6s7 2 8 6"/></svg><span>アカウント</span></a>` : '';
   document.body.classList.toggle('has-tabs', tabs);
   const acct = document.getElementById('acct'); if (acct) acct.hidden = !me;
   if (!me && r.page !== 'home' && PAGES.includes(r.page.split('/')[0])) { try { sessionStorage.setItem(NEXT_KEY, r.target || r.page); } catch {} } // ログインのあとで戻る
@@ -532,3 +537,4 @@ window.addEventListener('hashchange', () => {
   if (auth) { const r = await call('family/me', {}, auth); if (r.ok) me = r.me; else if (r.error.code === 'needLogin') { store.set(''); if (previewToken) say('プレビューの期限が切れました。管理画面から開き直してください', 'error'); } }
   render();
 })();
+wireSide(nav, 'sw2_side_closed_family', render); // 左のメニューを畳む・開く（PC）

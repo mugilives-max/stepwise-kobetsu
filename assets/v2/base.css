@@ -1254,44 +1254,46 @@ body:is(.staff-a, .family-a, .student-a) button.wk-go:hover { background: #e3e6e
 .wk-next-btn.none { cursor: default; }
 .wk-next-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
-/* ---- PC の左のメニュー（2026-11-27 本人「PC 版は上のバーを出すんじゃなくて、横に出てくるやつ。今のクラのシステムと同じような感じで」）。スタッフの画面だけ ----
+/* ---- PC の左のメニュー（2026-11-27 本人「PC 版は上のバーを出すんじゃなくて、横に出てくるやつ。今のクラのシステムと同じような感じで」）。スタッフ・保護者・生徒の画面（保護者・生徒は 2026-11-27 本人「保護者と生徒の画面も左のメニューにして」）----
    藍の帯に白い文字、今の画面は生成りで抜く。いちばん上に名前と畳むボタン、その下にポスト（事務員から）、設定はいちばん下。
    上の帯は出さない（2026-11-27 本人「そしたらもうヘッダーはいらない」）: 戻る・画面の名前・右のボタンは本文の頭に、地のまま置く。畳むとアイコンだけの細い帯 */
-.side-brand, .side-post { display: none; }
+.side-brand, .side-post, .side-acct { display: none; }
 .post-slot { margin-left: auto; flex: none; }
 body.focus .post-slot { display: none; }
 @media (min-width: 960px) {
-  body.staff-a.has-tabs { padding-left: 224px; transition: padding-left .2s; }
-  body.staff-a.has-tabs.side-closed { padding-left: 68px; }
-  body.staff-a.has-tabs nav#nav { position: fixed; top: 0; bottom: 0; left: 0; width: 224px; z-index: 12; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 14px 12px 16px; background: #1f2f57; overflow-x: hidden; overflow-y: auto; view-transition-name: sidenav; transition: width .2s; }
-  body.staff-a.has-tabs nav#nav .side-brand { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 14px 12px; margin-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, .14); }
-  body.staff-a.has-tabs nav#nav .side-name { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; font-size: 19px; letter-spacing: .08em; color: #fbf9f4; white-space: nowrap; }
-  body.staff-a.has-tabs nav#nav .side-name small { display: block; margin-top: 2px; font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif; font-size: 11.5px; letter-spacing: 0; color: #b9c0d0; }
-  body.staff-a.has-tabs nav#nav .side-toggle { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; color: #b9c0d0; cursor: pointer; }
-  body.staff-a.has-tabs nav#nav .side-toggle:hover { background: rgba(255, 255, 255, .1); color: #fff; }
-  body.staff-a.has-tabs nav#nav .side-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  body.staff-a.has-tabs nav#nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 8px; font-size: 14.5px; color: #d6dbe6; white-space: nowrap; position: relative; }
-  body.staff-a.has-tabs nav#nav a svg { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  body.staff-a.has-tabs nav#nav a:hover { background: rgba(255, 255, 255, .1); color: #fff; }
-  body.staff-a.has-tabs nav#nav a.on { background: #fbf9f4; color: #1f2f57; font-weight: 700; border: 0; }
-  body.staff-a.has-tabs nav#nav a[href="#settings"] { margin-top: auto; }
-  body.staff-a.has-tabs nav#nav a:focus-visible, body.staff-a.has-tabs nav#nav .side-toggle:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-  body.staff-a.has-tabs nav#nav .side-post { display: flex; margin-bottom: 10px; }
-  body.staff-a.has-tabs nav#nav .side-n { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #b23a2a; color: #fff; font-size: 11.5px; font-weight: 700; line-height: 20px; text-align: center; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs { padding-left: 224px; transition: padding-left .2s; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs.side-closed { padding-left: 68px; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav { position: fixed; top: 0; bottom: 0; left: 0; width: 224px; z-index: 12; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 14px 12px 16px; background: #1f2f57; overflow-x: hidden; overflow-y: auto; view-transition-name: sidenav; transition: width .2s; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-brand { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 14px 12px; margin-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, .14); }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-name { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; font-size: 19px; letter-spacing: .08em; color: #fbf9f4; white-space: nowrap; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-name small { display: block; margin-top: 2px; font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif; font-size: 11.5px; letter-spacing: 0; color: #b9c0d0; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-toggle { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; color: #b9c0d0; cursor: pointer; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-toggle:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 8px; font-size: 14.5px; color: #d6dbe6; white-space: nowrap; position: relative; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav a svg { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav a:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav a.on { background: #fbf9f4; color: #1f2f57; font-weight: 700; border: 0; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav a[href="#settings"] { margin-top: auto; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-acct { display: flex; margin-top: auto; }
+  body.family-a.has-tabs #acct { display: none; } /* アカウントは左のメニューのいちばん下 */
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav a:focus-visible, body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-toggle:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-post { display: flex; margin-bottom: 10px; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-n { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #b23a2a; color: #fff; font-size: 11.5px; font-weight: 700; line-height: 20px; text-align: center; }
   /* 畳んだとき: アイコンだけ。件数はアイコンの右上の丸 */
-  body.staff-a.has-tabs.side-closed nav#nav { width: 68px; padding-left: 10px; padding-right: 10px; }
-  body.staff-a.side-closed nav#nav .side-brand { justify-content: center; padding: 4px 0 12px; }
-  body.staff-a.side-closed nav#nav .side-name { display: none; }
-  body.staff-a.side-closed nav#nav a { justify-content: center; padding: 10px 0; }
-  body.staff-a.side-closed nav#nav a > span:not(.side-n) { display: none; }
-  body.staff-a.side-closed nav#nav .side-n { position: absolute; top: 2px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs.side-closed nav#nav { width: 68px; padding-left: 10px; padding-right: 10px; }
+  body:is(.staff-a, .family-a, .student-a).side-closed nav#nav .side-brand { justify-content: center; padding: 4px 0 12px; }
+  body:is(.staff-a, .family-a, .student-a).side-closed nav#nav .side-name { display: none; }
+  body:is(.staff-a, .family-a, .student-a).side-closed nav#nav a { justify-content: center; padding: 10px 0; }
+  body:is(.staff-a, .family-a, .student-a).side-closed nav#nav a > span:not(.side-n) { display: none; }
+  body:is(.staff-a, .family-a, .student-a).side-closed nav#nav .side-n { position: absolute; top: 2px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
   /* 上の帯は出さない: 帯の中身（戻る・画面の名前・右のボタン）は本文の頭に、地のまま */
-  body.staff-a.has-tabs .top { position: static; background: transparent; border-bottom: 0; }
-  body.staff-a.has-tabs .top .in { padding-top: 18px; padding-bottom: 0; min-height: 0; }
-  body.staff-a.has-tabs .top .brand, body.staff-a.has-tabs .post-slot { display: none; }
-  body.staff-a.has-tabs .bar-title { text-align: left; align-items: flex-start; }
-  body.staff-a.has-tabs.page-home .top .bar-title { display: none; } /* ホームは左のメニューで分かるので名前を出さない */
-  body.staff-a.focus.has-tabs { padding-left: 0; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs .top { position: static; background: transparent; border-bottom: 0; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs .top .in { padding-top: 18px; padding-bottom: 0; min-height: 0; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs .top .brand, body:is(.staff-a, .family-a, .student-a).has-tabs .post-slot { display: none; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs .bar-title { text-align: left; align-items: flex-start; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs.page-home .top .bar-title { display: none; } /* ホームは左のメニューで分かるので名前を出さない */
+  body:is(.staff-a, .family-a, .student-a).focus.has-tabs { padding-left: 0; }
   ::view-transition-group(sidenav), ::view-transition-old(sidenav), ::view-transition-new(sidenav) { animation: none; }
   /* 画面の名前は本文と一緒に動く */
   html[data-nav="push"]::view-transition-new(topbar) { animation-name: vt-in-right; }
