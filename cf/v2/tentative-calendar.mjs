@@ -7,6 +7,9 @@
 // - 確定したときは、その場で調整中の予定を消す（確定の「【塾】」の予定と二重に並ばないように。calendarEffect から dropTentative）
 // - 保護者・生徒へのメールや表示は増えない。送り先は代表のカレンダーだけ（Apps Script の 'primary'）
 // - 設定 settings.calendarTentative: 'off' で写さない（あるものは次の晩に消す）、'held' で下書きも写す。既定（空）は調整中・確認待ちだけ
+// - 生徒のテスト（sharedEvents の kind='test'）も、同じ仕組みで「【テスト】岡野 美空さん 期末テスト」として写す（2026-11-27 本人「ステップワイズの仕組みを通してカレンダーに登録してほしい。
+//   じゃないと二重に登録されちゃう」。写すのはテストだけ。学校の行事・授業ができない日は写さない）。終日（時刻があればその時刻）・予定なし・通知なし。
+//   tentativeEvents の lessonId に 'ev:<予定の ID>' で持つ。終わったテストの予定は消さずに表から外す（過去の記録として残す）
 import { sha256Hex } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { isLive } from './accounts.mjs';
@@ -37,7 +40,21 @@ export function tentativeBody(l, name) {
     extendedProperties: { private: { stepwiseLesson: l.id, stepwiseTentative: '1' } },
   };
 }
-const bodyHash = b => sha256Hex(JSON.stringify([b.summary, b.description, b.start.dateTime, b.end.dateTime, b.colorId, b.transparency]));
+export const EVENT_KEY = 'ev:';
+const nextDay = d => new Date(Date.parse(d + 'T00:00:00Z') + 86400e3).toISOString().slice(0, 10);
+export function testEventBody(e, name) {
+  const timed = !!(e.start && e.end);
+  return {
+    summary: '【テスト】' + name + 'さん ' + (e.title || 'テスト'),
+    description: 'ステップワイズの管理システムに入っている生徒のテストです。直す・消すのは管理システムから（このカレンダーで直しても、次に写すときに戻ります）。',
+    start: timed ? { dateTime: new Date(startMs(e.date, e.start)).toISOString(), timeZone: 'Asia/Tokyo' } : { date: e.date },
+    end: timed ? { dateTime: new Date(startMs(e.dateTo || e.date, e.end)).toISOString(), timeZone: 'Asia/Tokyo' } : { date: nextDay(e.dateTo || e.date) },
+    colorId: '5', transparency: 'transparent',
+    reminders: { useDefault: false, overrides: [] },
+    extendedProperties: { private: { stepwiseEvent: e.id, stepwiseTentative: '1' } },
+  };
+}
+const bodyHash = b => sha256Hex(JSON.stringify([b.summary, b.description, b.start.dateTime || b.start.date, b.end.dateTime || b.end.date, b.colorId, b.transparency]));
 
 // 確定・削除などで、その授業の調整中の予定をすぐ消す（c.effects に積む。行も消す）
 export async function dropTentative(c, lessonId, live) {
@@ -57,19 +74,23 @@ export async function syncTentativeCalendar(env, db, now = Date.now(), fetcher =
   const want = statuses.length ? (await db.prepare(`select l.*, s.familyName, s.givenName from lessons l join students s on s.id = l.studentId join families f on f.id = s.familyId
     where l.status in (${statuses.map(() => '?').join(',')}) and l.date >= ? and l.date <= ? and f.testOnly = 0 order by l.date, l.start`).bind(...statuses, today, until).all()).results
     .filter(l => startMs(l.date, l.start) + Number(l.minutes) * 60000 > now) : [];
-  const have = (await db.prepare('select t.*, l.date, l.start, l.minutes, e.status effectStatus from tentativeEvents t left join lessons l on l.id = t.lessonId left join effects e on e.id = t.effectId').all()).results;
+  // 生徒のテスト（今日以降に終わるもの）
+  const tests = mode === 'off' ? [] : (await db.prepare(`select se.*, s.familyName, s.givenName from sharedEvents se join students s on s.id = se.studentId join families f on f.id = s.familyId
+    where se.kind = 'test' and se.dateTo >= ? and se.date <= ? and f.testOnly = 0 and s.status <> 'left' order by se.date`).bind(today, until).all()).results;
+  const have = (await db.prepare("select t.*, l.date, l.start, l.minutes, se.dateTo evDateTo, e.status effectStatus from tentativeEvents t left join lessons l on l.id = t.lessonId left join sharedEvents se on ('ev:' || se.id) = t.lessonId left join effects e on e.id = t.effectId").all()).results;
   const byLesson = new Map(have.map(r => [r.lessonId, r]));
-  const wanted = new Set(want.map(l => l.id));
+  const wanted = new Set(want.map(l => l.id).concat(tests.map(e => EVENT_KEY + e.id)));
   const items = [], rows = [], counts = { created: 0, recreated: 0, deleted: 0, forgotten: 0, kept: 0 };
   const del = eventId => items.push({ kind: 'calendarDelete', eventId, audience: 'calendar', held: !live });
   for (const r of have) {
     if (wanted.has(r.lessonId)) continue;
-    const past = !!r.date && startMs(r.date, r.start) + Number(r.minutes) * 60000 <= now;
+    const past = r.lessonId.startsWith(EVENT_KEY) ? (!!r.evDateTo && r.evDateTo < today) : (!!r.date && startMs(r.date, r.start) + Number(r.minutes) * 60000 <= now);
     if (!past) { del(r.eventId); counts.deleted++; } else counts.forgotten++;
     rows.push({ op: 'drop', lessonId: r.lessonId });
   }
-  for (const l of want) {
-    const body = tentativeBody(l, fullName(l)), hash = bodyHash(body), r = byLesson.get(l.id);
+  const targets = want.map(l => ({ key: l.id, body: tentativeBody(l, fullName(l)) })).concat(tests.map(e => ({ key: EVENT_KEY + e.id, body: testEventBody(e, fullName(e)) })));
+  for (const { key, body } of targets) {
+    const l = { id: key }, hash = bodyHash(body), r = byLesson.get(key);
     if (r && r.hash === hash && r.effectStatus === 'sent') { counts.kept++; continue; }
     if (r) {
       del(r.eventId); counts.recreated++;
