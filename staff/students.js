@@ -8,9 +8,10 @@ import { ICON, sheet, rowButton } from '/staff/ui.js?v=20261124-noauto';
 import { gradeOptions } from '/assets/v2/grade-options.js?v=20261114-newformat';
 import { subjectFields, readSubjects } from '/assets/v2/subject-options.js?v=20261026-subjects';
 import { renewalBox } from '/staff/families.js?v=20261127-famnames';
-import { schedulePage } from '/staff/schedule.js?v=20261127-publish'; // app.js と同じ URL（同じ部品の状態を使う）
+import { schedulePage } from '/staff/schedule.js?v=20261127-profile'; // app.js と同じ URL（同じ部品の状態を使う）
 
 let list = null, query = '', hub = null, hubFor = '', noteEdit = false;
+let profEdit = false, goalEdit = '', mrEdit = ''; // 生徒のことの文章を書いている・志望校の行（id か 'new'）・面談の記録の行（記録 id・'m:'+面談 id・'new'）
 let wd = null; // 退塾の手続きの画面（admin/withdrawal/show の答え）
 let ctr = null; // 契約のタブ（students/contracts の答え。for = 生徒の id）
 let wkFor = '', wkOff = 0, wkWeeks = {}; // 概要の週の移動（wkOff = 今週から何週ずれているか。wkWeeks = 読んだ週の授業。週の日曜の日付ごと）
@@ -72,7 +73,7 @@ export function studentsInput(ctx, name, el) {
 export const studentHubBar = () => hub && hub.student ? { title: hub.student.name, sub: [hub.student.grade || '', hub.student.status === 'paused' ? '休会' : hub.student.status === 'left' ? '退会' : ''].filter(Boolean).join('・'), right: '' } : { title: '生徒', sub: '', right: '' };
 export function studentPage(ctx, id, tab, sub = '') {
   const { esc } = ctx;
-  if (hubFor !== id) { hubFor = id; hub = null; ctr = null; noteEdit = false; ctx.call('students/hub', { studentId: id }).then(r => { if (hubFor !== id) return; hub = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
+  if (hubFor !== id) { hubFor = id; hub = null; ctr = null; noteEdit = false; profEdit = false; goalEdit = ''; mrEdit = ''; ctx.call('students/hub', { studentId: id }).then(r => { if (hubFor !== id) return; hub = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
   let h = '';
   if (!hub) return h + '<p class="muted">読み込んでいます…</p>';
   if (hub.error) return h + `<p class="notice error">${esc(hub.error)}</p>`;
@@ -158,11 +159,64 @@ function grades(ctx, x, sub) {
   if (sub === 'tests') return testResults(ctx, x);
   if (sub === 'docs' && x.docs) return schoolDocs(ctx, x);
   if (sub === 'note' && x.manager) return scheduleNote(ctx, x);
+  if (sub === 'profile' && x.profile) return profilePage(ctx, x);
+  if (sub === 'meetings' && x.meetingLog) return meetingsPage(ctx, x);
   const { esc } = ctx, sid = encodeURIComponent(x.student.id), g = x.grades;
   const last = g.exams.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
   const testSub = [last ? `${esc(last.series || '')} ${esc(last.name)}（${md(last.date)}）` : 'まだ記録はありません', g.nextTest ? `次は ${esc(g.nextTest.title || 'テスト')} ${md(g.nextTest.date)}` : ''].filter(Boolean).join('・');
   const row = (href, title, small) => `<a class="todo" href="${href}"><span class="b"><strong>${title}</strong><small class="muted">${small}</small></span><span class="go">›</span></a>`;
-  return `<div class="rows" style="margin-top:12px">${row(`#student=${sid}/grades/tests`, 'テスト結果', testSub)}${x.docs ? row(`#student=${sid}/grades/docs`, '学校の書類', x.docs.length ? `${x.docs.length}件（年間行事予定など）` : '年間行事予定や学校のお便り') : ''}${x.manager ? row(`#student=${sid}/grades/note`, '日程の条件', x.scheduleNote ? esc(x.scheduleNote.replace(/\s+/g, ' ').slice(0, 60)) + (x.scheduleNote.length > 60 ? '…' : '') : '予定を組むときに気をつけること') : ''}</div>`;
+  const p = x.profile, ml = x.meetingLog;
+  const profSub = !p ? '' : p.goals.length ? p.goals.map(g => `${g.rankLabel} ${esc(g.school)}`).join('・') : p.note ? esc(p.note.replace(/\s+/g, ' ').slice(0, 40)) + (p.note.length > 40 ? '…' : '') : '志望校・部活・やりたいこと';
+  const mlLast = ml && ml.find(m => m.body || m.date <= x.today);
+  const mlSub = ml ? (ml.length ? `${ml.length}件${mlLast ? `・${md(mlLast.date)} ${esc(mlLast.title || '面談')}` : ''}` : '面談・電話の記録') : '';
+  return `<div class="rows" style="margin-top:12px">${p ? row(`#student=${sid}/grades/profile`, '生徒のこと', profSub) : ''}${row(`#student=${sid}/grades/tests`, 'テスト結果', testSub)}${x.docs ? row(`#student=${sid}/grades/docs`, '学校の書類', x.docs.length ? `${x.docs.length}件（年間行事予定など）` : '年間行事予定や学校のお便り') : ''}${x.manager ? row(`#student=${sid}/grades/note`, '日程の条件', x.scheduleNote ? esc(x.scheduleNote.replace(/\s+/g, ' ').slice(0, 60)) + (x.scheduleNote.length > 60 ? '…' : '') : '予定を組むときに気をつけること') : ''}${ml ? row(`#student=${sid}/grades/meetings`, '面談の記録', mlSub) : ''}</div>`;
+}
+// 生徒のこと（2026-11-27 本人「志望校だけ一覧で、ほかは文章」）。志望校は今の志望と前の志望（移り変わり）。書くのは教室管理者、担当の講師は見るだけ
+const RANK_OPTS = [[1, '第1志望'], [2, '第2志望'], [3, '第3志望'], [9, '併願']];
+function goalForm(ctx, x, g) {
+  const { esc } = ctx;
+  return `<form class="stack gl-form" data-form="hub-goal" data-id="${esc(g ? g.id : '')}" data-sid="${esc(x.student.id)}" data-version="${g ? g.version : ''}">
+    <div class="row"><label style="flex:1">順位<select name="rank">${RANK_OPTS.map(([v, lb]) => `<option value="${v}"${(g ? g.rank : 1) === v ? ' selected' : ''}>${lb}</option>`).join('')}</select></label><label style="flex:2">学校名<input name="school" maxlength="60" required value="${esc(g ? g.school : '')}"></label></div>
+    <div class="row"><label style="flex:2">ひとこと<input name="note" maxlength="200" value="${esc(g ? g.note : '')}"></label><label style="flex:1">いつから<input type="date" name="since" value="${esc(g ? g.since : x.today)}"></label></div>
+    <div class="row"><button class="primary"${ctx.dis()}>保存</button><button type="button" data-action="hub-goal-edit" data-id="">やめる</button>${g && !g.endedOn ? `<span class="grow"></span><button type="button" data-action="hub-goal-end" data-id="${esc(g.id)}"${ctx.dis()}>前の志望にする</button>` : ''}${g ? `<button type="button" class="danger" data-action="hub-goal-del" data-id="${esc(g.id)}" data-name="${esc(g.school)}"${ctx.dis()}>消す</button>` : ''}</div></form>`;
+}
+function goalRow(ctx, x, g, past) {
+  const { esc } = ctx;
+  if (goalEdit === g.id) return goalForm(ctx, x, g);
+  const inner = `<span class="t">${esc(g.rankLabel)}</span><span class="b"><span><strong>${esc(g.school)}</strong> <small class="muted">${g.since ? md(g.since) : ''}〜${past ? md(g.endedOn) : ''}</small></span>${g.note ? `<small class="muted">${esc(g.note)}</small>` : ''}</span>`;
+  return x.manager ? `<button type="button" class="ev gl${past ? ' gl-past' : ''}" data-action="hub-goal-edit" data-id="${esc(g.id)}">${inner}<span class="go">›</span></button>` : `<div class="ev gl${past ? ' gl-past' : ''}">${inner}<span></span></div>`;
+}
+function profilePage(ctx, x) {
+  const { esc } = ctx, p = x.profile;
+  let h = `<div class="sn-head"><h2>志望校</h2>${x.manager && goalEdit !== 'new' ? '<button type="button" class="small-btn" data-action="hub-goal-edit" data-id="new">＋ 足す</button>' : ''}</div>`;
+  if (goalEdit === 'new') h += goalForm(ctx, x, null);
+  h += p.goals.length ? '<div class="rows">' + p.goals.map(g => goalRow(ctx, x, g, false)).join('') + '</div>' : (goalEdit === 'new' ? '' : '<p class="muted small">まだありません。</p>');
+  if (p.past.length) h += '<h3 class="gl-h">前の志望</h3><div class="rows">' + p.past.map(g => goalRow(ctx, x, g, true)).join('') + '</div>';
+  h += `<div class="sn-head"><h2>部活・やりたいこと・その他</h2>${x.manager && !profEdit ? `<button type="button" class="small-btn" data-action="hub-prof-edit">${p.note ? '直す' : '書く'}</button>` : ''}</div>`;
+  if (profEdit) h += `<form class="stack" data-form="hub-profile" data-id="${esc(x.student.id)}"><textarea name="note" rows="6" maxlength="2000">${esc(p.note)}</textarea><div class="row"><button class="primary"${ctx.dis()}>保存</button><button type="button" data-action="hub-prof-edit">やめる</button></div></form>`;
+  else h += p.note ? `<p class="sn-text">${esc(p.note)}</p>` : '<p class="muted small">まだありません。</p>';
+  return h;
+}
+// 面談の記録（2026-11-27 本人）。家族の面談（予定の面談と、電話・立ち話など直接足したもの）を新しい順に。教室管理者だけ
+function mrForm(ctx, x, m) {
+  const { esc } = ctx, direct = !m || m.kind === 'direct';
+  return `<form class="stack mr-form" data-form="hub-mrec" data-sid="${esc(x.student.id)}" data-id="${esc(m ? m.id : '')}" data-meeting="${esc(m && m.kind === 'meeting' ? m.meetingId : '')}" data-version="${m && m.id ? m.version : ''}">
+    ${direct ? `<div class="row"><label style="flex:1">日付<input type="date" name="date" required value="${esc(m ? m.date : x.today)}"></label><label style="flex:2">形<input name="title" maxlength="40" placeholder="電話・立ち話など" value="${esc(m ? m.title : '')}"></label></div>` : ''}
+    <textarea name="body" rows="6" maxlength="4000" required>${esc(m ? m.body : '')}</textarea>
+    <div class="row"><button class="primary"${ctx.dis()}>保存</button><button type="button" data-action="hub-mr-edit" data-k="">やめる</button>${m && m.id ? `<span class="grow"></span><button type="button" class="danger" data-action="hub-mr-del" data-id="${esc(m.id)}"${ctx.dis()}>${direct ? '消す' : '記録を消す'}</button>` : ''}</div></form>`;
+}
+function meetingsPage(ctx, x) {
+  const { esc } = ctx, key = m => m.id || 'm:' + m.meetingId;
+  let h = `<div class="sn-head"><h2>面談の記録</h2>${mrEdit !== 'new' ? '<button type="button" class="small-btn" data-action="hub-mr-edit" data-k="new">＋ 足す</button>' : ''}</div>`;
+  if (mrEdit === 'new') h += mrForm(ctx, x, null);
+  if (!x.meetingLog.length) return h + (mrEdit === 'new' ? '' : '<p class="muted small">まだありません。</p>');
+  h += '<div class="rows">';
+  for (const m of x.meetingLog) {
+    const head = `<span class="t">${md(m.date)}${m.start ? `<small>${m.start}</small>` : ''}</span>`;
+    if (mrEdit === key(m)) { h += `<div class="ev mr">${head}<span class="b"><strong>${esc(m.title || '面談')}</strong></span><span></span></div>` + mrForm(ctx, x, m); continue; }
+    h += `<button type="button" class="ev mr" data-action="hub-mr-edit" data-k="${esc(key(m))}">${head}<span class="b"><strong>${esc(m.title || '面談')}</strong>${m.body ? `<span class="mr-body">${esc(m.body)}</span>` : `<small class="muted">${m.date > x.today ? '予定' : '記録を書く'}</small>`}</span><span class="go">›</span></button>`;
+  }
+  return h + '</div>';
 }
 function testResults(ctx, x) {
   const sid = encodeURIComponent(x.student.id), g = x.grades;
@@ -398,6 +452,25 @@ export async function studentsSubmit(ctx, kind, el) {
     if (r.ok) { noteEdit = false; if (hub) hub.scheduleNote = r.scheduleNote; ctx.say('日程の条件を保存しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
     return true;
   }
+  if (kind === 'hub-profile') {
+    const r = await ctx.call('students/profile/save', { studentId: el.dataset.id, note: new FormData(el).get('note') || '' });
+    if (r.ok) { profEdit = false; if (hub) hub.profile = r.profile; ctx.say('保存しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
+  if (kind === 'hub-goal') {
+    const v = Object.fromEntries(new FormData(el).entries());
+    const r = await ctx.call('students/goals/save', { studentId: el.dataset.sid, id: el.dataset.id || undefined, version: el.dataset.version ? Number(el.dataset.version) : undefined, rank: Number(v.rank), school: v.school, note: v.note, since: v.since });
+    if (r.ok) { goalEdit = ''; if (hub) hub.profile = r.profile; ctx.say('志望校を保存しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
+  if (kind === 'hub-mrec') {
+    const v = Object.fromEntries(new FormData(el).entries()), d = el.dataset;
+    const body = d.meeting ? { meetingId: d.meeting, body: v.body } : d.id ? { id: d.id, date: v.date, title: v.title, body: v.body } : { studentId: d.sid, date: v.date, title: v.title, body: v.body };
+    if (d.version) body.version = Number(d.version);
+    const r = await ctx.call('meetings/records/save', body);
+    if (r.ok) { mrEdit = ''; if (hub) hub.meetingLog = r.log; ctx.say('面談の記録を保存しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
   if (kind === 'hub-doc-upload') {
     const file = el.querySelector('input[type=file]').files[0], note = new FormData(el).get('note') || '', studentId = el.dataset.id; if (!file) return true;
     const r = await uploadFile(file, note, meta => ctx.call('students/docs/upload', { ...meta, studentId }));
@@ -437,6 +510,21 @@ export async function studentsClick(ctx, a, b) {
   }
   if (a === 'sp-month') { spMonth = ymAdd(spMonth, Number(b.dataset.n)); return true; }
   if (a === 'hub-note-edit') { noteEdit = !noteEdit; return true; }
+  if (a === 'hub-prof-edit') { profEdit = !profEdit; return true; }
+  if (a === 'hub-goal-edit') { goalEdit = goalEdit === b.dataset.id ? '' : b.dataset.id || ''; return true; }
+  if (a === 'hub-mr-edit') { mrEdit = mrEdit === b.dataset.k ? '' : b.dataset.k || ''; return true; }
+  if (a === 'hub-goal-end' || a === 'hub-goal-del') {
+    if (a === 'hub-goal-del' && !confirm(`「${b.dataset.name}」を消しますか？ 志望が変わったときは、消さずに「前の志望にする」を押してください。`)) return true;
+    const r = await ctx.call(a === 'hub-goal-end' ? 'students/goals/end' : 'students/goals/delete', { id: b.dataset.id });
+    if (r.ok) { goalEdit = ''; if (hub) hub.profile = r.profile; ctx.say(a === 'hub-goal-end' ? '前の志望にしました' : '消しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
+  if (a === 'hub-mr-del') {
+    if (!confirm('この面談の記録を消しますか？ 元に戻せません。')) return true;
+    const r = await ctx.call('meetings/records/delete', { id: b.dataset.id });
+    if (r.ok) { mrEdit = ''; if (hub) hub.meetingLog = r.log; ctx.say('消しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
   if (a === 'wk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return true; }
   if (a === 'sp-ask') {
     const ids = String(b.dataset.ids || '').split(',').filter(Boolean); if (!ids.length || !hub) return true;

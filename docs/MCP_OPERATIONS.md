@@ -48,6 +48,9 @@ ChatGPT / Codex ─► stepwise-mcp ─serviceWriteKey─► stepwise-api /v2/mc
 | `decide_lessons` | `mcp/lessons/decide` | 選んだ授業（1 人の生徒の下書き・調整中・確認待ち）を**確定**する（管理画面の「確定する」と同じ）。合意の記録 `agreement` を残し、塾の Google カレンダーに入れる。dry_run の confirm が要る。受講計画の外の追加料金が付く授業（overPlan）は `force` も。1 つでも確定できなければ何もしない。2026-11-27、本人「入力を agent に任せる」 | 0 |
 | `set_schedule_note` | `mcp/students/scheduleNote` | 生徒の「日程の条件」を全文で置き換える。塾の画面だけに出る。dry_run で今の文と新しい文 | 0 |
 | `add_meeting` | `mcp/meetings/create` | 面談の登録（生徒の家族か、登録していない人）。塾の Google カレンダーに入る。dry_run で同じ時間の担当の授業・面談を見せる（止めない）。直す・消すのは管理画面 | 0 |
+| `set_student_profile` | `mcp/students/profile` | 生徒のこと（部活・やりたいこと・その他の文章）を全文で置き換える。塾の画面だけ（教室管理者と担当の講師）。dry_run で今の文と新しい文。2026-11-27 | 0 |
+| `set_school_goal` | `mcp/students/goals` | 志望校を足す（第 n 志望は同じ順位の今の志望を「前の志望」として残す。併願は足すだけ）・書き間違いを直す・前の志望にする。dry_run で前の志望になる行を見せる。消すのは管理画面。2026-11-27 | 0 |
+| `write_meeting_record` | `mcp/meetings/record` | 面談の記録を全文で書く：予定の面談につけるか、電話・立ち話などを生徒（の家族）と日付で直接足すか、書いた記録を直す。教室管理者だけが見る。消すのは管理画面。2026-11-27 | 0 |
 | `draft_month_plan` | `mcp/plans/draft` | 1 か月の受講計画の**下書き**（科目・種類・回数・長さ）。保護者には見えない。単価は Worker が決める（合意済みの特別単価 → 個別受講条件書 → 基本単価を按分）。同じ科目・種類の行があれば作らない。お知らせ済み・承認済みは触らない。ある下書きを直す `update` は書き込みの鍵だけ。過ぎた月は作らない。送る・承諾の記録は管理画面。2026-11-27、[CLERK.md](CLERK.md) 4-9 | 0 |
 
 - **鍵**：`stepwise-api` の Secret `V2_SERVICE_WRITE_KEY` と、`stepwise-mcp` の Secret `STEPWISE_V2_WRITE_KEY` に同じ値。**読み取りの鍵（V2_SERVICE_KEY）とは別の値**にする（同じ値は Worker が断る）。読み取りの鍵では mcp/ の道は通らず、書き込みの鍵では mcp/ 以外（一般の管理 API）は通らない。どちらの Secret も無ければ、書き込みのツールは出ない・誰も書けない。

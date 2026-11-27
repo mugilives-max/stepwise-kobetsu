@@ -15,6 +15,7 @@ import { todayJst, nowHmJst, addDays } from './schedule.mjs';
 import { gradesRoutes } from './grades.mjs';
 import { startUpload } from './files.mjs';
 import { studentBilling, lineCap } from './plan-calc.mjs';
+import { studentProfile, meetingLog } from './profile.mjs';
 
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 const parse = (v, d) => { try { return JSON.parse(v); } catch { return d; } };
@@ -98,10 +99,15 @@ export const studentHubRoutes = {
       today, manager,
       student: { id: s.id, trial: !!s.trial, name: fullName(s), kana: [s.familyKana, s.givenKana].filter(Boolean).join(' '), grade: s.grade, school: s.school, status: s.status, leaveOn: s.status === 'left' ? '' : s.leaveOn || '', deliveryMode: s.deliveryMode, testOnly: !!s.testOnly },
       upcoming, past, records: recs, pendingRecords, homework, handover, requests, events,
+      // 生徒のこと（志望校・部活など。2026-11-27 本人）。教室管理者と担当の講師に見せる
+      profile: await studentProfile(c.db, s.id),
       grades: { exams: grades.exams, nextTest: grades.nextTest, pendingTests: grades.pendingTests, subjects: grades.subjects, files: grades.files },
     };
     if (manager) {
       out.scheduleNote = s.scheduleNote || '';
+      // 面談の記録（家族ごと、新しい順）。教室管理者だけ
+      out.meetingLog = await meetingLog(c.db, s.familyId);
+      out.familyLabel = s.familyLabel;
       // 学校の書類（年間行事予定など）。種類は other・つながる先 schoolDoc なので、保護者・生徒・講師には開けない（files.mjs の canRead）
       out.docs = (await c.db.prepare("select id, name, note, mime, createdAt from files where studentId = ? and category = 'other' and refType = 'schoolDoc' and status = 'ready' order by createdAt desc").bind(s.id).all()).results;
       // 計画: 今月と来月にかかる行と、入り具合
