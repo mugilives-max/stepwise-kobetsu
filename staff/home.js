@@ -70,14 +70,15 @@ export function todayPage(ctx, me) {
   let h = ctx.notice() + todayBand(esc, t);
   // 今週の授業をいちばん上に（2026-11-27 本人「順番としては今週の予定が一番上」）。生徒の画面の概要と同じ 7 日のカレンダー。教室の全員
   h += `<section class="ha-sec ha-week">${classWeekBox(esc, t.today, homeWeek(ctx, t.today))}</section>`;
-  // テスト前（cf/v2/test-prep.mjs。2026-11-27 本人「テストの少なくとも 2 週間前、できれば 3 回分はテスト対策…一々把握できない」）。
-  // 3 週間以内に始まるテストを 1 行ずつ。対策の授業（14 日前から前日まで）が 3 回に届かなければ朱の印。押すとその生徒の予定へ
-  const prep = t.testPrep || [];
-  if (prep.length) h += `<section class="ha-sec" aria-labelledby="ha-prep">${head('ha-prep', 'テスト前', 0, prep.some(x => x.short) ? `<span class="c shu">対策が足りない ${prep.filter(x => x.short).length}件</span>` : '')}<div class="ha-box">`
-    + prep.map(x => { const n = x.firm + x.planned, md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
-      const when = x.daysLeft <= 0 ? '今日から' : `あと${x.daysLeft}日`;
-      const parts = [x.firm ? `確定 ${x.firm}` : '', x.planned ? `調整中 ${x.planned}` : '', x.drafts ? `下書き ${x.drafts}` : ''].filter(Boolean).join('・');
-      return `<a class="ha-row" href="#student=${encodeURIComponent(x.studentId)}/schedule"><span class="b"><span class="t">${esc(x.name.split(' ').slice(1).join(' ') || x.name)}さん　${esc(x.title)}<span class="ha-n">${md(x.date)}${x.dateTo !== x.date ? '〜' + md(x.dateTo) : ''}・${when}</span></span><span class="d">対策 ${n}/${x.target}${parts ? `（${parts}）` : ''}${x.inWindow ? '' : `・${md(x.window.from)}から対策の期間`}</span></span>${x.short ? '<span class="ha-tag">足りない</span>' : ''}<span class="go" aria-hidden="true">›</span></a>`; }).join('') + '</div></section>';
+  // テスト前（cf/v2/test-prep.mjs）: 回数を数えるのではなく、テストが近づいて「そろそろ対策を」の時期が分かるように
+  // （2026-11-27 本人「足りないかどうかを確認するんじゃなくて、テスト前が近づいているから、そろそろ対策していかないといけないなっていうのを把握したい」）。
+  // 3 週間以内に始まるテストを日付の順に。14 日以内は「対策の時期」、それより前は「そろそろ」。同じテストの日程（北辰など）は 1 行にまとめて名前を並べる
+  const prep = t.testPrep || [], md2 = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8)), first = n => n.split(' ').slice(1).join(' ') || n;
+  const rowsP = []; for (const x of prep) { const k = x.sessionId || x.eventId, r = rowsP.find(y => y.k === k); if (r) r.names.push(first(x.name)); else rowsP.push({ k, ...x, names: [first(x.name)] }); }
+  if (rowsP.length) h += `<section class="ha-sec" aria-labelledby="ha-prep">${head('ha-prep', 'テスト前', 0)}<div class="ha-box">`
+    + rowsP.map(x => { const now = x.daysLeft <= 14, when = x.daysLeft <= 0 ? '今日から' : `あと${x.daysLeft}日`;
+      const href = x.names.length > 1 && x.sessionId ? `#tests/${encodeURIComponent(x.sessionId)}` : `#student=${encodeURIComponent(x.studentId)}/schedule`;
+      return `<a class="ha-row" href="${href}"><span class="b"><span class="t">${esc(x.title)}<span class="ha-n">${md2(x.date)}${x.dateTo !== x.date ? '〜' + md2(x.dateTo) : ''}</span></span><span class="d">${esc(x.names.map(n => n + 'さん').join('・'))}</span></span><span class="ha-when${now ? ' now' : ''}"><b>${when}</b><small>${now ? '対策の時期' : 'そろそろ'}</small></span><span class="go" aria-hidden="true">›</span></a>`; }).join('') + '</div></section>';
   // アラート（未公開・重複。cf/v2/alerts.mjs）: 授業が保護者に見えていない・同時に持てない重なり。対応することより上に、朱で
   const alerts = t.alerts || [];
   if (alerts.length) h += `<section class="ha-sec" aria-labelledby="ha-alert">${head('ha-alert', 'アラート', alerts.length, '', true)}<div class="ha-box ha-alert">` + alerts.map(x =>
