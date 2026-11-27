@@ -45,12 +45,15 @@ ChatGPT / Codex ─► stepwise-mcp ─serviceWriteKey─► stepwise-api /v2/mc
 | `add_teacher_off` | `mcp/teacherOff/add` | 先生の休みの登録（1 人か教室全体、31 日まで）。重なる授業は見せるだけで動かさない | 0 |
 | `resolve_contact` | `mcp/contacts/resolve` | 生徒・保護者からの連絡を済みにする。授業は変えない | 0 |
 | `record_exam` | `mcp/exams/save` | 試験と科目ごとの点数の登録・更新。保護者・生徒のページに出る。成績票の添付と試験の削除は管理画面 | 0 |
+| `decide_lessons` | `mcp/lessons/decide` | 選んだ授業（1 人の生徒の下書き・調整中・確認待ち）を**確定**する（管理画面の「確定する」と同じ）。合意の記録 `agreement` を残し、塾の Google カレンダーに入れる。dry_run の confirm が要る。受講計画の外の追加料金が付く授業（overPlan）は `force` も。1 つでも確定できなければ何もしない。2026-11-27、本人「入力を agent に任せる」 | 0 |
+| `set_schedule_note` | `mcp/students/scheduleNote` | 生徒の「日程の条件」を全文で置き換える。塾の画面だけに出る。dry_run で今の文と新しい文 | 0 |
+| `add_meeting` | `mcp/meetings/create` | 面談の登録（生徒の家族か、登録していない人）。塾の Google カレンダーに入る。dry_run で同じ時間の担当の授業・面談を見せる（止めない）。直す・消すのは管理画面 | 0 |
 
 - **鍵**：`stepwise-api` の Secret `V2_SERVICE_WRITE_KEY` と、`stepwise-mcp` の Secret `STEPWISE_V2_WRITE_KEY` に同じ値。**読み取りの鍵（V2_SERVICE_KEY）とは別の値**にする（同じ値は Worker が断る）。読み取りの鍵では mcp/ の道は通らず、書き込みの鍵では mcp/ 以外（一般の管理 API）は通らない。どちらの Secret も無ければ、書き込みのツールは出ない・誰も書けない。
 - **範囲**：`stepwise-api` の `V2_SERVICE_WRITE_SCOPE` が `all` でなければ、テスト用の生徒（testOnly か名字が【テスト】）だけ。本物の生徒に使うのは、テストで流れを確かめてから `all` にする（本人の承認）。**2026-10-13 に `all`**（`cf/wrangler.jsonc` の vars。【テスト】の生徒で本番の一回りを確かめ、本人が承認）。テスト用だけに戻すときは、その行を消して deploy。
 - **履歴**：送ったお知らせは `lessonNotices`（授業ごと・宛先は伏せ字・メールの effects の ID）。訂正しても消さない。依頼は `mcpRequests` / `mcpRequestItems`。メールは送信の控え（effects）に入り、届いたかは effects の状態。送れなかったメールを自動で再送はしない（送信の記録で送り直す）。
 - **事務員（2026-11-27、[CLERK.md](CLERK.md)）**：`write_clerk_notes`・`list_clerk_notes`・`close_clerk_notes`（Worker の `mcp/clerk/notes/write|list|close`、メール 0）。書き込みの鍵の `/mcp` にも出る。定時の事務員は別の入口 `/clerk/mcp` と別の鍵（Worker `V2_CLERK_KEY`・MCP `STEPWISE_V2_CLERK_KEY`。読み取り・書き込みの鍵と同じ値は断る）で、読むツールと `save_lessons`・`fix_unsent_lesson`・`get_lessons`・`preview_lesson_notice`・`get_write_request`・日誌だけ（Worker の `CLERK_WRITES`）。止めるときは `V2_CLERK_KEY` を消す。
-- **しないこと**：授業の確定・削除、請求・金額・契約・同意の代行・支払い、汎用の管理 API の直通。保存や訂正のついでのお知らせ。
+- **しないこと**：授業の削除、請求・金額・契約・同意の代行・支払い、汎用の管理 API の直通。保存や訂正のついでのお知らせ。
 - **確かめ方（本番に触れない）**：`stepwise-kobetsu` で `node --test test/v2-mcp-writes.test.cjs`（受入条件。誤選択→訂正→プレビュー→送信、冪等、選んだ ID だけ、古いプレビュー、日程変更、体験生のリンク）。MCP までつなぐなら、仮の鍵 2 つで `scripts/dev-v2-preview.mjs --live`（`V2_SERVICE_KEY`・`V2_SERVICE_WRITE_KEY`）を起動し、`stepwise-mcp` で `node test/v2-write-client.mjs`（`STEPWISE_API_URL`・`STEPWISE_V2_KEY`・`STEPWISE_V2_WRITE_KEY`）。
 - **使えるようにする手順（本人の承認が要る）**：①DB2 の移行 `0021_mcp_writes.sql` → ②`stepwise-api` の deploy → ③新しい乱数を作り、`stepwise-api` に `V2_SERVICE_WRITE_KEY`、`stepwise-mcp` に `STEPWISE_V2_WRITE_KEY` を Secret で入れる（値は文書・Git・チャットに書かない）→ ④`stepwise-mcp` の deploy（ツールが出る）→ ⑤【テスト】の生徒で一回りを確かめる → ⑥`V2_SERVICE_WRITE_SCOPE=all`。止めるときは ③の Secret を消す（ツールが消え、Worker も断る）。
 

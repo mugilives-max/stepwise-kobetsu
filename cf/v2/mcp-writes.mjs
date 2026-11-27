@@ -16,6 +16,10 @@
 // 13. mcp/teacherOff/add  … 先生の休みを登録する（1 人か教室全体。重なる授業は見せるだけで動かさない）
 // 14. mcp/contacts/resolve … 生徒・保護者からの連絡を済みにする（授業は変えない）
 // 15. mcp/exams/save      … 試験の結果（試験と科目ごとの点数）を登録・更新する（成績票の添付は管理画面）
+// 16. mcp/lessons/decide  … 選んだ授業を確定する（合意の記録つき。カレンダーに入る。メールは 0。dryRun の confirm が要る）
+// 17. mcp/students/scheduleNote … 生徒の「日程の条件」を直す（塾の画面だけ。メールは 0）
+// 18. mcp/meetings/create … 面談を登録する（カレンダーに入る。メールは 0）
+// 16〜18 は会話の AI が本人の「はい」で押すためのもの（2026-11-27）。定時の事務員の鍵（CLERK_WRITES）では通らない
 //
 // 入口は Worker の別の鍵（V2_SERVICE_WRITE_KEY。読み取りの V2_SERVICE_KEY とは別）で、mcp/ の道だけを通す（cf/v2/service.mjs）。
 // 対象は V2_SERVICE_WRITE_SCOPE が 'all' でなければ「テスト用の生徒」（testOnly か名字が【テスト】）だけ。
@@ -23,8 +27,10 @@
 import { fail, audit, newId, iso, sha256Hex, selectIn, CONTRACTOR } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { recordEffects } from './effects.mjs';
-import { scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, askText, FAMILY_URL } from './schedule.mjs';
+import { scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, askText, FAMILY_URL, overPlanWarnings } from './schedule.mjs';
 import { gradesRoutes, scoreFields } from './grades.mjs';
+import { extrasFor } from './plan-extra.mjs';
+import { studentHubRoutes } from './student-hub.mjs';
 import { validGrade, GRADE_HINT } from '../../assets/v2/grade-options.js';
 
 const MAX_ITEMS = 30;
@@ -72,6 +78,14 @@ async function finishRequest(c, requestId, status, result) {
   await c.db.prepare('update mcpRequests set status = ?, result = ?, updatedAt = ? where requestId = ?').bind(status, JSON.stringify(result), iso(c.now), requestId).run();
 }
 const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
+// 同じ requestId の実行がもう済んでいれば、その結果を返す（済んだあとは授業の段階・版が変わり、もう一度判定すると通らないため。試し実行では見ない）
+async function repeatedRequest(c, b, kind) {
+  if (b.dryRun === true || !RID.test(String(b.requestId || ''))) return null;
+  const row = await c.db.prepare('select * from mcpRequests where requestId = ?').bind(String(b.requestId)).first();
+  if (!row) return null;
+  if (row.kind !== kind) fail('requestMismatch', 'この requestId は別の内容で使われています。新しい requestId で依頼してください', 409);
+  return row.status === 'done' ? { ...parse(row.result), repeated: true } : null;
+}
 
 // ---- 読み戻し ----
 async function noticesOf(c, lessonIds) {
@@ -521,6 +535,89 @@ export const mcpWriteRoutes = {
     const { examId } = await gradesRoutes['grades/exams/save'](c, exam);
     if (rows.length) await gradesRoutes['grades/scores/save'](c, { examId, scores: rows });
     const result = { requestId: b.requestId, ...view, exam: { ...view.exam, examId } };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
+  // 確定（2026-11-27 本人「入力を agent に任せる形にして手数を減らす」。会話の AI が画面の「確定する」を代わりに押す）。
+  // 管理画面の「確定する」と同じ（schedule/lessons/decide）。合意の記録を残し、塾の Google カレンダーに入れる。メールは 0。
+  // 確定は戻しにくいので、dryRun の confirm が要る。受講計画の外の追加料金が付く授業は force も要る。定時の事務員の鍵では通らない（CLERK_WRITES に入れない）
+  'mcp/lessons/decide': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const prev = await repeatedRequest(c, b, 'lessonsDecide'); if (prev) return prev;
+    const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
+    const lessonIds = Array.isArray(b.lessonIds) ? [...new Set(b.lessonIds.map(String))].sort() : [];
+    if (!lessonIds.length || lessonIds.length > MAX_ITEMS) fail('needIds', `確定する授業の ID を 1〜${MAX_ITEMS} 件、lessonIds で選んでください`);
+    const rows = (await selectIn(c.db, 'select * from lessons where id in {in}', lessonIds)).sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start));
+    const problems = lessonIds.map(id => {
+      const l = rows.find(r => r.id === id);
+      return !l ? { lessonId: id, problem: 'notFound' } : l.studentId !== s.id ? { lessonId: id, problem: 'otherStudent' } : !['held', 'proposed'].includes(l.status) ? { lessonId: id, problem: 'badStage', stage: stageOf(l) } : null;
+    }).filter(Boolean);
+    if (problems.length) fail('badTargets', '確定できない授業が入っています（下書き・調整中・確認待ちの、選んだ生徒の授業だけ。何も変えていません）', 409, { problems });
+    const agreement = String(b.agreement || '').trim().slice(0, 200) || 'LINE・対面などで合意（塾が登録）';
+    const extras = s.trial ? {} : await extrasFor(c.db, s.id, rows);
+    const overPlan = s.trial ? [] : overPlanWarnings(rows, extras);
+    const preview = { student: studentLabel(s), agreement, becomes: 'decided',
+      lessons: rows.map(l => ({ id: l.id, version: l.version, date: l.date, start: l.start, end: endOf(l.start, l.minutes), subject: l.subject, kind: l.kind, deliveryMode: l.deliveryMode, staffId: l.staffId, stage: stageOf(l), extraFee: (extras[l.id] || {}).fee || 0 })),
+      overPlan, effects: { mails: 0, calendar: rows.length } };
+    const confirm = hash(preview).slice(0, 32);
+    if (b.dryRun === true) return { dryRun: true, ...preview, confirm, needsForce: overPlan.length > 0,
+      note: `確定すると保護者・生徒のページに確定で出て、塾の Google カレンダーに ${rows.length} 件入ります。メールはありません。日付を過ぎた授業は、確定のあと実施済みになります。${overPlan.length ? '受講計画の外の追加料金が付く授業があります（overPlan）。承知なら force も付けてください。' : ''}確かめてから confirm を付けて実行してください` };
+    if (String(b.confirm || '') !== confirm) fail('needConfirm', '先に dryRun で確かめ、その confirm を付けて実行してください（何も変えていません）', 409);
+    if (overPlan.length && b.force !== true) fail('needForce', overPlan.join('。') + '。承知なら force を付けてください（何も変えていません）', 409, { overPlan });
+    const req = await beginRequest(c, b.requestId, 'lessonsDecide', { studentId: s.id, lessonIds, agreement });
+    if (req.status === 'done') return { ...parse(req.result), repeated: true };
+    for (const l of rows) await scheduleRoutes['schedule/lessons/decide'](c, { id: l.id, version: l.version, agreement, force: b.force === true });
+    const result = { requestId: b.requestId, student: studentLabel(s), decided: rows.length, agreement, lessons: await readLessons(c, lessonIds), mails: 0, calendar: rows.length };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
+  // 生徒の「日程の条件」（2026-11-27 本人）。管理画面の生徒の「日程の条件」と同じ（students/scheduleNote/save）。全文を置き換える。塾の画面だけに出る。メールは 0
+  'mcp/students/scheduleNote': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const prev = await repeatedRequest(c, b, 'scheduleNote'); if (prev) return prev;
+    const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
+    if (typeof b.note !== 'string') fail('needNote', '日程の条件の全文を note に入れてください（消すなら空の文字）');
+    const note = b.note.trim();
+    if (note.length > 1000) fail('tooLong', '日程の条件は1000文字以内にしてください');
+    const preview = { student: studentLabel(s), before: s.scheduleNote || '', after: note, changed: (s.scheduleNote || '') !== note, shownTo: '塾の管理画面だけ（保護者・生徒には出ない）', mails: 0 };
+    if (b.dryRun === true) return { dryRun: true, ...preview };
+    const req = await beginRequest(c, b.requestId, 'scheduleNote', { studentId: s.id, note });
+    if (req.status === 'done') return { ...parse(req.result), repeated: true };
+    const r = await studentHubRoutes['students/scheduleNote/save'](c, { studentId: s.id, note });
+    const result = { requestId: b.requestId, ...preview, after: r.scheduleNote };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
+  // 面談（2026-11-27 本人）。管理画面の「面談」と同じ（schedule/meetings/create）。生徒の家族か、登録していない人（withName）。
+  // 塾の Google カレンダーに入る。メールは 0。担当の同じ時間の授業・面談は見せるだけで止めない。消すのは管理画面
+  'mcp/meetings/create': async (c, b) => {
+    const me = await requireStaff(c, b, 'manager');
+    const prev = await repeatedRequest(c, b, 'meetingCreate'); if (prev) return prev;
+    let s = null, withName = '';
+    if (b.studentId) { s = await studentWithFamily(c, b.studentId); checkScope(c, s); }
+    else {
+      withName = String(b.withName || '').trim().slice(0, 60);
+      if (!withName) fail('needWho', '生徒（studentId）か、登録していない人の名前（withName）を入れてください');
+      if (c.serviceWrite && scopeOf(c) === 'test' && !/^【テスト】/.test(withName)) fail('outOfScope', 'いまはテスト用（名前が【テスト】）の相手だけ登録できます（V2_SERVICE_WRITE_SCOPE）', 403);
+    }
+    const date = String(b.date || ''), start = String(b.start || ''), minutes = b.minutes === undefined ? 30 : Number(b.minutes);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !Number.isInteger(minutes) || minutes < 10 || minutes > 180) fail('badTime', '日時と長さ（10〜180分）を確かめてください');
+    const staff = await activeStaff(c, b.staffId || me.id);
+    const deliveryMode = b.deliveryMode === 'online' ? 'online' : 'in_person', title = String(b.title || '').trim().slice(0, 60) || '面談';
+    const slot = { date, start, minutes };
+    const lessons = (await c.db.prepare("select l.*, s.familyName, s.givenName from lessons l join students s on s.id = l.studentId where l.date = ? and l.staffId = ? and l.status in ('held', 'proposed', 'decided') order by l.start").bind(date, staff.id).all()).results.filter(l => overlap(l, slot));
+    const meetings = (await c.db.prepare("select * from meetings where date = ? and staffId = ? and status <> 'cancelled' order by start").bind(date, staff.id).all()).results.filter(m => overlap(m, slot));
+    const preview = { with: s ? { student: studentLabel(s), family: s.familyLabel } : { name: withName, registered: false }, date, start, end: endOf(start, minutes), minutes, deliveryMode, title, teacher: staff.name,
+      sameTime: { lessons: lessons.map(l => ({ id: l.id, student: fullName(l), start: l.start, end: endOf(l.start, l.minutes), subject: l.subject, stage: stageOf(l) })), meetings: meetings.map(m => ({ id: m.id, start: m.start, end: endOf(m.start, m.minutes), title: m.title })) },
+      mails: 0, calendar: 'create' };
+    if (b.dryRun === true) return { dryRun: true, ...preview, note: '塾の Google カレンダーに入ります。メールはありません。同じ時間の担当の授業・面談（sameTime）は止めずに見せるだけです' };
+    const req = await beginRequest(c, b.requestId, 'meetingCreate', { studentId: s ? s.id : '', withName, date, start, minutes, deliveryMode, title, staffId: staff.id });
+    if (req.status === 'done') return { ...parse(req.result), repeated: true };
+    const r = await scheduleRoutes['schedule/meetings/create'](c, { familyId: s ? s.familyId : '', studentId: s ? s.id : '', withName, staffId: staff.id, date, start, minutes, deliveryMode, title });
+    const result = { requestId: b.requestId, meetingId: r.id, ...preview };
     await finishRequest(c, b.requestId, 'done', result);
     return result;
   },
