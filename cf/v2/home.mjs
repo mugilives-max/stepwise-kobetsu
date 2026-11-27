@@ -39,20 +39,21 @@ export const homeRoutes = {
     const prep = manager ? await testPrep(c) : []; // テスト前（3 週間以内に始まるテストと、14 日前からの対策の授業の数。cf/v2/test-prep.mjs）
     const inbox = manager ? await inboxWaiting(c) : 0; // 提出箱で振り分け待ちのファイル（cf/v2/inbox.mjs）
     const todo = [];
+    // 名前は短い名詞（2026-11-27 本人「まだ確定していない授業とか…長い。未確定の授業、送信失敗、未登録のテスト結果」）
     const add = (key, label, count, link, note = '') => { if (count) todo.push({ key, label, count, link, note }); };
     // 予定の画面の「対応すること」を開いた状態で（2026-10-30 本人「押しても、カレンダーに飛ぶだけ…どんな連絡が来ているのか分からない」）
-    if (manager) add('requests', '生徒・保護者からの連絡', range.openRequests.length, '#schedule/todo', '変更・お休み・キャンセル');
-    if (manager) add('invoices', `${Number(prevMonth.slice(5))}月分の請求（確定前）`, unbilled, '#billing');
-    if (manager && near) add('unsettled', 'まだ確定していない授業', near.n, '#schedule/todo', '5日以内と、日付を過ぎたもの');
+    if (manager) add('requests', '未対応の連絡', range.openRequests.length, '#schedule/todo', '変更・お休み・キャンセル');
+    if (manager) add('invoices', `未確定の請求（${Number(prevMonth.slice(5))}月分）`, unbilled, '#billing');
+    if (manager && near) add('unsettled', '未確定の授業', near.n, '#schedule/todo', '5日以内と、日付を過ぎたもの');
     // 授業記録は努力義務（2026-10-27 本人「授業記録はあくまで努力義務程度に抑えておこうかな。もう管理の方で手間がかかってしまって、逆にシステムに苦しめられています」）: 書いていない記録は数えない。書きかけ（下書き）だけ出す
-    add('records', '書きかけの授業記録', pending.lessons.filter(l => l.draft).length, '#records', '');
-    add('handover', '読んでいない引き継ぎメモ', pending.unreadHandover, '#records');
-    add('homework', '宿題の確認待ち', reported.homework.length, '#records', '生徒・保護者が「できた」と知らせた');
+    add('records', '書きかけの記録', pending.lessons.filter(l => l.draft).length, '#records', '');
+    add('handover', '未読の引き継ぎ', pending.unreadHandover, '#records');
+    add('homework', '宿題の確認', reported.homework.length, '#records', '生徒・保護者が「できた」と知らせた');
     if (manager) add('sheets', '届いた成績票', grades.files.length, '#grades', '点数を取り込む');
-    add('tests', '結果待ちのテスト', grades.pendingTests.length, '#grades');
+    add('tests', '未登録のテスト結果', grades.pendingTests.length, '#grades');
     if (manager && fees) add('fees', 'キャンセル料の判断', fees.fees.filter(f => f.decision === 'pending' || f.reliefStatus === 'pending').length, '#billing');
-    if (manager && plans) add('plans', '承認待ちの計画', plans.n, '#plans', '保護者の承認を待っている');
-    if (manager) add('effects', '送れなかったお知らせ', failedEffects, '#effects', 'メール・カレンダー。送り直せます');
+    if (manager && plans) add('plans', '未承認の計画', plans.n, '#plans', '保護者の承認を待っている');
+    if (manager) add('effects', '送信失敗', failedEffects, '#effects', 'メール・カレンダー。送り直せます');
     // 最終受講日を過ぎた退塾の予定（在籍の「退会」は代表が押す。2026-10-28 本人「最終受講日のあとに代表が押す」）
     if (manager) { const leave = (await c.db.prepare("select id, familyName, givenName from students where leaveOn <> '' and leaveOn < ? and status <> 'left' order by leaveOn").bind(today).all()).results;
       add('withdrawal', '退塾を終える', leave.length, leave.length === 1 ? '#student=' + encodeURIComponent(leave[0].id) + '/basic' : '#students', leave.map(s => [s.familyName, s.givenName].filter(Boolean).join(' ')).join('・') + '（最終受講日を過ぎました）'); }
