@@ -742,6 +742,7 @@ button.wk-go:hover { background: #dce8f6; }
 .wk-l { display: block; padding: 3px 2px; border-radius: 6px; background: var(--primary); color: var(--white); font-size: 12px; line-height: 1.25; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
 .wk-l b { display: block; font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .wk-l small { display: block; font-size: 10px; }
+button.wk-l { width: 100%; border: 0; font: inherit; font-size: 12px; cursor: pointer; } /* 生徒・保護者のホームは押すと下から出る画面（2026-11-27） */
 .wk-l.done { background: #e7ebef; color: var(--muted); }
 .wk-l.tent { background: var(--white); color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
 .wk-next { margin: 8px 2px 0; }

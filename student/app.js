@@ -3,6 +3,7 @@
 // 一覧は白い枠に 1 件 1 行、宿題は左の丸を押して「できた」（assets/v2/portal-ui.js）。
 // 鍵は端末に保存して URL から消す。保護者が「保護者だけ」にした操作はできない。切り替える前は「準備中」の案内を出す（health の cutover.live で決める）。
 import { call, esc, liveState } from '/assets/v2/api.js';
+import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-week';
 import { gradesView, gradesClickShared, uploadFile, openFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261103-shortbars2';
 import { EVENT_KIND } from '/assets/v2/schedule-view.js?v=20261028-r16b';
@@ -18,7 +19,8 @@ const k = (() => { try { return sessionStorage.getItem(PV_KEY) || localStorage.g
 const preview = k.startsWith('pv2.');
 let sched = null, busy = false, notice = null, learning = null, grades = null;
 let sheetState = null; // { kind: 'lesson', id, pick, note } | { kind: 'event' }
-let cal = null, calData = {}; // 月の予定表と、月ごとに読んだ予定
+let cal = null, calData = {}; // 月の予定表と、月ごとに読んだ予定（ホームの週は 'w:日曜の日付' で同じ所に置く）
+let wkOff = 0; // ホームの「今週の授業」の週（0 が今週）
 const RANK = { proposed: 1, decided: 2, done: 3 };
 function needCal(month) {
   if (!calData[month]) { calData[month] = { loading: true }; call('student/schedule', { k, from: gridStart(month), to: gridEnd(month) }).then(r => { calData[month] = r.ok ? r : { lessons: [], events: [] }; if (!r.ok) say(r.error.message, 'error'); render(); }); }
@@ -45,6 +47,13 @@ const loadingHtml = '<p class="muted" style="margin-top:20px">読み込んでい
 const secTitle = (t, extra = '') => `<div class="sec-title">${t}${extra}</div>`;
 function needLearning() { if (!learning) { learning = { loading: true }; call('student/learning', { k }).then(r => { learning = r.ok ? r : { records: [], homework: [] }; if (!r.ok) say(r.error.message, 'error'); render(); }); } return learning.loading; }
 function needGrades() { if (!grades) { grades = { loading: true }; call('student/grades', { k }).then(r => { grades = r.ok ? r : { exams: [], files: [] }; if (!r.ok) say(r.error.message, 'error'); render(); }); } return grades.loading; }
+// ホームの週の授業を読む（月の予定表と同じ API に期間を渡す）
+function homeWeek() {
+  const days = weekDates(sched.today, wkOff), key = 'w:' + days[0];
+  if (!calData[key]) { calData[key] = { loading: true }; call('student/schedule', { k, from: days[0], to: days[6] }).then(r => { calData[key] = r.ok ? r : { error: r.error.message }; render(); }); }
+  const d = calData[key];
+  return { off: wkOff, lessons: d.loading || d.error ? null : d.lessons, error: d.error };
+}
 const upcoming = () => sched.lessons.filter(l => notOver(l, sched.today) && ['proposed', 'decided'].includes(l.status));
 
 function sheetHtml() {
@@ -99,13 +108,12 @@ function render() {
     h += `${preview ? '' : prep()}${noticeHtml()}`;
     const next = upcoming().filter(l => l.status === 'decided'); // ホームは確定した授業だけ（2026-10-27）
     h += nextLessonHero(next[0], { today: sched.today });
+    h += portalWeekBox(esc, sched.today, homeWeek()); // 1 週間の予定（2026-11-27 本人。前の「今後の授業」の代わり）
     h += secTitle('宿題');
     if (needLearning()) h += loadingHtml;
     else h += homeworkRows(learning.homework.filter(w => w.status !== 'confirmed'));
     const test = sched.events.filter(e => e.kind === 'test' && e.dateTo >= sched.today)[0];
     if (test) h += secTitle('次のテスト') + `<div class="group"><div class="evrow"><span class="t">${md(test.date)}</span><span class="b"><span class="nm">${esc(test.title || 'テスト')}</span><small>${esc(daysText(test.date, sched.today) || '今日')}</small></span><span></span></div></div>`;
-    const more = next.slice(1, 4);
-    if (more.length) h += secTitle('今後の授業', '<a class="more" href="#schedule">すべて見る ›</a>') + lessonRows(more, { today: sched.today });
   }
   keepSheet(app, () => { app.innerHTML = h + sheetHtml(); });
   if (page === 'schedule' && cal) cal.afterRender(render);
@@ -129,6 +137,7 @@ app.addEventListener('click', ev => {
   if (cal && cal.click(a, b)) return render();
   if (gradesClickShared(a, b)) return render();
   if (a === 'lesson') { sheetState = { kind: 'lesson', id: b.dataset.id, pick: '', note: '' }; return render(); }
+  if (a === 'pwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return render(); }
   if (a === 'pick') { captureSheetInputs(); sheetState.pick = b.dataset.c; return render(); }
   if (a === 'close-sheet') { closeSheet(); return render(); }
   if (a === 'add-event') { sheetState = { kind: 'event' }; return render(); }

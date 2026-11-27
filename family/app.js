@@ -6,6 +6,7 @@ import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enroll
 // 一覧は白い枠に 1 件 1 行、操作（連絡・承認・振込の連絡・申請）は押すと下から出る画面で（assets/v2/portal-ui.js）。
 // ログイン・招待・再設定、アカウント（右上）。切り替える前は「準備中」の案内を出す（health の cutover.live で決める）。
 import { call, session, esc, liveState } from '/assets/v2/api.js';
+import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-week';
 import { gradesView, gradesClickShared, uploadFile, openFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261103-shortbars2';
 import { EVENT_KIND, endOf } from '/assets/v2/schedule-view.js?v=20261028-r16b';
@@ -20,7 +21,8 @@ const store = previewToken ? { get: () => previewToken, set: () => {} } : sessio
 const previewBar = () => { if (previewToken && me && !document.title.startsWith('（プレビュー）')) document.title = `（プレビュー）${document.title}`; return ''; };
 const app = document.getElementById('app'), nav = document.getElementById('nav');
 let me = null, busy = false, notice = null, sched = null, learning = null, money = null, grades = null, inviteInfo = null;
-let cal = null, calData = {}; // 月の予定表と、月ごとに読んだ予定（{ 'YYYY-MM': 応答 }）
+let cal = null, calData = {}; // 月の予定表と、月ごとに読んだ予定（{ 'YYYY-MM': 応答 }。ホームの週は 'w:日曜の日付'）
+let wkOff = 0; // ホームの「今週の授業」の週（0 が今週）
 let sheetState = null; // 下から出る画面: { kind: 'lesson', id, pick, note } | { kind: 'event' } | { kind: 'invoice', id } | { kind: 'fee', id, note } | { kind: 'inquiry', month, note }
 const planCounts = {}; // 承認の画面で変えた回数 { [lineId]: n }
 let contracts = null;
@@ -115,6 +117,13 @@ function need(...what) {
   return what.some(w => { const v = { sched, learning, money, grades }[w]; return !v || v.loading; });
 }
 const loading = '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
+// ホームの週の授業を読む（月の予定表と同じ API に期間を渡す）
+function homeWeek() {
+  const days = weekDates(sched.today, wkOff), key = 'w:' + days[0];
+  if (!calData[key]) { calData[key] = { loading: true }; call('family/schedule', { from: days[0], to: days[6] }, store.get()).then(r => { calData[key] = r.ok ? r : { error: r.error.message }; render(); }); }
+  const d = calData[key];
+  return { off: wkOff, lessons: d.loading || d.error ? null : d.lessons, error: d.error };
+}
 const upcoming = () => sched.lessons.filter(l => notOver(l, sched.today) && ['proposed', 'decided'].includes(l.status));
 const secTitle = (t, extra = '') => `<div class="sec-title">${t}${extra}</div>`;
 
@@ -143,9 +152,8 @@ function homePage() {
   // 宿題は保護者が対応することではないので、ここに置かない（下の「授業記録」と並べる。2026-10-27 本人）。見出しは「対応が必要なこと」（同日 本人「やることっていうのが名前として微妙」）
   h += secTitle('対応が必要なこと');
   h += todo.length ? '<div class="group">' + todo.map(([href, ic, color, label, note, n]) => `<a class="todo-row" href="${href}">${ibox(ic, color, label)}<span class="v"><span class="lbl">${esc(label)}${note ? `（${esc(note)}）` : ''}</span></span><span class="cnt">${n}</span><span class="go">›</span></a>`).join('') + '</div>' : '<p class="muted small">対応が必要なことはありません。</p>';
-  // 今後の授業（最大 4 件。2026-10-30 本人「そのあとの授業ではなくて、今後の授業」）
-  const more = next.slice(1, 5);
-  if (more.length) h += secTitle('今後の授業', '<a class="more" href="#schedule">すべて見る ›</a>') + lessonRows(more, { names: names(), today: sched.today });
+  // 1 週間の予定（2026-11-27 本人「スタッフのホームに追加した 1 週間の予定のようなものを」。前の「今後の授業」の代わり）。きょうだいがいるときは名前を添える
+  h += portalWeekBox(esc, sched.today, homeWeek(), multiKids() ? Object.fromEntries(kids().map(s => [s.id, given(s.name)])) : null);
   const tests = sched.events.filter(e => e.kind === 'test' && e.dateTo >= sched.today).slice(0, 2);
   if (tests.length) h += secTitle('テスト') + eventRows(tests, { names: multiKids() ? names() : {}, today: sched.today });
   // 授業記録と宿題（2026-10-27 本人「新しい授業の記録ってのは要らない…宿題は…下の方に移動して、「授業記録」というのと並べて」）
@@ -441,6 +449,7 @@ app.addEventListener('click', ev => {
   if (enrollClick(ectx(), a, b)) { ev.preventDefault(); return; }
   if (a === 'kid') { kid = b.dataset.id; try { sessionStorage.setItem(KID_KEY, kid); } catch {} ev.preventDefault(); return render(); }
   if (a === 'lesson') { sheetState = { kind: 'lesson', id: b.dataset.id, pick: '', note: '' }; return render(); }
+  if (a === 'pwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return render(); }
   if (a === 'ask-pick') { const id = b.dataset.id; if (askOn.has(id)) askOn.delete(id); else askOn.add(id); return render(); }
   if (a === 'ask-all') {
     const ls = askingLessons(forKid(sched.lessons)).filter(l => !hasOpen(l)), all = ls.every(l => askOn.has(l.id));
