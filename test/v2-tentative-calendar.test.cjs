@@ -174,7 +174,7 @@ test('生徒のテストは【テスト】の終日の予定で写り、行事�
   const r = await sync();
   assert.equal(r.failed, 0);
   const tests = [...cal.events.values()].filter(e => e.summary.startsWith('【テスト】'));
-  assert.deepEqual(tests.map(e => [e.summary, e.start.date, e.end.date, e.transparency]), [['【テスト】架空 一郎さん 期末テスト', '2026-10-15', '2026-10-17', 'transparent']]);
+  assert.deepEqual(tests.map(e => [e.summary, e.start.date, e.end.date, e.transparency]), [['【テスト】期末テスト（架空 一郎さん）', '2026-10-15', '2026-10-17', 'transparent']]);
   assert.equal(cal.titles().filter(t => /修学旅行|高校説明会/.test(t)).length, 0, '行事・授業ができない日は写さない');
   assert.equal((await sync()).kept, 1, '同じなら触らない');
   // 終わったテストは消さずに表から外す
@@ -190,4 +190,20 @@ test('生徒のテストは【テスト】の終日の予定で写り、行事�
   const gone = await sync();
   assert.equal(gone.deleted, 1);
   assert.equal([...cal.events.values()].filter(e => e.summary.includes('北辰')).length, 0);
+});
+
+test('同じテスト（題名・日付が同じ）を受ける生徒は 1 つの予定にまとまり、名前は説明欄に。1 人増えると作り直す（2026-11-27 本人）', async () => {
+  const { h, auth, kid, cal, sync } = await world();
+  const fam = h.rows(`select familyId from students where id = '${kid.id}'`)[0].familyId;
+  const sib = (await h.ok('admin/students/create', { auth, familyId: fam, familyName: '架空', givenName: '花子', baseRate30: 1500 })).student;
+  const add = (s, title, date) => h.ok('schedule/events/add', { auth, studentId: s.id, kind: 'test', title, date, dateTo: date });
+  await add(kid, '北辰テスト（3年7回）', '2026-12-06');
+  await sync();
+  assert.deepEqual(cal.titles().filter(t => t.startsWith('【テスト】')), ['【テスト】北辰テスト（3年7回）（架空 一郎さん）']);
+  await add(sib, '北辰テスト（3年7回）', '2026-12-06');
+  const r = await sync();
+  assert.equal(r.recreated + r.created + r.deleted >= 1, true);
+  const tests = [...cal.events.values()].filter(e => e.summary.startsWith('【テスト】'));
+  assert.deepEqual(tests.map(e => e.summary), ['【テスト】北辰テスト（3年7回）（2人）'], '三重にしない');
+  assert.match(tests[0].description, /受ける生徒: 架空 一郎さん・架空 花子さん/);
 });
