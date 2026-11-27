@@ -19,7 +19,10 @@
 // 16. mcp/lessons/decide  … 選んだ授業を確定する（合意の記録つき。カレンダーに入る。メールは 0。dryRun の confirm が要る）
 // 17. mcp/students/scheduleNote … 生徒の「日程の条件」を直す（塾の画面だけ。メールは 0）
 // 18. mcp/meetings/create … 面談を登録する（カレンダーに入る。メールは 0）
-// 16〜18 は会話の AI が本人の「はい」で押すためのもの（2026-11-27）。定時の事務員の鍵（CLERK_WRITES）では通らない
+// 19. mcp/students/profile … 生徒のこと（部活・やりたいこと・その他の文章）を直す（塾の画面だけ。メールは 0）
+// 20. mcp/students/goals  … 志望校を足す・直す・前の志望にする（塾の画面だけ。メールは 0。消すのは管理画面）
+// 21. mcp/meetings/record … 面談の記録を書く（予定の面談につけるか、電話・立ち話などを日付と生徒の家族で直接足す。教室管理者だけが見る。メールは 0）
+// 16〜21 は会話の AI が本人の「はい」で押すためのもの（2026-11-27）。定時の事務員の鍵（CLERK_WRITES）では通らない（事務員は get_student で読むだけ）
 //
 // 入口は Worker の別の鍵（V2_SERVICE_WRITE_KEY。読み取りの V2_SERVICE_KEY とは別）で、mcp/ の道だけを通す（cf/v2/service.mjs）。
 // 対象は V2_SERVICE_WRITE_SCOPE が 'all' でなければ「テスト用の生徒」（testOnly か名字が【テスト】）だけ。
@@ -31,6 +34,7 @@ import { scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, le
 import { gradesRoutes, scoreFields } from './grades.mjs';
 import { extrasFor } from './plan-extra.mjs';
 import { studentHubRoutes } from './student-hub.mjs';
+import { studentProfile, meetingLog, addGoal, goalRow, updateGoal, endGoal, saveProfileNote, meetingRecordTarget, meetingRecordInput, saveMeetingRecord, rankLabel } from './profile.mjs';
 import { validGrade, GRADE_HINT } from '../../assets/v2/grade-options.js';
 
 const MAX_ITEMS = 30;
@@ -618,6 +622,76 @@ export const mcpWriteRoutes = {
     if (req.status === 'done') return { ...parse(req.result), repeated: true };
     const r = await scheduleRoutes['schedule/meetings/create'](c, { familyId: s ? s.familyId : '', studentId: s ? s.id : '', withName, staffId: staff.id, date, start, minutes, deliveryMode, title });
     const result = { requestId: b.requestId, meetingId: r.id, ...preview };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
+  // 生徒のこと（2026-11-27 本人「入力は AI に任せて手数を減らす」）。部活・やりたいこと・その他の文章。全文を置き換える。塾の画面だけ（教室管理者と担当の講師）。メールは 0
+  'mcp/students/profile': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const prev = await repeatedRequest(c, b, 'studentProfile'); if (prev) return prev;
+    const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
+    if (typeof b.note !== 'string') fail('needNote', '生徒のことの全文を note に入れてください（消すなら空の文字）');
+    const note = b.note.trim();
+    if (note.length > 2000) fail('tooLong', '生徒のことは2000文字以内にしてください');
+    const preview = { student: studentLabel(s), before: s.profileNote || '', after: note, changed: (s.profileNote || '') !== note, shownTo: '塾の管理画面だけ（教室管理者と担当の講師。保護者・生徒には出ない）', mails: 0 };
+    if (b.dryRun === true) return { dryRun: true, ...preview };
+    const req = await beginRequest(c, b.requestId, 'studentProfile', { studentId: s.id, note });
+    if (req.status === 'done') return { ...parse(req.result), repeated: true };
+    const result = { requestId: b.requestId, ...preview, after: await saveProfileNote(c, s.id, note) };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
+  // 志望校（2026-11-27 本人「志望校だけ一覧で」）。add: 足す（第 n 志望は同じ順位の今の志望を前の志望にする）・update: 書き間違いを直す・end: 前の志望にする。消すのは管理画面
+  'mcp/students/goals': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const prev = await repeatedRequest(c, b, 'studentGoals'); if (prev) return prev;
+    const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
+    const action = String(b.action || 'add');
+    if (!['add', 'update', 'end'].includes(action)) fail('badAction', 'action は add・update・end のどれかです');
+    const before = await studentProfile(c.db, s.id), input = { rank: b.rank, school: b.school, note: b.note, since: b.since };
+    let change;
+    if (action === 'add') change = await addGoal(c, s.id, input, true);
+    else {
+      const g = await goalRow(c, b.goalId, s.id);
+      if (action === 'end') { if (g.endedOn) fail('alreadyPast', 'もう前の志望です', 409); change = { becomesPast: [{ id: g.id, rankLabel: rankLabel(g.rank), school: g.school }], endedOn: b.endedOn || todayJst(c.now) }; }
+      else { const v = Object.fromEntries(Object.entries(input).filter(([, x]) => x !== undefined)); change = { goal: { id: g.id, before: { rank: g.rank, school: g.school, note: g.note, since: g.since }, after: { rank: g.rank, school: g.school, note: g.note, since: g.since, ...v } } }; }
+    }
+    const preview = { student: studentLabel(s), action, ...change, current: before.goals.map(g => ({ id: g.id, rankLabel: g.rankLabel, school: g.school, note: g.note, since: g.since })), shownTo: '塾の管理画面だけ（教室管理者と担当の講師。保護者・生徒には出ない）', mails: 0 };
+    if (b.dryRun === true) return { dryRun: true, ...preview };
+    const req = await beginRequest(c, b.requestId, 'studentGoals', { studentId: s.id, action, goalId: b.goalId || '', ...input, endedOn: b.endedOn || '' });
+    if (req.status === 'done') return { ...parse(req.result), repeated: true };
+    if (action === 'add') await addGoal(c, s.id, input);
+    else if (action === 'end') await endGoal(c, await goalRow(c, b.goalId, s.id), b.endedOn);
+    else await updateGoal(c, await goalRow(c, b.goalId, s.id), Object.fromEntries(Object.entries(input).filter(([, x]) => x !== undefined)));
+    const after = await studentProfile(c.db, s.id);
+    const result = { requestId: b.requestId, student: studentLabel(s), action, goals: after.goals, past: after.past, mails: 0 };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
+  // 面談の記録（2026-11-27 本人）。meetingId（予定の面談）か recordId（書いた記録を直す）か、studentId と date で直接足す（電話・立ち話など。title に形）。
+  // 本文は全文を置き換える。教室管理者だけが見る。メールは 0
+  'mcp/meetings/record': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const prev = await repeatedRequest(c, b, 'meetingRecord'); if (prev) return prev;
+    let s = null;
+    if (b.studentId) { s = await studentWithFamily(c, b.studentId); checkScope(c, s); }
+    const t = await meetingRecordTarget(c, b.meetingId ? { meetingId: b.meetingId } : b.recordId ? { id: b.recordId } : { familyId: s ? s.familyId : '', date: b.date, studentId: s ? s.id : '' });
+    if (!s && c.serviceWrite && scopeOf(c) === 'test') {
+      const kids = t.familyId ? (await c.db.prepare('select s.*, f.testOnly familyTestOnly from students s join families f on f.id = s.familyId where s.familyId = ?').bind(t.familyId).all()).results : [];
+      const ok = t.familyId ? kids.some(k => isTestStudent(k, { testOnly: k.familyTestOnly })) : /^【テスト】/.test(String((t.meeting || {}).withName || ''));
+      if (!ok) fail('outOfScope', 'いまはテスト用の生徒（名字が【テスト】）だけ登録できます（V2_SERVICE_WRITE_SCOPE）', 403);
+    }
+    const v = meetingRecordInput(t, { body: b.body, title: b.title, date: b.date });
+    const preview = { target: t.meeting ? { meetingId: t.meeting.id, date: t.meeting.date, start: t.meeting.start, title: t.title } : { recordId: t.rec ? t.rec.id : '', date: v.date, title: v.title },
+      before: t.rec ? t.rec.body : '', after: v.body, shownTo: '塾の管理画面だけ（教室管理者。講師・保護者・生徒には出ない）', mails: 0 };
+    if (b.dryRun === true) return { dryRun: true, ...preview };
+    const req = await beginRequest(c, b.requestId, 'meetingRecord', { meetingId: b.meetingId || '', recordId: b.recordId || '', studentId: s ? s.id : '', date: v.date, title: v.title, body: v.body });
+    if (req.status === 'done') return { ...parse(req.result), repeated: true };
+    const id = await saveMeetingRecord(c, t, v);
+    const result = { requestId: b.requestId, recordId: id, ...preview, log: (await meetingLog(c.db, t.familyId)).slice(0, 10) };
     await finishRequest(c, b.requestId, 'done', result);
     return result;
   },

@@ -711,6 +711,16 @@ table.gform th { font-weight: 500; color: var(--muted); font-size: 12px; text-al
 .sn-head { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .sn-head h2 { flex: 1; margin: 0 2px; }
 .sn-text { margin: 6px 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 生徒のこと（志望校）と面談の記録（2026-11-27）: 行は授業の行と同じ大きさ。前の志望は薄く */
+.rows .ev.gl, .rows .ev.mr { grid-template-columns: 4.6em minmax(0, 1fr) auto; font-size: 15px; color: var(--ink); }
+.rows .ev.gl .t, .rows .ev.mr .t { font-weight: 700; font-size: 13px; }
+.rows .ev.gl .b small, .rows .ev.mr .b small { font-size: 12.5px; }
+.rows .ev.mr { align-items: start; }
+.rows .ev.gl-past { opacity: .6; }
+.gl-h { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 2px 2px; }
+.mr-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
+.gl-form, .mr-form { margin: 6px 0 10px; }
+.mt-rec { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .wk-sum p { margin: 0; }
 .wk-sum { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 10px; }
 .wk-n { font-size: 14px; } .wk-n strong { font-size: 30px; color: var(--primary); margin-right: 2px; font-variant-numeric: tabular-nums; }

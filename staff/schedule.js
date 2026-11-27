@@ -260,9 +260,10 @@ function oneDay(ctx, me, manager, nameOf, staffOf, d, first) {
   // 面談は授業の行と同じ形：時刻は 2 段、1 行目は相手と「面談」、2 行目に題名（2026-11-27 本人「見た目が整っていない」）
   mts.forEach(m => {
     const note = String(m.title || '').replace(/^面談\s*/, '').replace(/^[（(](.*)[）)]$/, '$1');
-    h += `<div class="ev meeting"><span class="t">${m.start}<small>〜${endOf(m.start, m.minutes)}</small></span>`
-      + `<span class="b"><span><strong>${esc(m.withLabel || m.withName || '')}</strong> 面談${m.deliveryMode === 'online' ? ' <small class="muted">オンライン</small>' : ''}</span>${note ? `<small class="muted">${esc(note)}</small>` : ''}</span>`
-      + `<button class="x" data-action="sch-mt-cancel" data-id="${esc(m.id)}" aria-label="取りやめる"${ctx.dis()}>×</button></div>`;
+    // 押すと面談の画面（記録を書く・取りやめる。2026-11-27 本人「面談の記録を残せる場所」）
+    h += `<button class="ev meeting" data-action="sch-mt-open" data-id="${esc(m.id)}"><span class="t">${m.start}<small>〜${endOf(m.start, m.minutes)}</small></span>`
+      + `<span class="b"><span><strong>${esc(m.withLabel || m.withName || '')}</strong> 面談${m.deliveryMode === 'online' ? ' <small class="muted">オンライン</small>' : ''}${m.record ? ' <span class="tag gray">記録</span>' : ''}</span>${note ? `<small class="muted">${esc(note)}</small>` : ''}</span>`
+      + `<span class="go">›</span></button>`;
   });
   ls.forEach(l => {
     h += `<button class="lesson s-${l.status}" data-action="sch-open" data-id="${esc(l.id)}"><span class="t">${l.start}<small>〜${endOf(l.start, l.minutes)}</small></span>`
@@ -323,6 +324,17 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
   } else if (sheet.kind === 'create') { title = '授業を作る'; body = createForm(ctx, me); }
   else if (sheet.kind === 'off') { title = '休みを登録'; body = offForm(ctx, me, manager); }
   else if (sheet.kind === 'meeting') { title = '面談を登録'; body = meetingForm(ctx); }
+  else if (sheet.kind === 'mt') {
+    const m = (data.meetings || []).find(x => x.id === sheet.id); if (!m) { sheet = null; return ''; }
+    title = `${mdw(m.date)} ${m.start}〜${endOf(m.start, m.minutes)}`;
+    const rec = m.record;
+    body = `<div class="stack" style="margin:0"><div><strong style="font-size:17px">${esc(m.withLabel || m.withName || '')}</strong> ${esc(m.title || '面談')}</div>
+      <div class="small muted">${esc(staffOf[m.staffId] || '')}・${m.deliveryMode === 'online' ? 'オンライン' : '対面'}${m.meetUrl ? `・<a href="${esc(m.meetUrl)}" target="_blank" rel="noopener">Meet を開く</a>` : ''}</div>
+      ${sheet.write || !rec ? `<form class="stack" data-form="sch-mt-rec" data-id="${esc(m.id)}" data-version="${rec ? rec.version : ''}" style="margin:0"><label>面談の記録<textarea name="body" rows="7" maxlength="4000" required>${esc(rec ? rec.body : '')}</textarea></label><div class="row"><button class="primary"${ctx.dis()}>保存</button>${rec ? '<button type="button" data-action="sch-mt-write">やめる</button>' : ''}</div></form>`
+        : `<div><div class="row" style="align-items:center"><strong style="flex:1">面談の記録</strong><button type="button" class="small-btn" data-action="sch-mt-write">直す</button></div><p class="mt-rec">${esc(rec.body)}</p></div>`}
+      ${m.familyId ? `<p class="small" style="margin:0">${(data.students || []).filter(s => s.familyId === m.familyId).map(s => `<a href="#student=${encodeURIComponent(s.id)}/grades/meetings">これまでの面談の記録</a>`).slice(0, 1).join('')}</p>` : ''}
+      <details class="small"><summary class="muted">そのほかの操作</summary><div class="row" style="margin-top:8px"><button class="danger" data-action="sch-mt-cancel" data-id="${esc(m.id)}"${ctx.dis()}>面談を取りやめる</button></div></details></div>`;
+  }
   else if (sheet.kind === 'todo') {
     title = '対応すること';
     body = (data.openRequests.length ? `<h2 style="margin-top:0">生徒・保護者からの連絡（${data.openRequests.length}件）</h2><div class="list">` + data.openRequests.map(r => `<div><div><span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}">${REQUEST[r.kind]}</span> <strong>${esc(r.studentName)}</strong> ${mdw(r.date)} ${r.start} ${esc(r.subject)}
@@ -541,6 +553,11 @@ export async function scheduleSubmit(ctx, kind, el) {
     return true;
   }
   if (kind === 'sch-off') { const r = await ctx.call('schedule/unavailability/add', v); await after(ctx, r, '休みを登録しました'); if (r.ok) sheet = null; return true; }
+  if (kind === 'sch-mt-rec') {
+    const r = await ctx.call('meetings/records/save', { meetingId: el.dataset.id, body: new FormData(el).get('body') || '', ...(el.dataset.version ? { version: Number(el.dataset.version) } : {}) });
+    if (r.ok) { const id = el.dataset.id; await after(ctx, r, '面談の記録を保存しました'); sheet = { kind: 'mt', id }; } else await after(ctx, r);
+    return true;
+  }
   if (kind === 'sch-meeting') { const r = await ctx.call('schedule/meetings/create', { ...v, minutes: Number(v.minutes) }); await after(ctx, r, '面談を登録しました'); if (r.ok) sheet = null; return true; }
   return false;
 }
@@ -623,7 +640,9 @@ export async function scheduleClick(ctx, a, b) {
     if (last.ok && sheet && sheet.kind === 'event') sheet = null;
     await after(ctx, last, n > 1 ? `${n} 人分を消しました` : '消しました'); return true;
   }
-  if (a === 'sch-mt-cancel') { if (!confirm('この面談を取りやめますか？')) return true; await after(ctx, await ctx.call('schedule/meetings/cancel', { id }), '面談を取りやめました'); return true; }
+  if (a === 'sch-mt-open') { sheet = { kind: 'mt', id }; return true; }
+  if (a === 'sch-mt-write') { if (sheet && sheet.kind === 'mt') sheet = { ...sheet, write: !sheet.write }; return true; }
+  if (a === 'sch-mt-cancel') { if (!confirm('この面談を取りやめますか？')) return true; const r = await ctx.call('schedule/meetings/cancel', { id }); if (r.ok && sheet && sheet.kind === 'mt') sheet = null; await after(ctx, r, '面談を取りやめました'); return true; }
   return false;
 }
 
