@@ -9,6 +9,7 @@ import { nowLocal } from '/assets/v2/cancel-rate.js?v=20261028-r16b';
 import { RANK, startChips } from '/assets/v2/month-chips.js?v=20261120-mixpair';
 
 let month = null, data = null, sel = null, sheet = null, families = null, loadedFor = '';
+let wantPublish = null; // アラート（未公開）から来たとき、読み込みのあとでその授業だけの画面を開く（2026-11-27 本人「押すと下書きが全部出る画面に移るのは感覚と違う。価値もない」）
 let wantTodo = false, loading = false; // loading: 「更新」で読み直している間 // 「ホーム」から来たとき、読み込みのあとで対応することの一覧を開く
 // スマホ（ライフベアの形）: はじめは月全体。日付を押すと、その週が一番上まで滑り上がり、下から一覧が出る（2週分）。同じ日をもう一度押すか取っ手で月全体に戻る
 let calOpen = true, wasOpen = true, calH = null, calTop = null, shownSel = '';
@@ -25,6 +26,8 @@ export function resetSchedule() { data = null; loadedFor = ''; sheet = null; cac
 const unpicked = new Set();
 export function schedulePick(id, on) { if (on) unpicked.delete(id); else unpicked.add(id); }
 // 下書き（今日以降は全部。古い応答なら表示中の月の分）と、調整中（今日以降は全部）
+// アラートから開いた画面では、その授業だけを扱う（見えていない下書きをまとめて出さない）
+const inScope = l => !sheet || sheet.kind !== 'publish' || sheet.ids.includes(l.id);
 const heldLessons = () => data.heldAll || data.lessons.filter(l => l.status === 'held');
 const adjustingLessons = () => data.adjustingAll || data.lessons.filter(l => l.status === 'proposed' && !l.asked && l.date >= data.today);
 // まだ確定していない授業のうち、確認待ちで 5 日以内のものと、日付を過ぎたもの（調整中で今日以降のものは「調整中」にまとめて出す）。自動では確定しない（2026-11-24 本人）
@@ -68,12 +71,14 @@ function monthPage(ctx, me, r) {
   const { esc } = ctx, manager = me.roles.includes('manager');
   // 「ホーム」の対応すること（連絡・調整中）から来たら、対応することの一覧を開く。閉じたあとまた開かないよう、アドレスは #schedule に戻す
   if (r.open === 'todo') { wantTodo = true; history.replaceState(null, '', '#schedule'); }
+  if (r.publish && r.publish.length) { wantPublish = r.publish; history.replaceState(null, '', '#schedule'); }
   // 「ホーム」のアラート（重複）から来たら、その日を選んで開く。アドレスは #schedule に戻す
   if (/^\d{4}-\d{2}-\d{2}$/.test(r.day || '')) { sel = r.day; month = r.day.slice(0, 7); sheet = null; history.replaceState(null, '', '#schedule'); }
   if (!month) month = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
   if ((!data || loadedFor !== month) && cache[month]) { data = cache[month]; loadedFor = month; prefetchNear(ctx); } // 先に読んであった月はすぐ出す
   if (!data || loadedFor !== month) { if (loadedFor !== month) load(ctx); return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>'; }
   if (only) { fullData = data; data = onlyView(data, only); }
+  if (wantPublish) { sheet = { kind: 'publish', ids: wantPublish }; wantPublish = null; }
   if (wantTodo) { wantTodo = false; sheet = { kind: 'todo' }; } // 読み込みが済んでから開く（読み込み前の初期化で閉じられないように）
   gradeOf = only ? {} : Object.fromEntries(data.students.map(s => [s.id, s.grade || '']));
   const nameOf = Object.fromEntries(data.students.map(s => [s.id, s.name])), staffOf = Object.fromEntries(data.staff.map(s => [s.id, s.name])), short = shortNames();
@@ -328,6 +333,12 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
       <div class="row"><button data-action="sch-goto" data-date="${l.date}" data-id="${esc(l.id)}">授業を開く</button></div></div>`).join('') + '</div>' : '')
       + (Object.keys(held).length ? `<h2>下書き</h2>` + Object.keys(held).map(sid => stageGroup(ctx, sid, nameOf, 'held')).join('') : '')
       + (Object.keys(adjusting).length ? `<h2>調整中</h2>` + Object.keys(adjusting).map(sid => stageGroup(ctx, sid, nameOf, 'adjusting')).join('') : '');
+  } else if (sheet.kind === 'publish') {
+    // アラート（未公開）の授業だけ。保護者のページに出ていない下書きを、その場で調整中として見せるか承認をお願いする
+    const ls = heldLessons().filter(inScope), sids = [...new Set(ls.map(l => l.studentId))];
+    if (!ls.length) { sheet = null; return ''; }
+    title = '保護者に見せていない授業';
+    body = sids.map(sid => stageGroup(ctx, sid, nameOf, 'held')).join('');
   } else if (sheet.kind === 'line') {
     title = sheet.title || 'LINE に貼る文';
     body = `<p class="small" style="margin:0 0 6px">保護者にメールを送りました。LINE に貼る文：</p>
@@ -339,7 +350,7 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
 
 // 下書き・調整中（生徒ごと）。授業ごとに印を付けて、印のある授業だけを進める
 function stageGroup(ctx, sid, nameOf, stage) {
-  const { esc } = ctx, mine = (stage === 'held' ? heldLessons() : adjustingLessons()).filter(l => l.studentId === sid), picked = mine.filter(l => !unpicked.has(l.id));
+  const { esc } = ctx, mine = (stage === 'held' ? heldLessons() : adjustingLessons()).filter(l => l.studentId === sid && inScope(l)), picked = mine.filter(l => !unpicked.has(l.id));
   const trial = !!(data.students.find(x => x.id === sid) || {}).trial;
   const rows = mine.map(l => `<label class="small" style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-hpick="${esc(l.id)}"${unpicked.has(l.id) ? '' : ' checked'} style="width:auto">
     <span>${mdw(l.date)} ${l.start}〜${endOf(l.start, l.minutes)} ${esc(l.subject)}${l.kind && l.kind !== '通常' ? ` <span class="tag gray">${esc(l.kind)}</span>` : ''}${/^MCP で保存/.test(l.note || '') ? ' <span class="tag">AI が保存</span>' : ''}${soon(l) ? ' <span class="tag warn">5日以内</span>' : ''}</span></label>`).join('');
@@ -600,7 +611,7 @@ export async function scheduleClick(ctx, a, b) {
   if (a === 'sch-resolve') { await after(ctx, await ctx.call('schedule/requests/resolve', { id }), '済みにしました'); return true; }
   if (a === 'sch-show' || a === 'sch-ask') {
     const sid = b.dataset.sid, stage = a === 'sch-show' ? 'held' : b.dataset.stage;
-    const mine = (stage === 'adjusting' ? adjustingLessons() : heldLessons()).filter(l => l.studentId === sid), ids = mine.filter(l => !unpicked.has(l.id)).map(l => l.id);
+    const mine = (stage === 'adjusting' ? adjustingLessons() : heldLessons()).filter(l => l.studentId === sid && inScope(l)), ids = mine.filter(l => !unpicked.has(l.id)).map(l => l.id);
     if (!ids.length) return true;
     return stageMove(ctx, a === 'sch-show' ? 'show' : 'ask', sid, ids, mine.length - ids.length);
   }
