@@ -11,7 +11,7 @@ import { schedulePage, scheduleSubmit, scheduleClick, resetSchedule, schedulePic
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261124-noauto';
 import { plansPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261127-famtab';
 import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261127-labels';
-import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep } from '/staff/home.js?v=20261127-clerkpost';
+import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, postSlot } from '/staff/home.js?v=20261127-sidenav';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-tests';
 import { payrollPage, ratesPage, payrollSubmit, payrollClick, payrollPrint, resetPayroll, leavePayroll, sampleStatementHtml } from '/staff/payroll.js?v=20261124-noauto';
@@ -121,13 +121,17 @@ function renderBack(r) {
   document.body.classList.toggle('focus', r.page === 'record' && !!me);
   document.body.classList.toggle('page-home', r.page === 'home' && !!me); // 案A の紙の地（今はホームだけ）
   document.body.classList.toggle('has-bar', !!info);
+  // ポスト（事務員から）は上の帯の右端に、どの画面にも（教室管理者だけ。記録を書く画面では出さない）
+  bar.querySelectorAll('.post-slot').forEach(x => x.remove());
+  if (me && me.roles.includes('manager') && me.employmentAccess !== false && r.page !== 'record') bar.insertAdjacentHTML('beforeend', postSlot(ctx));
 }
 // 書くと高さが伸びる入力欄
 const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
 function renderNav() {
   if (!me) { nav.innerHTML = ''; document.body.classList.remove('has-tabs'); return; }
   const on = tabOf(route().page);
-  nav.innerHTML = navItems().map(([k, label, icon]) => `<a href="#${k}" class="${on === k ? 'on' : ''}"${on === k ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon || k] || ''}</svg><span>${label}</span></a>`).join('');
+  // PC では左の帯（Kura と同じ形。2026-11-27 本人「PC 版は上のバーではなく横に出てくるやつ。今のクラのシステムと同じような感じで」）。いちばん上に名前
+  nav.innerHTML = '<div class="side-brand">ステップワイズ<small>スタッフ</small></div>' + navItems().map(([k, label, icon]) => `<a href="#${k}" class="${on === k ? 'on' : ''}"${on === k ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon || k] || ''}</svg><span>${label}</span></a>`).join('');
   document.body.classList.add('has-tabs');
 }
 
