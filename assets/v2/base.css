@@ -1194,3 +1194,24 @@ a.ha-row:hover, .ha-row a.b:hover, .ha-tile:hover, .ha-stat:hover { background: 
 .home-a .wk-l.done { background: #e9e6de; color: var(--ha-muted); }
 .home-a .wk-l.tent { background: var(--ha-card); color: #8a5a0c; box-shadow: inset 0 0 0 1px #a86f12; }
 @media (max-width: 640px) { .home-a { gap: 26px; padding-top: 16px; } .ha-date b { font-size: 32px; } .ha-row { padding: 12px 14px; } }
+
+/* ---- スタッフの上の帯とメニュー 案A（2026-11-27 本人「上の帯とメニュー」）。生成りの帯・明朝の名前・藍の下線。スタッフの画面だけ（body.staff-a） ---- */
+body.staff-a .top { background: #fbf9f4; border-bottom-color: #ddd6c8; }
+body.staff-a .brand { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; font-size: 19px; letter-spacing: .08em; color: #1f2f57; }
+body.staff-a .brand small { font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif; letter-spacing: 0; color: #6b6558; }
+body.staff-a .bar-title strong { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; font-size: 17px; color: #1d2433; }
+body.staff-a .bar-title small { color: #6b6558; }
+body.staff-a a.back { background: #fffdf8; box-shadow: 0 0 0 1px #ddd6c8; color: #1f2f57; }
+body.staff-a a.back:active { background: #f1ede3; }
+@media (min-width: 721px) {
+  body.staff-a nav#nav { gap: 2px 18px; }
+  body.staff-a nav#nav a { color: #5d5a52; border-radius: 0; padding: 8px 2px 6px; border-bottom: 2px solid transparent; }
+  body.staff-a nav#nav a:hover { color: #1f2f57; }
+  body.staff-a nav#nav a.on { background: none; color: #1f2f57; border-bottom-color: #1f2f57; }
+}
+@media (max-width: 720px) {
+  body.staff-a.has-tabs nav#nav { background: #fbf9f4; border-top-color: #ddd6c8; }
+  body.staff-a.has-tabs nav#nav a { color: #6b6558; position: relative; }
+  body.staff-a.has-tabs nav#nav a.on { color: #1f2f57; font-weight: 700; }
+  body.staff-a.has-tabs nav#nav a.on::before { content: ""; position: absolute; top: -5px; left: 30%; right: 30%; height: 2px; background: #1f2f57; border-radius: 2px; }
+}
