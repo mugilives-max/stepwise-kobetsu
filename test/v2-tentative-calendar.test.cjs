@@ -164,3 +164,30 @@ test('調整中の授業を動かすと、毎晩を待たずにその場で写�
   } finally { Date.now = realNow; globalThis.fetch = realFetch; }
   assert.deepEqual([...cal.events.values()].map(e => e.start.dateTime), ['2026-10-09T10:30:00.000Z'], '前の時刻の写しは消え、新しい時刻だけが残る');
 });
+
+test('生徒のテストは【テスト】の終日の予定で写り、行事・授業ができない日は写らない。消すと消え、終わったテストは残す（2026-11-27 本人）', async () => {
+  const { h, auth, kid, cal, sync } = await world();
+  const add = (kind, title, date, dateTo = date) => h.ok('schedule/events/add', { auth, studentId: kid.id, kind, title, date, dateTo });
+  await add('test', '期末テスト', '2026-10-15', '2026-10-16');
+  await add('event', '修学旅行', '2026-10-20');
+  await add('unavailable', '高校説明会', '2026-10-21');
+  const r = await sync();
+  assert.equal(r.failed, 0);
+  const tests = [...cal.events.values()].filter(e => e.summary.startsWith('【テスト】'));
+  assert.deepEqual(tests.map(e => [e.summary, e.start.date, e.end.date, e.transparency]), [['【テスト】架空 一郎さん 期末テスト', '2026-10-15', '2026-10-17', 'transparent']]);
+  assert.equal(cal.titles().filter(t => /修学旅行|高校説明会/.test(t)).length, 0, '行事・授業ができない日は写さない');
+  assert.equal((await sync()).kept, 1, '同じなら触らない');
+  // 終わったテストは消さずに表から外す
+  h.clock = Date.parse('2026-10-18T00:00:00+09:00');
+  const later = await sync();
+  assert.deepEqual([later.forgotten, later.deleted], [1, 0]);
+  assert.equal([...cal.events.values()].filter(e => e.summary.startsWith('【テスト】')).length, 1);
+  // 消すと消える
+  await add('test', '北辰テスト', '2026-11-08');
+  await sync();
+  const ev = h.rows("select id from sharedEvents where title = '北辰テスト'")[0];
+  await h.ok('schedule/events/delete', { auth, id: ev.id });
+  const gone = await sync();
+  assert.equal(gone.deleted, 1);
+  assert.equal([...cal.events.values()].filter(e => e.summary.includes('北辰')).length, 0);
+});
