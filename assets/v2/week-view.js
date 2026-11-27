@@ -12,7 +12,8 @@ export function weekDates(today, off = 0) {
 const weekName = off => off === 0 ? '今週' : off === -1 ? '先週' : off === 1 ? '来週' : `${Math.abs(off)}週間${off < 0 ? '前' : '後'}`;
 
 // w = { off, lessons, error }（lessons は読んだ週の授業。まだなら読み込み中）。names = { studentId: 呼び名 }（きょうだいがいるときだけ渡す）
-export function portalWeekBox(esc, today, w = {}, names = null) {
+// next: 次の確定した授業（週の下に 1 行。押すと下から出る画面。2026-11-27 本人「生徒・保護者のホームで、このフォームに次の授業の日程を表示しておく」）
+export function portalWeekBox(esc, today, w = {}, names = null, next = null) {
   const off = w.off || 0, days = weekDates(today, off);
   const list = (w.lessons || []).filter(l => days.includes(l.date) && SHOWN.includes(l.status)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   const tent = l => l.status === 'proposed';
@@ -23,5 +24,8 @@ export function portalWeekBox(esc, today, w = {}, names = null) {
   const open = list.filter(tent).length;
   const sum = w.error ? `<p class="notice error">${esc(w.error)}</p>` : !w.lessons ? '<p class="muted small">読み込んでいます…</p>'
     : `<span class="wk-n"><strong>${list.length}</strong>コマ</span>${open ? `<span class="tag warn">調整中 ${open}</span>` : ''}`;
-  return `<div class="sec-title">${weekName(off)}の授業</div><div class="sheet wk"><div class="wk-sum">${sum}</div><div class="wk-cal">${bar}<div class="wk-days">${days.map(day).join('')}</div></div></div>`;
+  const end = (s, m) => { const t = Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5)) + Number(m); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+  const nextLine = next ? `<button type="button" class="wk-next-btn" data-action="lesson" data-id="${esc(next.id)}"><span class="k">次の授業</span><b>${md(next.date)}（${WD[new Date(next.date + 'T00:00:00Z').getUTCDay()]}）${esc(next.start)}〜${end(next.start, next.minutes)}</b><span>${names && names[next.studentId] ? esc(names[next.studentId]) + '　' : ''}${esc(next.subject)}${next.deliveryMode === 'online' ? '・オンライン' : '・教室'}</span></button>`
+    : '<p class="wk-next-btn none"><span class="k">次の授業</span><span>まだ決まっていません</span></p>';
+  return `<div class="sec-title">${weekName(off)}の授業</div><div class="sheet wk"><div class="wk-sum">${sum}</div><div class="wk-cal">${bar}<div class="wk-days">${days.map(day).join('')}</div></div>${nextLine}</div>`;
 }
