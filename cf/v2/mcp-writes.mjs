@@ -48,12 +48,12 @@ export const maskEmail = e => { const [u, d] = String(e || '').split('@'); retur
 // ---- 対象の範囲 ----
 const scopeOf = c => (String(c.env.V2_SERVICE_WRITE_SCOPE || '') === 'all' ? 'all' : 'test');
 const isTestStudent = (s, fam) => !!s.testOnly || !!(fam && fam.testOnly) || /^【テスト】/.test(String(s.familyName || ''));
-async function studentWithFamily(c, id) {
+export async function studentWithFamily(c, id) {
   const s = await c.db.prepare(`select s.*, ${CONTRACTOR('f')} familyLabel, f.email familyEmail, f.status familyStatus, f.testOnly familyTestOnly from students s join families f on f.id = s.familyId where s.id = ?`).bind(String(id || '')).first();
   if (!s) fail('notFound', '生徒が見つかりません', 404);
   return s;
 }
-function checkScope(c, s) {
+export function checkScope(c, s) {
   if (!c.serviceWrite) return; // スタッフの画面から呼んだときは範囲を絞らない
   if (scopeOf(c) === 'test' && !isTestStudent(s, { testOnly: s.familyTestOnly })) fail('outOfScope', 'いまはテスト用の生徒（名字が【テスト】）だけ登録できます（V2_SERVICE_WRITE_SCOPE）', 403);
 }
@@ -65,7 +65,7 @@ async function activeStaff(c, id) {
 }
 
 // ---- 冪等の記録 ----
-async function beginRequest(c, requestId, kind, input) {
+export async function beginRequest(c, requestId, kind, input) {
   if (!RID.test(String(requestId || ''))) fail('badRequestId', 'requestId（8〜80文字の英数字と ._:-）を付けてください');
   const h = hash(input), now = iso(c.now);
   await c.db.prepare("insert into mcpRequests (requestId, kind, inputHash, status, actorId, createdAt, updatedAt) values (?, ?, ?, 'running', ?, ?, ?) on conflict(requestId) do nothing")
@@ -74,12 +74,12 @@ async function beginRequest(c, requestId, kind, input) {
   if (row.kind !== kind || row.inputHash !== h) fail('requestMismatch', 'この requestId は別の内容で使われています。新しい requestId で依頼してください', 409);
   return row;
 }
-async function finishRequest(c, requestId, status, result) {
+export async function finishRequest(c, requestId, status, result) {
   await c.db.prepare('update mcpRequests set status = ?, result = ?, updatedAt = ? where requestId = ?').bind(status, JSON.stringify(result), iso(c.now), requestId).run();
 }
 const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 // 同じ requestId の実行がもう済んでいれば、その結果を返す（済んだあとは授業の段階・版が変わり、もう一度判定すると通らないため。試し実行では見ない）
-async function repeatedRequest(c, b, kind) {
+export async function repeatedRequest(c, b, kind) {
   if (b.dryRun === true || !RID.test(String(b.requestId || ''))) return null;
   const row = await c.db.prepare('select * from mcpRequests where requestId = ?').bind(String(b.requestId)).first();
   if (!row) return null;
