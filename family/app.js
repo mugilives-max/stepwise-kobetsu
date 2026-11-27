@@ -132,6 +132,8 @@ function homePage() {
   if (need('sched', 'learning', 'money')) return loading;
   let h = `${prep()}${noticeHtml()}`;
   const next = upcoming().filter(l => l.status === 'decided'); // ホームは確定した授業だけ。確定前の授業は「やること」の日程の確認に（2026-10-27 本人「配置が違う」）
+  // 1 週間の予定を先頭に（2026-11-27 本人「生徒や保護者もこれを先頭に」）。きょうだいがいるときは名前を添える
+  h += portalWeekBox(esc, sched.today, homeWeek(), multiKids() ? Object.fromEntries(kids().map(s => [s.id, given(s.name)])) : null);
   h += nextLessonHero(next[0], { names: names(), today: sched.today });
   // やること（押すとその画面へ）。行の下は値（だれ・どの月・締め切り・金額）だけ
   const todo = [], { asks, acks } = planGroups(money.plans);
@@ -152,8 +154,6 @@ function homePage() {
   // 宿題は保護者が対応することではないので、ここに置かない（下の「授業記録」と並べる。2026-10-27 本人）。見出しは「対応が必要なこと」（同日 本人「やることっていうのが名前として微妙」）
   h += secTitle('対応が必要なこと');
   h += todo.length ? '<div class="group">' + todo.map(([href, ic, color, label, note, n]) => `<a class="todo-row" href="${href}">${ibox(ic, color, label)}<span class="v"><span class="lbl">${esc(label)}${note ? `（${esc(note)}）` : ''}</span></span><span class="cnt">${n}</span><span class="go">›</span></a>`).join('') + '</div>' : '<p class="muted small">対応が必要なことはありません。</p>';
-  // 1 週間の予定（2026-11-27 本人「スタッフのホームに追加した 1 週間の予定のようなものを」。前の「今後の授業」の代わり）。きょうだいがいるときは名前を添える
-  h += portalWeekBox(esc, sched.today, homeWeek(), multiKids() ? Object.fromEntries(kids().map(s => [s.id, given(s.name)])) : null);
   const tests = sched.events.filter(e => e.kind === 'test' && e.dateTo >= sched.today).slice(0, 2);
   if (tests.length) h += secTitle('テスト') + eventRows(tests, { names: multiKids() ? names() : {}, today: sched.today });
   // 授業記録と宿題（2026-10-27 本人「新しい授業の記録ってのは要らない…宿題は…下の方に移動して、「授業記録」というのと並べて」）
