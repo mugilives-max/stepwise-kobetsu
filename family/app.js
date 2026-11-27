@@ -6,6 +6,7 @@ import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enroll
 // 一覧は白い枠に 1 件 1 行、操作（連絡・承認・振込の連絡・申請）は押すと下から出る画面で（assets/v2/portal-ui.js）。
 // ログイン・招待・再設定、アカウント（右上）。切り替える前は「準備中」の案内を出す（health の cutover.live で決める）。
 import { call, session, esc, liveState } from '/assets/v2/api.js';
+import { moveView } from '/assets/v2/motion.js?v=20261127-motion';
 import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nexttent';
 import { gradesView, gradesClickShared, uploadFile, openFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261103-shortbars2';
@@ -524,9 +525,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('hashchange', () => {
   if(route().page==='money' || targetParts(route().target||'').refs.length){ money=null; contracts=null; }
   say(''); closeSheet(); appliedTarget='';openedTarget='';
-  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return render();
-  document.documentElement.dataset.nav = 'tab';
-  document.startViewTransition(() => render()).finished.finally(() => { delete document.documentElement.dataset.nav; });
+  moveView(app, 'tab', render); // 入れ替え（assets/v2/motion.js。スタッフの画面と同じ時間と曲線）
 });
 (async function boot() {
   const auth = store.get();
