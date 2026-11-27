@@ -250,6 +250,15 @@ export function billingPage(ctx) {
   h += billingSettingsHtml(ctx);
   return h;
 }
+// 契約者の画面の「請求」タブ（2026-11-27 本人「契約者のページに月謝の支払いのページがあるべき。今は室長業務からしか行けない」）。
+// 室長業務の請求と同じ中身（内訳・確定・入金の記録・取り消し・書面）を、その契約者だけ・月ごとに出す。月は請求の画面と共通
+export function familyBillingPart(ctx, familyId) {
+  if (!billMonth) billMonth = shift(thisMonth(), -1);
+  openFamily = familyId;
+  const body = detailPart(ctx), d = detail && detail.familyId === familyId && detail.month === billMonth && !detail.loading && !detail.error ? detail : null;
+  const st = d ? (d.invoice ? INV_STATUS[d.invoice.status] : d.preview.students.length || d.preview.issues.length ? ['確定前', 'gray'] : null) : null;
+  return ctx.notice() + monthPicker(billMonth, 'bl-month') + (d && !st ? '<p class="muted small">この月に請求するものはありません。</p>' : (st ? `<p style="margin:0 0 8px"><span class="tag ${st[1]}">${st[0]}</span></p>` : '') + body);
+}
 const invStatus = f => f.invoice ? INV_STATUS[f.invoice.status] : f.preview.issues.length ? [`確かめること ${f.preview.issues.length}件`, 'warn'] : f.preview.pendingCount ? [`承認のない授業 ${f.preview.pendingCount}件`, 'warn'] : ['確定前', 'gray'];
 function detailPart(ctx) {
   const { esc } = ctx;
