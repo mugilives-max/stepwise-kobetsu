@@ -1195,30 +1195,30 @@ a.ha-row:hover, .ha-row a.b:hover, .ha-tile:hover, .ha-stat:hover { background: 
 .home-a .wk-l.tent { background: var(--ha-card); color: #8a5a0c; box-shadow: inset 0 0 0 1px #a86f12; }
 @media (max-width: 640px) { .home-a { gap: 26px; padding-top: 16px; } .ha-date b { font-size: 32px; } .ha-row { padding: 12px 14px; } }
 
-/* ---- スタッフの上の帯とメニュー 案A（2026-11-27 本人「上の帯とメニュー」）。生成りの帯・明朝の名前・藍の下線。スタッフの画面だけ（body:is(.staff-a, .family-a)） ---- */
-body:is(.staff-a, .family-a) .top { background: #fbf9f4; border-bottom-color: #ddd6c8; }
-body:is(.staff-a, .family-a) .brand { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; font-size: 19px; letter-spacing: .08em; color: #1f2f57; }
-body:is(.staff-a, .family-a) .brand small { font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif; letter-spacing: 0; color: #6b6558; }
-body:is(.staff-a, .family-a) .bar-title strong { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; font-size: 17px; color: #1d2433; }
-body:is(.staff-a, .family-a) .bar-title small { color: #6b6558; }
-body:is(.staff-a, .family-a) a.back { background: #fffdf8; box-shadow: 0 0 0 1px #ddd6c8; color: #1f2f57; }
-body:is(.staff-a, .family-a) a.back:active { background: #f1ede3; }
+/* ---- スタッフの上の帯とメニュー 案A（2026-11-27 本人「上の帯とメニュー」）。生成りの帯・明朝の名前・藍の下線。スタッフの画面だけ（body:is(.staff-a, .family-a, .student-a)） ---- */
+body:is(.staff-a, .family-a, .student-a) .top { background: #fbf9f4; border-bottom-color: #ddd6c8; }
+body:is(.staff-a, .family-a, .student-a) .brand { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; font-size: 19px; letter-spacing: .08em; color: #1f2f57; }
+body:is(.staff-a, .family-a, .student-a) .brand small { font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif; letter-spacing: 0; color: #6b6558; }
+body:is(.staff-a, .family-a, .student-a) .bar-title strong { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; font-size: 17px; color: #1d2433; }
+body:is(.staff-a, .family-a, .student-a) .bar-title small { color: #6b6558; }
+body:is(.staff-a, .family-a, .student-a) a.back { background: #fffdf8; box-shadow: 0 0 0 1px #ddd6c8; color: #1f2f57; }
+body:is(.staff-a, .family-a, .student-a) a.back:active { background: #f1ede3; }
 @media (min-width: 721px) {
-  body:is(.staff-a, .family-a) nav#nav { gap: 2px 18px; }
-  body:is(.staff-a, .family-a) nav#nav a { color: #5d5a52; border-radius: 0; padding: 8px 2px 6px; border-bottom: 2px solid transparent; }
-  body:is(.staff-a, .family-a) nav#nav a:hover { color: #1f2f57; }
-  body:is(.staff-a, .family-a) nav#nav a.on { background: none; color: #1f2f57; border-bottom-color: #1f2f57; }
+  body:is(.staff-a, .family-a, .student-a) nav#nav { gap: 2px 18px; }
+  body:is(.staff-a, .family-a, .student-a) nav#nav a { color: #5d5a52; border-radius: 0; padding: 8px 2px 6px; border-bottom: 2px solid transparent; }
+  body:is(.staff-a, .family-a, .student-a) nav#nav a:hover { color: #1f2f57; }
+  body:is(.staff-a, .family-a, .student-a) nav#nav a.on { background: none; color: #1f2f57; border-bottom-color: #1f2f57; }
 }
 @media (max-width: 720px) {
-  body:is(.staff-a, .family-a).has-tabs nav#nav { background: #fbf9f4; border-top-color: #ddd6c8; }
-  body:is(.staff-a, .family-a).has-tabs nav#nav a { color: #6b6558; position: relative; }
-  body:is(.staff-a, .family-a).has-tabs nav#nav a.on { color: #1f2f57; font-weight: 700; }
-  body:is(.staff-a, .family-a).has-tabs nav#nav a.on::before { content: ""; position: absolute; top: -5px; left: 30%; right: 30%; height: 2px; background: #1f2f57; border-radius: 2px; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav { background: #fbf9f4; border-top-color: #ddd6c8; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav a { color: #6b6558; position: relative; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav a.on { color: #1f2f57; font-weight: 700; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav a.on::before { content: ""; position: absolute; top: -5px; left: 30%; right: 30%; height: 2px; background: #1f2f57; border-radius: 2px; }
 }
 
 /* ---- スタッフと保護者の全画面の地とカード 案A（保護者は 2026-11-27 本人「保護者の画面も案Aにしよう」）（2026-11-27 本人「全画面の地とカード」）。色の変数をスタッフの画面だけで置き換える：
    紙の地・生成りのカード・温かい線・藍（ボタン・リンク・選んだもの）・墨の文字。見出しは明朝 ---- */
-body:is(.staff-a, .family-a) { --ink: #1d2433; --muted: #6b6558; --line: #ddd6c8; --paper: #f6f3ec; --soft: #eef0f6; --white: #fffdf8; --primary: #1f2f57; --primary-dark: #0f1a36; }
-body:is(.staff-a, .family-a) h1, body:is(.staff-a, .family-a) h2, body:is(.staff-a, .family-a) .sec-title { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; }
-body:is(.staff-a, .family-a) button.wk-go:hover { background: #e3e6ef; }
+body:is(.staff-a, .family-a, .student-a) { --ink: #1d2433; --muted: #6b6558; --line: #ddd6c8; --paper: #f6f3ec; --soft: #eef0f6; --white: #fffdf8; --primary: #1f2f57; --primary-dark: #0f1a36; }
+body:is(.staff-a, .family-a, .student-a) h1, body:is(.staff-a, .family-a, .student-a) h2, body:is(.staff-a, .family-a, .student-a) .sec-title { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; }
+body:is(.staff-a, .family-a, .student-a) button.wk-go:hover { background: #e3e6ef; }
 .ha-row .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* 事務員からは 2 行まで（2026-11-27） */
