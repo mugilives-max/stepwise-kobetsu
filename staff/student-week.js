@@ -45,9 +45,18 @@ export function weekBox(esc, x, w = {}) {
   const open = list.filter(tentative).length;
   const chip = l => `<a class="wk-l${l.status === 'done' ? ' done' : tentative(l) ? ' tent' : ''}" href="${href}"><b>${esc(l.start)}</b>${esc(l.subject)}${l.kind && l.kind !== '通常' ? `<small>${esc(l.kind)}</small>` : ''}</a>`;
   const day = (d, i) => `<div class="wk-d${d === x.today ? ' today' : ''}${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}"><div class="wk-h"><span>${WD[i]}</span>${md(d)}</div>${list.filter(l => l.date === d).map(chip).join('')}</div>`;
-  const next = off || list.some(l => l.date >= x.today && l.status !== 'done') ? null : x.upcoming.find(l => l.date > days[6]);
+  // 次の授業はいつも、目立つ形で（2026-11-27 本人「ちょこっと記述があるだけで全然目立たない。一目で目立つように」）。調整中・確認待ち・下書きも印つきで
+  const next = (x.upcoming || []).filter(l => ['held', 'proposed', 'decided'].includes(l.status)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0] || null;
   const bar = weekBar(days, off, 'wk-move');
   const sum = w.error ? `<p class="notice error">${esc(w.error)}</p>` : off && !w.lessons ? '<p class="muted small">読み込んでいます…</p>'
     : `<span class="wk-n"><strong>${list.length}</strong>コマ</span>${Object.entries(bySubject).map(([s, n]) => `<span class="wk-s">${esc(s)} <b>${n}</b></span>`).join('')}${open ? `<span class="tag warn">調整中 ${open}</span>` : ''}`;
-  return `<h2>${weekName(off)}の授業</h2><div class="sheet wk"><div class="wk-sum">${sum}</div><div class="wk-cal">${bar}<div class="wk-days">${days.map(day).join('')}</div></div>${next ? `<p class="small muted wk-next">次の授業 ${md(next.date)} ${esc(next.start)} ${esc(next.subject)}</p>` : ''}</div>`;
+  return `<h2>${weekName(off)}の授業</h2><div class="sheet wk"><div class="wk-sum">${sum}</div><div class="wk-cal">${bar}<div class="wk-days">${days.map(day).join('')}</div></div>${nextLine(esc, x, next)}</div>`;
+}
+
+// 週の下の次の授業（生徒・保護者のホームと同じ形。assets/v2/week-view.js）
+const endOf2 = (st, m) => { const t = Number(st.slice(0, 2)) * 60 + Number(st.slice(3, 5)) + Number(m || 0); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+function nextLine(esc, x, next) {
+  if (!next) return '<p class="wk-next-btn none"><span class="k">次の授業</span><span>まだ入っていません</span></p>';
+  const tag = next.status === 'held' ? '下書き' : next.status === 'proposed' ? (next.asked ? '確認待ち' : '調整中') : '';
+  return `<a class="wk-next-btn" href="#student=${encodeURIComponent(x.student.id)}/schedule"><span class="k">次の授業</span><b>${md(next.date)}（${WD[new Date(next.date + 'T00:00:00Z').getUTCDay()]}）${esc(next.start)}${next.minutes ? '〜' + endOf2(next.start, next.minutes) : ''}</b><span>${esc(next.subject)}${next.kind && next.kind !== '通常' ? `（${esc(next.kind)}）` : ''}${next.deliveryMode === 'online' ? '・オンライン' : next.deliveryMode === 'in_person' ? '・教室' : ''}</span>${tag ? `<span class="tag warn">${tag}</span>` : ''}</a>`;
 }
