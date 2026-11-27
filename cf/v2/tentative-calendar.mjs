@@ -81,7 +81,24 @@ export async function dropTentative(c, lessonId, live) {
 }
 
 // 毎晩の写し。返り値は件数（作った・作り直した・消した・外した）
+// 写しは同時に 1 つだけ（2026-11-27: 操作のあとの写しと手で走らせた写しが重なり、同じテストの予定が 2 つできた）。
+// settings の calendarSyncLock を取れたときだけ写す。取れなければ少し待って取り直す（90 秒より古い印は取り残しとみなす）
+const LOCK = 'calendarSyncLock', HOLD_MS = 90e3;
 export async function syncTentativeCalendar(env, db, now = Date.now(), fetcher = fetch) {
+  const token = crypto.randomUUID();
+  await db.prepare("insert into settings (key, value, updatedAt) values (?, '', '') on conflict(key) do nothing").bind(LOCK).run();
+  for (let i = 0; i < 30; i++) {
+    const t = Date.now();
+    const got = await db.prepare("update settings set value = ?, updatedAt = ? where key = ? and (value = '' or updatedAt < ?)").bind(token, new Date(t).toISOString(), LOCK, new Date(t - HOLD_MS).toISOString()).run();
+    if (got.meta && got.meta.changes) {
+      try { return await syncOnce(env, db, now, fetcher); }
+      finally { await db.prepare("update settings set value = '' where key = ? and value = ?").bind(LOCK, token).run(); }
+    }
+    await new Promise(res => setTimeout(res, 500));
+  }
+  return { skipped: 'busy' };
+}
+async function syncOnce(env, db, now, fetcher) {
   const c = { env, db, now };
   const live = await isLive(c), mode = await tentativeMode(db);
   const today = todayJst(now), until = addDays(today, TENTATIVE_DAYS);
