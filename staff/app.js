@@ -11,7 +11,7 @@ import { schedulePage, scheduleSubmit, scheduleClick, resetSchedule, schedulePic
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261124-noauto';
 import { plansPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261127-famtab';
 import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261127-nextbold';
-import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange } from '/staff/home.js?v=20261127-nextbold';
+import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange } from '/staff/home.js?v=20261127-homecols';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-tests';
 import { payrollPage, ratesPage, payrollSubmit, payrollClick, payrollPrint, resetPayroll, leavePayroll, sampleStatementHtml } from '/staff/payroll.js?v=20261124-noauto';
@@ -258,7 +258,7 @@ function render() {
   else if (r.page === 'tests' && me.roles.includes('manager')) h = testsPage(ctx, r.id || '');
   else if (r.page === 'settings') h = settingsPage(ctx, me);
   else h = r.page === 'account' ? accountPage() : r.page === 'staff' ? staffPage() : r.page === 'staff-stopped' ? staffPage(true) : (me.roles.includes('manager') || me.roles.includes('teacher')) ? todayPage(ctx, me) : settingsPage(ctx, me);
-  app.className = !me || ['invite', 'reset', 'forgot'].includes(r.page) ? 'narrow' : r.page === 'schedule' ? 'wide' : '';
+  app.className = !me || ['invite', 'reset', 'forgot'].includes(r.page) ? 'narrow' : ['schedule', 'home'].includes(r.page) ? 'wide' : ''; // ホームも広く（週の下が 2 列。2026-11-27）
   const was = app.querySelector('.bsheet, .panel.open'), wasLabel = was && was.getAttribute('aria-label'), wasBody = was && (was.querySelector('.panel-body') || was), wasTop = wasBody ? wasBody.scrollTop : 0;
   const wasLoading = /^\s*読み込んでいます/.test(app.textContent || '');
   app.innerHTML = h;

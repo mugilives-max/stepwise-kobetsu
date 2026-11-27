@@ -78,24 +78,31 @@ export function todayPage(ctx, me) {
   // 3 週間以内に始まるテストを日付の順に。14 日以内は「対策の時期」、それより前は「そろそろ」。同じテストの日程（北辰など）は 1 行にまとめて名前を並べる
   const prep = t.testPrep || [], md2 = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8)), first = n => n.split(' ').slice(1).join(' ') || n;
   const rowsP = []; for (const x of prep) { const k = x.sessionId || x.eventId, r = rowsP.find(y => y.k === k); if (r) r.names.push(first(x.name)); else rowsP.push({ k, ...x, names: [first(x.name)] }); }
-  if (rowsP.length) h += `<section class="ha-sec" aria-labelledby="ha-prep">${head('ha-prep', 'テスト前', 0)}<div class="ha-box">`
+  // 週の下は 2 列（PC。スマホは 1 列）: 左に授業のこと（アラート・テスト前）、右に頼まれごと（事務員から・対応すること）（2026-11-27 本人「ただ直列に並んでいるだけ。配置を工夫して」）
+  let L = '', R = '', P = '';
+  if (rowsP.length) P = `<section class="ha-sec" aria-labelledby="ha-prep">${head('ha-prep', 'テスト前', 0)}<div class="ha-box">`
     + rowsP.map(x => { const now = x.daysLeft <= 14, when = x.daysLeft <= 0 ? '今日から' : `あと${x.daysLeft}日`;
       const href = x.names.length > 1 && x.sessionId ? `#tests/${encodeURIComponent(x.sessionId)}` : `#student=${encodeURIComponent(x.studentId)}/schedule`;
       return `<a class="ha-row" href="${href}"><span class="b"><span class="t">${esc(x.title)}<span class="ha-n">${md2(x.date)}${x.dateTo !== x.date ? '〜' + md2(x.dateTo) : ''}</span></span><span class="d">${esc(x.names.map(n => n + 'さん').join('・'))}</span></span><span class="ha-when${now ? ' now' : ''}"><b>${when}</b><small>${now ? '対策の時期' : 'そろそろ'}</small></span><span class="go" aria-hidden="true">›</span></a>`; }).join('') + '</div></section>';
   // アラート（未公開・重複。cf/v2/alerts.mjs）: 授業が保護者に見えていない・同時に持てない重なり。対応することより上に、朱で
   const alerts = t.alerts || [];
-  if (alerts.length) h += `<section class="ha-sec" aria-labelledby="ha-alert">${head('ha-alert', 'アラート', alerts.length, '', true)}<div class="ha-box ha-alert">` + alerts.map(x =>
+  if (alerts.length) L += `<section class="ha-sec" aria-labelledby="ha-alert">${head('ha-alert', 'アラート', alerts.length, '', true)}<div class="ha-box ha-alert">` + alerts.map(x =>
     `<a class="ha-row" href="${esc(x.key === 'unpublished' && x.lessonIds && x.lessonIds.length ? '#schedule/publish=' + x.lessonIds.join(',') : x.link)}"><span class="ha-tag">${esc(x.label)}</span><span class="b"><span class="t">${mdw(x.date)} ${esc(x.start)}　${esc(x.studentNames.join('・'))}</span>${x.detail ? `<span class="d">${esc(x.detail)}</span>` : ''}</span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
   // 事務員から（docs/CLERK.md 5 章）: 種類ごとに 1 行（2026-11-27 本人「長すぎる。表示の仕方を考える必要がある」）。
   // 行は 種類の名前・件数・中身の短い一覧（1 行で切る）。押すと「事務員から」の画面（#clerk）で、題・おすすめ・経緯と ✓
   // 提出箱（cf/v2/inbox.mjs。2026-11-27 本人「ファイルの取り込みや名前付けも事務員に」）: 写真・PDF を入れるだけ。名前付けと生徒・種類への振り分けは事務員
-  const asks = t.clerk || [], inboxRow = `<div class="ha-row"><a class="b" href="#clerk/inbox"><span class="t">提出箱${t.inbox ? `<span class="ha-n">振り分け待ち ${t.inbox}件</span>` : ''}</span></a>${inboxButton(ctx)}</div>`;
-  h += `<section class="ha-sec" aria-labelledby="ha-clerk">${head('ha-clerk', '事務員から', asks.length)}<div class="ha-box">${inboxRow}`
-    + clerkGroups(asks).map(g => `<a class="ha-row" href="#clerk"><span class="b"><span class="t">${g.label}<span class="ha-n">${g.items.length}件</span></span><span class="d one">${esc(g.items.map(shortTitle).join('・'))}</span></span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
+  // 提出箱は行にしない: 見出しの右に小さなボタン（2026-11-27 本人「こんなスペースいらない。ただ押してファイルアップロードするだけ」）。振り分け待ちがあるときだけ、その件数を横に
+  const asks = t.clerk || [], inboxSide = `<span class="ha-head-r">${t.inbox ? `<a href="#clerk/inbox">振り分け待ち ${t.inbox}件</a>` : ''}${inboxMini(ctx)}</span>`;
+  const groups = clerkGroups(asks);
+  R += `<section class="ha-sec" aria-labelledby="ha-clerk">${head('ha-clerk', '事務員から', asks.length, inboxSide)}${groups.length ? '<div class="ha-box">' : ''}`
+    + groups.map(g => `<a class="ha-row" href="#clerk"><span class="b"><span class="t">${g.label}<span class="ha-n">${g.items.length}件</span></span><span class="d one">${esc(g.items.map(shortTitle).join('・'))}</span></span><span class="go" aria-hidden="true">›</span></a>`).join('') + (groups.length ? '</div>' : '') + '</section>';
   // 対応すること: 名前と件数のタイル。何もなければ枠ごと出さない
   const total = t.todo.reduce((n, x) => n + x.count, 0);
-  if (t.todo.length) h += `<section class="ha-sec" aria-labelledby="ha-todo">${head('ha-todo', '対応すること', total)}<div class="ha-tiles">`
+  if (t.todo.length) R += `<section class="ha-sec" aria-labelledby="ha-todo">${head('ha-todo', '対応すること', total)}<div class="ha-tiles">`
     + t.todo.map(x => `<a class="ha-tile" href="${esc(x.link)}"><span>${esc(x.label)}</span><span class="n serif">${x.count}</span></a>`).join('') + '</div></section>';
+  L += P; // アラートが先、テスト前が後
+  const cols = [L, R].filter(Boolean);
+  if (cols.length) h += `<div class="ha-cols">${cols.map(c => `<div class="ha-col">${c}</div>`).join('')}</div>`;
   return `<div class="home-a">${h}</div>`;
 }
 
@@ -144,6 +151,7 @@ export function clerkPage(ctx, tab = '') {
 
 // ---- 提出箱（cf/v2/inbox.mjs） ----
 // 入れる: 写真・PDF を選ぶだけ（いくつでも）。写真は送る前に小さくする（uploadFile）
+const inboxMini = ctx => `<label class="ha-add mini" aria-label="提出箱にファイルを入れる">＋ ファイルを入れる<input type="file" accept="image/*,application/pdf" multiple data-inbox="1" hidden${ctx.dis()}></label>`; // ホームの見出しの右
 const inboxButton = ctx => `<label class="ha-add">ファイルを入れる<input type="file" accept="image/*,application/pdf" multiple data-inbox="1" hidden${ctx.dis()}></label>`;
 export async function inboxChange(ctx, input) {
   const files = [...(input.files || [])]; if (!files.length) return;
