@@ -1,5 +1,5 @@
 'use strict';
-// 受け取り箱（2026-11-27 本人）。cf/v2/inbox.mjs・0043_file_inbox.sql。生徒・宛先はすべて架空（example.invalid）
+// 提出箱（2026-11-27 本人）。cf/v2/inbox.mjs・0043_file_inbox.sql。生徒・宛先はすべて架空（example.invalid）
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createV2 } = require('./helpers/v2-harness.cjs');

@@ -1,6 +1,7 @@
-// 受け取り箱（2026-11-27 本人「ファイルの取り込みとか名前を付けたりとか、そういうのも事務員さんの仕事に回したい」）。migrations-v2/0043_file_inbox.sql・docs/CLERK.md 8 章
+// 名前は「提出箱」（2026-11-27 本人「受取箱じゃなくて提出箱にしましょうか」。コードの名前 inbox・表 inboxItems はそのまま）
+// 提出箱（2026-11-27 本人「ファイルの取り込みとか名前を付けたりとか、そういうのも事務員さんの仕事に回したい」）。migrations-v2/0043_file_inbox.sql・docs/CLERK.md 8 章
 // 決めたこと（同日 本人）:
-// - 入口は管理画面の「ファイルを入れる」1 つ（受け取り箱）。写真か PDF を選ぶだけで、生徒も名前も選ばない
+// - 入口は管理画面の「ファイルを入れる」1 つ（提出箱）。写真か PDF を選ぶだけで、生徒も名前も選ばない
 // - 名前を付けて、生徒・種類に振り分けるところまでは事務員（AI）が聞かずに進める（塾の中だけに見える）。保護者・生徒のページに出すこと・成績の登録は代表の一言のあと
 // - まずは 成績票 と 学校の書類（行事予定・テスト範囲など）
 // 振り分けたファイルは生徒の「資料」の「学校の書類」に並ぶ（files の category='other'。保護者・生徒は開けない。cf/v2/files.mjs canRead）
@@ -28,7 +29,7 @@ async function listInbox(c, b) {
 
 async function openItem(c, fileId) {
   const it = await c.db.prepare("select i.*, f.status fileStatus from inboxItems i join files f on f.id = i.fileId where i.fileId = ?").bind(String(fileId || '')).first();
-  if (!it || it.fileStatus !== 'ready') fail('notFound', '受け取り箱にそのファイルがありません', 404);
+  if (!it || it.fileStatus !== 'ready') fail('notFound', '提出箱にそのファイルがありません', 404);
   return it;
 }
 
@@ -66,7 +67,7 @@ async function readFile(c, f) {
 
 // ---- 生徒のファイルの整理（2026-11-27 本人「今まで登録してきたファイルも命名が適当なので、適切なファイル名に整理してほしい」） ----
 // 対象は生徒のファイル: 学校の書類（資料）・振り分けた成績票（塾の中だけ）・成績票（保護者・生徒が送ったもの。名前だけ直す）。
-// 請求書・領収書・給与明細・契約の書面（システムが作る）と、受け取り箱の振り分け前は対象にしない
+// 請求書・領収書・給与明細・契約の書面（システムが作る）と、提出箱の振り分け前は対象にしない
 const TIDY_WHERE = "f.status = 'ready' and f.studentId <> '' and ((f.category = 'other' and f.refType in ('schoolDoc', 'scoreSheetDraft')) or f.category = 'scoreSheet')";
 const TIDY_KIND = f => f.category === 'scoreSheet' ? '成績票（保護者・生徒も見られる）' : f.refType === 'scoreSheetDraft' ? '成績票（塾の中だけ）' : '学校の書類（塾の中だけ）';
 async function tidyFile(c, id) {
