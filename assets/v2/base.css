@@ -2,6 +2,8 @@
 :root {
   --ink: #19212a; --muted: #64717f; --line: #dbe3ea; --paper: #fbfcfd; --soft: #eef4fb; --white: #fff;
   --primary: #0717a8; --primary-dark: #07106f;
+  /* 動き（2026-11-27 本人「遷移のアニメーションを統一」）: 入る・動くは --mo-in と --mo-ease、出る・閉じるは --mo-out と --mo-ease-out。すべての画面の動きはこの 4 つだけを使う */
+  --mo-in: .3s; --mo-out: .2s; --mo-ease: cubic-bezier(.32, .72, 0, 1); --mo-ease-out: cubic-bezier(.4, 0, 1, 1);
   --danger: #c0392b; --danger-soft: #fbe9e7; --ok: #2e8b57; --ok-soft: #e6f4ec; --warn: #a86f12; --warn-soft: #fdf3e3;
 }
 * { box-sizing: border-box; }
@@ -150,7 +152,7 @@ button.small-btn.warn { background: var(--warn-soft); border-color: #f1d9ad; col
 
 /* ---- 下から出る画面（パソコンでは真ん中） ---- */
 .overlay { position: fixed; inset: 0; background: rgba(15, 22, 30, .35); z-index: 40; }
-.bsheet { position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; max-height: 86vh; overflow: auto; background: var(--white); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, .18); padding: 0 16px calc(20px + env(safe-area-inset-bottom)); animation: sheet-up .3s cubic-bezier(.32, .72, 0, 1); }
+.bsheet { position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; max-height: 86vh; overflow: auto; background: var(--white); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, .18); padding: 0 16px calc(20px + env(safe-area-inset-bottom)); animation: sheet-up var(--mo-in) var(--mo-ease); }
 .bsheet .grab { width: 40px; height: 4px; border-radius: 4px; background: #d3dae2; margin: 8px auto 2px; }
 .bsheet-head { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--white); padding: 6px 0 8px; z-index: 1; }
 .bsheet-head strong { font-size: 16px; }
@@ -294,9 +296,9 @@ form.rec > textarea { margin: 8px 0; }
 .panel { position: fixed; z-index: 41; background: var(--white); display: flex; flex-direction: column; visibility: hidden; }
 .panel.open { visibility: visible; }
 .panel.bottom { left: 0; right: 0; bottom: 0; max-height: 82vh; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, .18); transform: translateY(100%); }
-.panel.bottom.open { transform: none; animation: sheet-up .3s cubic-bezier(.32, .72, 0, 1); }
+.panel.bottom.open { transform: none; animation: sheet-up var(--mo-in) var(--mo-ease); }
 .panel.left { top: 0; bottom: 0; left: 0; width: min(400px, 88vw); box-shadow: 8px 0 30px rgba(0, 0, 0, .18); transform: translateX(-100%); }
-.panel.left.open { transform: none; animation: drawer-in .3s cubic-bezier(.32, .72, 0, 1); }
+.panel.left.open { transform: none; animation: drawer-in var(--mo-in) var(--mo-ease); }
 .panel.still { animation: none; }
 @keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
 .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--line); }
@@ -319,11 +321,11 @@ form.rec > textarea { margin: 8px 0; }
 .panel .rec-label span { white-space: normal; }
 /* ---- 記録: 2人同時の授業の切り替え（上の真ん中、Chat/Work のような形） ---- */
 .seg2 { position: relative; display: flex; width: fit-content; max-width: 100%; margin: 8px auto 0; background: #eef1f4; border-radius: 999px; padding: 3px; gap: 2px; }
-.seg2 button { position: relative; z-index: 1; transition: color .25s; border: 0; background: none; border-radius: 999px; padding: 6px 16px; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.seg2 button { position: relative; z-index: 1; transition: color var(--mo-in); border: 0; background: none; border-radius: 999px; padding: 6px 16px; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .seg2 button.on { background: var(--white); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, .1); }
 .seg2 .ok { color: var(--ok); }
 /* 丸い背景が滑る（ヌルっと）。測り終わるまでは押されたボタン自身に背景を付けておく */
-.seg2 .ind { position: absolute; top: 3px; bottom: 3px; left: 3px; width: 0; border-radius: 999px; background: var(--white); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); opacity: 0; transition: transform .32s cubic-bezier(.32, .72, 0, 1), width .32s cubic-bezier(.32, .72, 0, 1); }
+.seg2 .ind { position: absolute; top: 3px; bottom: 3px; left: 3px; width: 0; border-radius: 999px; background: var(--white); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); opacity: 0; transition: transform var(--mo-in) var(--mo-ease), width var(--mo-in) var(--mo-ease); }
 .seg2.ready .ind { opacity: 1; }
 .seg2.ready button.on { background: none; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .seg2 .ind { transition: none; } }
@@ -394,43 +396,44 @@ body.focus main { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 }
 /* ---- 動き（全体）: 画面の移り変わり・閉じる動き・選んだ日・押したときの手応え。「視差効果を減らす」では付けない ---- */
 html { -webkit-tap-highlight-color: transparent; }
-.overlay, .panel-overlay.open { animation: fade-in .25s ease-out; }
+.overlay, .panel-overlay.open { animation: fade-in var(--mo-in) var(--mo-ease); }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes sheet-down { to { transform: translateY(100%); } }
 @keyframes drawer-out { to { transform: translateX(-100%); } }
-.bsheet.closing, .panel.bottom.closing { animation: sheet-down .21s cubic-bezier(.4, 0, 1, 1) forwards; }
-.panel.left.closing { animation: drawer-out .21s cubic-bezier(.4, 0, 1, 1) forwards; }
-.overlay.closing, .panel-overlay.closing { animation: fade-out .21s ease-in forwards; }
+.bsheet.closing, .panel.bottom.closing { animation: sheet-down var(--mo-out) var(--mo-ease-out) forwards; }
+.panel.left.closing { animation: drawer-out var(--mo-out) var(--mo-ease-out) forwards; }
+.overlay.closing, .panel-overlay.closing { animation: fade-out var(--mo-out) var(--mo-ease-out) forwards; }
 @media (min-width: 720px) {
-  .bsheet, .panel.bottom.open { animation: pop-in .22s cubic-bezier(.32, .72, 0, 1); }
-  .bsheet.closing, .panel.bottom.closing { animation: fade-out .18s ease-in forwards; }
+  .bsheet, .panel.bottom.open { animation: pop-in var(--mo-in) var(--mo-ease); }
+  .bsheet.closing, .panel.bottom.closing { animation: fade-out var(--mo-out) var(--mo-ease-out) forwards; }
 }
 @keyframes pop-in { from { opacity: 0; transform: translate(-50%, -48%) scale(.97); } to { opacity: 1; transform: translate(-50%, -50%); } }
-#app.fade-in { animation: fade-in .25s ease-out; } /* 中に画面に固定の部品があるので、ずらさず濃さだけ */
+#app.fade-in { animation: fade-in var(--mo-in) var(--mo-ease); } /* 中に画面に固定の部品があるので、ずらさず濃さだけ */
 @keyframes content-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.sch-day.enter { animation: content-in .3s cubic-bezier(.32, .72, 0, 1); }
-.month2 .cell.sel.enter { animation: sel-in .32s cubic-bezier(.32, .72, 0, 1); }
+.sch-day.enter { animation: content-in var(--mo-in) var(--mo-ease); }
+.month2 .cell.sel.enter { animation: sel-in var(--mo-in) var(--mo-ease); }
 @keyframes sel-in { from { background: transparent; box-shadow: inset 0 0 0 0 var(--primary); } }
 .rows .todo, .rec-row, .lesson, button, a.btn, .day-band { transition: background-color .15s, transform .12s; }
 .rows .todo:active, .rec-row:active, .lesson:active, .day-band:active { background: #eef2f6; }
 button:active:not(:disabled), a.btn:active { transform: scale(.97); }
-.notice { animation: fade-in .25s ease-out; }
-.slider-track .fill { transition: width .22s cubic-bezier(.32, .72, 0, 1); }
+.notice { animation: fade-in var(--mo-in) var(--mo-ease); }
+.slider-track .fill { transition: width var(--mo-in) var(--mo-ease); }
 /* 画面の移り変わり（対応しているブラウザだけ）: 上の帯と下のメニューは動かさず、中身だけ */
 @supports (view-transition-name: none) {
   #app { view-transition-name: page; }
   .top { view-transition-name: topbar; }
   /* view-transition-name で #app は別の重なりの層になり、中の下から出る画面が上の帯（.top）の下に隠れる。開いているあいだは #app を帯より上に（2026-10-29 本人「モーダル上部が見切れている」） */
   #app:has(.overlay, .bsheet, .panel.open, .panel-overlay.open) { position: relative; z-index: 20; }
-  ::view-transition-old(page), ::view-transition-new(page) { animation-duration: .34s; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
+  ::view-transition-old(page), ::view-transition-new(page), ::view-transition-old(topbar), ::view-transition-new(topbar) { animation-duration: var(--mo-in); animation-timing-function: var(--mo-ease); }
+  ::view-transition-old(page), ::view-transition-old(topbar) { animation-duration: var(--mo-out); animation-timing-function: var(--mo-ease-out); }
+  html[data-nav="push"]::view-transition-old(page), html[data-nav="pop"]::view-transition-old(page) { animation-duration: var(--mo-in); animation-timing-function: var(--mo-ease); } /* 奥へ・戻るは前の画面も一緒に滑る */
   html[data-nav="push"]::view-transition-new(page) { animation-name: vt-in-right; }
   html[data-nav="push"]::view-transition-old(page) { animation-name: vt-out-left; }
   html[data-nav="pop"]::view-transition-new(page) { animation-name: vt-in-left; }
   html[data-nav="pop"]::view-transition-old(page) { animation-name: vt-out-right; }
   html[data-nav="tab"]::view-transition-new(page), html[data-nav="fade"]::view-transition-new(page) { animation-name: vt-fade-in; }
-  html[data-nav="tab"]::view-transition-old(page), html[data-nav="fade"]::view-transition-old(page) { animation-name: vt-fade-out; animation-duration: .2s; }
-  ::view-transition-old(topbar), ::view-transition-new(topbar) { animation-duration: .25s; }
+  html[data-nav="tab"]::view-transition-old(page), html[data-nav="fade"]::view-transition-old(page) { animation-name: vt-fade-out; }
 }
 @keyframes vt-in-right { from { transform: translateX(100%); } }
 @keyframes vt-out-left { to { transform: translateX(-28%); opacity: .4; } }

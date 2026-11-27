@@ -5,6 +5,7 @@ import { openAgreementDocument } from '/assets/v2/agreement-document.js?v=202610
 // スタッフの画面（作り直し v2、1段目）。ログイン・最初の設定・招待・再設定・アカウント・スタッフの管理。
 // 2段目: 家族と生徒・移行の準備。3段目: 予定。4段目: 記録。5段目: 計画・請求（staff/billing.js）。6段目: 成績（staff/grades.js）。7段目: 給与（staff/payroll.js）。切り替えまでは今の管理画面（/kanri/）を使う。
 import { call, session, esc } from '/assets/v2/api.js';
+import { moveView, isMoving } from '/assets/v2/motion.js?v=20261127-motion';
 import { familiesPage, familyDetailPage, familyBar, familiesBar, familiesSubmit, familiesClick, familiesInput, resetFamilies, leaveFamilies } from '/staff/families.js?v=20261127-famnames';
 import { schedulePage, scheduleSubmit, scheduleClick, resetSchedule, schedulePick, scheduleCreateChange } from '/staff/schedule.js?v=20261127-profile';
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261124-noauto';
@@ -262,7 +263,7 @@ function render() {
   const wasLoading = /^\s*読み込んでいます/.test(app.textContent || '');
   app.innerHTML = h;
   restoreEmployment();
-  if (wasLoading && !/^\s*読み込んでいます/.test(app.textContent || '')) fadeIn();
+  if (wasLoading && !/^\s*読み込んでいます/.test(app.textContent || '') && !isMoving()) fadeIn(); // 移り変わりの途中なら、その動きで出る（2 段にしない）
   renderBack(r);
   app.querySelectorAll('textarea.grow').forEach(grow);
   const now = app.querySelector('.bsheet, .panel.open');
@@ -384,12 +385,7 @@ window.addEventListener('hashchange', () => {
   lastPage = pg;
   if (!['invite', 'reset'].includes(route().page)) inviteInfo = null; leaveFamilies(); leaveExtras(); leaveRecords(pg); leaveGrades(); leaveBilling(); leavePayroll(); say(''); moveTo(navKind); });
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-function moveTo(kind) {
-  if (!kind || !document.startViewTransition || reduced()) { render(); if (kind) fadeIn(); return; }
-  document.documentElement.dataset.nav = kind;
-  const vt = document.startViewTransition(() => render());
-  vt.finished.finally(() => { delete document.documentElement.dataset.nav; });
-}
+function moveTo(kind) { if (!moveView(app, kind, render) && kind) fadeIn(); } // assets/v2/motion.js
 // 中身をふわっと出す（読み込みが終わったとき・画面の移り変わりが使えないとき）
 function fadeIn() { if (reduced()) return; app.classList.remove('fade-in'); void app.offsetWidth; app.classList.add('fade-in'); }
 app.addEventListener('animationend', ev => { if (ev.target === app) app.classList.remove('fade-in'); });
