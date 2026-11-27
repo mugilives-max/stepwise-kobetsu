@@ -51,8 +51,10 @@ function homeWeek(ctx, day) {
 }
 // 上の帯の右にポスト（提出箱）。押すとファイルを選んでそのまま提出箱へ。振り分け待ちがあれば件数の印（2026-11-27 本人「ポストのアイコンにして、画面の上の方に」）
 const POST_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9.5C2 7 4 5 6.5 5H18c2.2 0 4 1.8 4 4v8Z"/><path d="M15 9h3v2"/><path d="M6.5 5C9 5 11 7 11 9.5V17a2 2 0 0 1-2 2"/><path d="M6 10h1"/></svg>'; // 郵便受け（Lucide の mailbox。ISC）
-const postButton = n => `<label class="ibtn post-btn" title="提出箱にファイルを入れる" aria-label="提出箱にファイルを入れる${n ? `（振り分け待ち ${n}件）` : ''}">${POST_ICON}${n ? `<span class="post-n">${n}</span>` : ''}<input type="file" accept="image/*,application/pdf" multiple data-inbox="1" hidden></label>`;
-export const todayBar = () => today && today.today ? { title: 'ホーム', sub: '', right: postButton(today.inbox || 0) } : null;
+// 事務員から（お願い・提出箱・日誌）はポストにまとめる（2026-11-27 本人「事務員からも、ポストのマークに統合」）。押すと #clerk。件数はお願いと振り分け待ちの合計
+const postButton = (asks, inbox) => { const n = asks + inbox, what = [asks ? `お願い ${asks}件` : '', inbox ? `提出箱 振り分け待ち ${inbox}件` : ''].filter(Boolean).join('・');
+  return `<a class="ibtn post-btn" href="#clerk" title="事務員から${what ? '（' + what + '）' : ''}" aria-label="事務員から${what ? '（' + what + '）' : ''}">${POST_ICON}${n ? `<span class="post-n">${n}</span>` : ''}</a>`; };
+export const todayBar = () => today && today.today ? { title: 'ホーム', sub: '', right: postButton((today.clerk || []).length, today.inbox || 0) } : null;
 // 対応することのアイコン（種類ごと）
 const TODO_ICON = { requests: ['mail', '#d0533c'], records: ['comment', '#2f6fde'], handover: ['memo', '#138a8a'], homework: ['homework', '#7b4fd6'], sheets: ['file', '#2e9b5f'], tests: ['accuracy', '#e0a100'], fees: ['yen', '#c0392b'], plans: ['plan', '#5b6672'], effects: ['mail', '#c0392b'] };
 const ALERT_ICON = '<path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.2v.3"/>';
@@ -115,14 +117,7 @@ export function todayPage(ctx, me) {
   const alerts = t.alerts || [];
   if (alerts.length) L += `<section class="ha-sec" aria-labelledby="ha-alert">${head('ha-alert', 'アラート', alerts.length, '', true)}<div class="ha-box ha-alert">` + alerts.map(x =>
     `<a class="ha-row" href="${esc(x.key === 'unpublished' && x.lessonIds && x.lessonIds.length ? '#schedule/publish=' + x.lessonIds.join(',') : x.link)}"><span class="ha-tag">${esc(x.label)}</span><span class="b"><span class="t">${mdw(x.date)} ${esc(x.start)}　${esc(x.studentNames.join('・'))}</span>${x.detail ? `<span class="d">${esc(x.detail)}</span>` : ''}</span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
-  // 事務員から（docs/CLERK.md 5 章）: 種類ごとに 1 行（2026-11-27 本人「長すぎる。表示の仕方を考える必要がある」）。
-  // 行は 種類の名前・件数・中身の短い一覧（1 行で切る）。押すと「事務員から」の画面（#clerk）で、題・おすすめ・経緯と ✓
-  // 提出箱（cf/v2/inbox.mjs。2026-11-27 本人「ファイルの取り込みや名前付けも事務員に」）: 写真・PDF を入れるだけ。名前付けと生徒・種類への振り分けは事務員
-  // 提出箱は行にしない: 見出しの右に小さなボタン（2026-11-27 本人「こんなスペースいらない。ただ押してファイルアップロードするだけ」）。振り分け待ちがあるときだけ、その件数を横に
-  const asks = t.clerk || [], inboxSide = t.inbox ? `<span class="ha-head-r"><a href="#clerk/inbox">提出箱 振り分け待ち ${t.inbox}件</a></span>` : ''; // 入れるのは上の帯のポストから
-  const groups = clerkGroups(asks);
-  if (groups.length || t.inbox) R += `<section class="ha-sec" aria-labelledby="ha-clerk">${head('ha-clerk', '事務員から', asks.length, inboxSide)}${groups.length ? '<div class="ha-box">' : ''}`
-    + groups.map(g => `<a class="ha-row" href="#clerk"><span class="b"><span class="t">${g.label}<span class="ha-n">${g.items.length}件</span></span><span class="d one">${esc(g.items.map(shortTitle).join('・'))}</span></span><span class="go" aria-hidden="true">›</span></a>`).join('') + (groups.length ? '</div>' : '') + '</section>';
+  // 事務員から: ホームには出さない。上の帯のポストから（件数の丸つき）
   // 対応すること: 名前と件数のタイル。何もなければ枠ごと出さない
   const total = t.todo.reduce((n, x) => n + x.count, 0);
   if (t.todo.length) R += `<section class="ha-sec" aria-labelledby="ha-todo">${head('ha-todo', '対応すること', total)}<div class="ha-tiles">`

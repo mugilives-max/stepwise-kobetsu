@@ -11,7 +11,7 @@ import { schedulePage, scheduleSubmit, scheduleClick, resetSchedule, schedulePic
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261124-noauto';
 import { plansPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261127-famtab';
 import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261127-labels';
-import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep } from '/staff/home.js?v=20261127-prepcount';
+import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep } from '/staff/home.js?v=20261127-clerkpost';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-tests';
 import { payrollPage, ratesPage, payrollSubmit, payrollClick, payrollPrint, resetPayroll, leavePayroll, sampleStatementHtml } from '/staff/payroll.js?v=20261124-noauto';
@@ -364,7 +364,6 @@ document.addEventListener('click', ev => {
   });
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { const x = app.querySelector('.bsheet-head button.icon, .panel.open .panel-head button.icon'); if (x) x.click(); } });
-document.querySelector('.top').addEventListener('change', ev => { if (ev.target.dataset && ev.target.dataset.inbox) inboxChange(ctx, ev.target); }); // 上の帯のポスト（提出箱）
 app.addEventListener('change', ev => { if (ev.target.dataset && ev.target.dataset.inbox) { inboxChange(ctx, ev.target); return; } if (ev.target.dataset && (ev.target.dataset.tsPick || ev.target.dataset.tsGrade) && testsInput(ctx, ev.target)) return; scheduleCreateChange(ev.target); if(ev.target.closest('form[data-form^="bank-"]'))captureBank(); if (ev.target.closest('form[data-form^="em-"],form[data-form^="wk-"]')) captureEmployment(); if (ev.target.dataset && ev.target.dataset.slider) sliderInput(ev.target); if (ev.target.dataset && ev.target.dataset.pick) { billingPick(ev.target.dataset.pick, ev.target.checked); render(); return; } if (ev.target.dataset && ev.target.dataset.hpick) { schedulePick(ev.target.dataset.hpick, ev.target.checked); render(); return; } if (ev.target.type === 'file' && ev.target.closest('form[data-form=gr-attach]')) ev.target.closest('form').requestSubmit(); }); // 押しただけのときは change だけ来ることがある。成績票をつける: 選んだらすぐ送る
 app.addEventListener('input', ev => { if(ev.target.closest('form[data-form^="bank-"]'))captureBank(); if (ev.target.closest('form[data-form^="em-"],form[data-form^="wk-"]')) captureEmployment(); if (route().page === 'record') soonAutosave(); if (ev.target.classList && ev.target.classList.contains('grow')) grow(ev.target); if (ev.target.dataset && ev.target.dataset.slider) return sliderInput(ev.target); const n = ev.target.dataset && ev.target.dataset.input; if (n && !studentsInput(ctx, n, ev.target)) familiesInput(ctx, n, ev.target); });
 window.addEventListener('hashchange', () => {

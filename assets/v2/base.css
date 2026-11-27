@@ -489,7 +489,7 @@ body.has-bar .top .in { flex-wrap: nowrap; min-height: 52px; }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .pill.red { background: var(--danger-soft); color: var(--danger); }
 .bar-right .ibtn { width: 36px; height: 36px; }
-/* 上の帯のポスト（提出箱。2026-11-27）: PC ではメニューの右端、スマホでは帯の右。振り分け待ちの件数は右上の丸 */
+/* 上の帯のポスト（事務員から。2026-11-27）: PC ではメニューの右端、スマホでは帯の右。振り分け待ちの件数は右上の丸 */
 .bar-right:has(.post-btn) { order: 10; }
 .post-btn { position: relative; cursor: pointer; }
 .post-btn:hover { background: var(--soft); }
