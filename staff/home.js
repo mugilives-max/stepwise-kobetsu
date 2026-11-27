@@ -45,6 +45,19 @@ function todayBand(esc, t) {
     + (next ? `<a class="ha-stat" href="#schedule/day=${next.date}"><small>次の授業${next.date === t.today ? '' : '（明日）'}</small><span class="nx">${esc(next.start)}　${who}</span></a>` : '')
     + '</div></section>';
 }
+// 事務員のお願いの種類（noteKey の頭。docs/CLERK.md 4 章）。代表がすることで分ける
+const CLERK_GROUPS = [
+  ['schedule', '日程の調整', ['unconfirmed', 'teacher-off', 'reschedule', 'past-unsettled']],
+  ['check', '確かめること', ['unpublished', 'overlap', 'memo-consecutive']],
+  ['exam', 'テストの結果待ち', ['exam-pending']],
+];
+function clerkGroups(asks) {
+  const out = CLERK_GROUPS.map(([id, label]) => ({ id, label, items: [] })), other = { id: 'other', label: 'そのほか', items: [] };
+  for (const x of asks) { const k = String(x.key || '').split(':')[0], i = CLERK_GROUPS.findIndex(g => g[2].includes(k)); (i < 0 ? other : out[i]).items.push(x); }
+  return out.concat(other).filter(g => g.items.length);
+}
+// 題の頭（「：」の前。「アラート：」は外す）
+const shortTitle = x => { const parts = String(x.title || '').split(/[：:]/).map(v => v.trim()).filter(Boolean); const t = parts[0] === 'アラート' && parts[1] ? parts[1] : parts[0] || ''; return t.replace(/（[^）]*）$/, '') || t; };
 const head = (id, title, count, extra = '', shu = false) => `<div class="ha-head"><h2 id="${id}">${title}</h2>${count ? `<span class="c${shu ? ' shu' : ''}">${count}件</span>` : ''}${extra}</div>`;
 
 export function todayPage(ctx, me) {
@@ -58,12 +71,11 @@ export function todayPage(ctx, me) {
   const alerts = t.alerts || [];
   if (alerts.length) h += `<section class="ha-sec" aria-labelledby="ha-alert">${head('ha-alert', 'アラート', alerts.length, '', true)}<div class="ha-box ha-alert">` + alerts.map(x =>
     `<a class="ha-row" href="${esc(x.key === 'unpublished' && x.lessonIds && x.lessonIds.length ? '#schedule/publish=' + x.lessonIds.join(',') : x.link)}"><span class="ha-tag">${esc(x.label)}</span><span class="b"><span class="t">${mdw(x.date)} ${esc(x.start)}　${esc(x.studentNames.join('・'))}</span>${x.detail ? `<span class="d">${esc(x.detail)}</span>` : ''}</span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
-  // 事務員から（docs/CLERK.md 5 章）: AI の事務員が代表に決めてほしいこと。行を押すと対象の画面へ、右の ✓ で済み。日誌は見出しの右から
+  // 事務員から（docs/CLERK.md 5 章）: 種類ごとに 1 行（2026-11-27 本人「長すぎる。表示の仕方を考える必要がある」）。
+  // 行は 種類の名前・件数・中身の短い一覧（1 行で切る）。押すと「事務員から」の画面（#clerk）で、題・おすすめ・経緯と ✓
   const asks = t.clerk || [];
-  if (asks.length) h += `<section class="ha-sec" aria-labelledby="ha-clerk">${head('ha-clerk', '事務員から', asks.length, '<a href="#clerk">日誌 ›</a>')}<div class="ha-box">` + asks.map(x => {
-    // ホームは題とおすすめだけ（2026-11-27 本人「事務員からを短く」）。経緯（body）は日誌に。行を押すと対象の画面へ、対象がなければ日誌へ
-    const inner = `<span class="t clamp2">${esc(x.title)}</span>${x.recommend ? `<span class="rec clamp2">→ ${esc(x.recommend)}</span>` : ''}`;
-    return `<div class="ha-row"><a class="b" href="${esc(x.link || '#clerk')}">${inner}</a><button class="ha-check" data-action="clerk-done" data-id="${esc(x.id)}" aria-label="済みにする"${ctx.dis()}>${CHECK}</button></div>`; }).join('') + '</div></section>';
+  if (asks.length) h += `<section class="ha-sec" aria-labelledby="ha-clerk">${head('ha-clerk', '事務員から', asks.length)}<div class="ha-box">`
+    + clerkGroups(asks).map(g => `<a class="ha-row" href="#clerk"><span class="b"><span class="t">${g.label}<span class="ha-n">${g.items.length}件</span></span><span class="d one">${esc(g.items.map(shortTitle).join('・'))}</span></span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
   // 対応すること: 名前と件数のタイル。何もなければ枠ごと出さない
   const total = t.todo.reduce((n, x) => n + x.count, 0);
   if (t.todo.length) h += `<section class="ha-sec" aria-labelledby="ha-todo">${head('ha-todo', '対応すること', total)}<div class="ha-tiles">`
@@ -75,6 +87,7 @@ export function todayPage(ctx, me) {
 
 export async function todayClick(ctx, a, b) {
   if (a === 'hwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return true; }
+  if (a === 'clerk-tab') { clerkTab = b.dataset.tab === 'log' ? 'log' : 'asks'; return true; }
   if (a === 'clerk-done') {
     const r = await ctx.call('clerk/notes/close', { ids: [b.dataset.id], status: 'done' });
     if (r.ok) { today = null; clerkLog = null; ctx.render(); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
@@ -87,15 +100,24 @@ export async function todayClick(ctx, a, b) {
 let clerkLog = null;
 export function resetClerk() { clerkLog = null; }
 const KIND_LABEL = { did: 'やったこと', ask: '確認' }, STATUS_LABEL = { open: '未済', done: '済み', dismissed: '見送り' };
+let clerkTab = 'asks';
 export function clerkPage(ctx) {
   const { esc } = ctx;
   if (!clerkLog) { clerkLog = { loading: true }; ctx.call('clerk/notes/list', { days: 14 }).then(r => { clerkLog = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
   if (clerkLog.loading) return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
   if (clerkLog.error) return `<p class="notice error">${esc(clerkLog.error)}</p>`;
-  const log = clerkLog.log || [];
-  if (!log.length) return ctx.notice() + '<p class="small" style="margin-top:20px">この 14 日の日誌はありません。</p>';
+  const asks = clerkLog.asks || [], log = clerkLog.log || [];
+  let h = ctx.notice() + `<div class="seg" style="margin-top:12px"><a href="javascript:void 0" data-action="clerk-tab" data-tab="asks" class="${clerkTab === 'asks' ? 'on' : ''}">お願い ${asks.length}</a><a href="javascript:void 0" data-action="clerk-tab" data-tab="log" class="${clerkTab === 'log' ? 'on' : ''}">日誌</a></div>`;
+  if (clerkTab === 'asks') {
+    if (!asks.length) return h + '<p class="small" style="margin-top:20px">事務員からのお願いはありません。</p>';
+    // 種類ごとに見出し。1 件ずつ 題・→ おすすめ・経緯（小さく）。行を押すと対象の画面へ、右の ✓ で済み
+    return h + '<div class="home-a" style="padding-top:8px">' + clerkGroups(asks).map(g => `<section class="ha-sec">${head('cg-' + g.id, g.label, g.items.length)}<div class="ha-box">` + g.items.map(x => {
+      const inner = `<span class="t">${esc(x.title)}</span>${x.recommend ? `<span class="rec">→ ${esc(x.recommend)}</span>` : ''}${x.body ? `<span class="d small" style="white-space:pre-wrap;margin-top:4px">${esc(x.body)}</span>` : ''}`;
+      return `<div class="ha-row">${x.link ? `<a class="b" href="${esc(x.link)}">${inner}</a>` : `<span class="b">${inner}</span>`}<button class="ha-check" data-action="clerk-done" data-id="${esc(x.id)}" aria-label="済みにする"${ctx.dis()}>${CHECK}</button></div>`; }).join('') + '</div></section>').join('') + '</div>';
+  }
+  if (!log.length) return h + '<p class="small" style="margin-top:20px">この 14 日の日誌はありません。</p>';
   const when = v => { const d = new Date(Date.parse(v) + 9 * 3600e3).toISOString(); return mdw(d.slice(0, 10)) + ' ' + d.slice(11, 16); };
-  return ctx.notice() + '<div class="group">' + log.map(x => `<div class="lrow"><span class="t">${when(x.createdAt).split(' ')[1]}<small>${esc(when(x.createdAt).split(' ')[0])}</small></span>
+  return h + '<div class="group">' + log.map(x => `<div class="lrow"><span class="t">${when(x.createdAt).split(' ')[1]}<small>${esc(when(x.createdAt).split(' ')[0])}</small></span>
     <${x.link ? `a href="${esc(x.link)}"` : 'span'} class="b" style="white-space:normal"><span class="nm"><strong>${esc(x.title)}</strong></span>${x.body ? `<small style="display:block;white-space:pre-wrap">${esc(x.body)}</small>` : ''}${x.recommend ? `<small style="display:block;font-weight:600">→ ${esc(x.recommend)}</small>` : ''}
     <span class="tags"><small class="muted">${KIND_LABEL[x.kind] || ''}</small>${x.kind === 'ask' ? `<small class="muted">${STATUS_LABEL[x.status] || ''}</small>` : ''}</span></${x.link ? 'a' : 'span'}></div>`).join('') + '</div>';
 }
