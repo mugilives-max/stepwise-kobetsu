@@ -15,7 +15,30 @@ export function weekLessons(x, w = {}) {
   return (w.off ? w.lessons || [] : [...x.past, ...x.upcoming]).filter(l => days.includes(l.date) && ACTIVE.includes(l.status) && !seen.has(l.id) && seen.add(l.id))
     .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
 }
-const weekName = off => off === 0 ? '今週' : off === -1 ? '先週' : off === 1 ? '来週' : `${Math.abs(off)}週間${off < 0 ? '前' : '後'}`;
+export const weekName = off => off === 0 ? '今週' : off === -1 ? '先週' : off === 1 ? '来週' : `${Math.abs(off)}週間${off < 0 ? '前' : '後'}`;
+// 週の頭の ‹ 日付 › （act は押したときの名前。生徒の画面は wk-move、ホームは hwk-move）
+function weekBar(days, off, act) {
+  const move = (n, mark, label) => `<button type="button" class="wk-go" data-action="${act}" data-n="${n}" aria-label="${label}">${mark}</button>`;
+  return `<div class="wk-bar">${move(-1, '‹', '1週間前')}<div class="wk-range"><b>${md(days[0])}〜${md(days[6])}</b>${off ? `<button type="button" class="small-btn" data-action="${act}" data-n="0">今週</button>` : ''}</div>${move(1, '›', '1週間後')}</div>`;
+}
+
+// スタッフのホームの「今週の授業」（2026-11-27 本人「この一週間のカレンダーをスタッフのホームにも」）。教室の全員の授業を同じ 7 日のカレンダーに置く。
+// 同じ時刻の授業は 1 つにまとめ、月の予定表と同じ短い名前（姓。同じ姓がいれば名）を並べる。講師は自分の担当だけ（API schedule/staff/range）
+export function classWeekBox(esc, today, w = {}) {
+  const off = w.off || 0, days = weekDates(today, off);
+  const students = w.students || [], fam = {};
+  students.forEach(s => { const f = s.name.split(' ')[0]; fam[f] = (fam[f] || 0) + 1; });
+  const short = Object.fromEntries(students.map(s => { const [f, g] = s.name.split(' '); return [s.id, fam[f] > 1 && g ? g : f]; }));
+  const list = (w.lessons || []).filter(l => days.includes(l.date) && ACTIVE.includes(l.status)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  const groups = []; for (const l of list) { const g = groups.find(x => x.date === l.date && x.start === l.start); if (g) g.items.push(l); else groups.push({ date: l.date, start: l.start, items: [l] }); }
+  const open = list.filter(tentative).length;
+  const chip = g => `<a class="wk-l${g.items.every(l => l.status === 'done') ? ' done' : g.items.some(tentative) ? ' tent' : ''}" href="#schedule"><b>${esc(g.start)}</b>${esc(g.items.map(l => short[l.studentId] || '').join('・'))}</a>`;
+  const day = (d, i) => `<div class="wk-d${d === today ? ' today' : ''}${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}"><div class="wk-h"><span>${WD[i]}</span>${md(d)}</div>${groups.filter(g => g.date === d).map(chip).join('')}</div>`;
+  const sum = w.error ? `<p class="notice error">${esc(w.error)}</p>` : !w.lessons ? '<p class="muted small">読み込んでいます…</p>'
+    : `<span class="wk-n"><strong>${list.length}</strong>コマ</span>${open ? `<span class="tag warn">調整中 ${open}</span>` : ''}`;
+  return `<div class="sec-title">${weekName(off)}の授業</div><div class="sheet wk"><div class="wk-sum">${sum}</div><div class="wk-cal">${weekBar(days, off, 'hwk-move')}<div class="wk-days">${days.map(day).join('')}</div></div></div>`;
+}
+
 export function weekBox(esc, x, w = {}) {
   const off = w.off || 0, days = weekDates(x.today, off), list = weekLessons(x, w), href = `#student=${encodeURIComponent(x.student.id)}/schedule`;
   const bySubject = {}; for (const l of list) bySubject[l.subject] = (bySubject[l.subject] || 0) + 1;
@@ -23,8 +46,7 @@ export function weekBox(esc, x, w = {}) {
   const chip = l => `<a class="wk-l${l.status === 'done' ? ' done' : tentative(l) ? ' tent' : ''}" href="${href}"><b>${esc(l.start)}</b>${esc(l.subject)}${l.kind && l.kind !== '通常' ? `<small>${esc(l.kind)}</small>` : ''}</a>`;
   const day = (d, i) => `<div class="wk-d${d === x.today ? ' today' : ''}${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}"><div class="wk-h"><span>${WD[i]}</span>${md(d)}</div>${list.filter(l => l.date === d).map(chip).join('')}</div>`;
   const next = off || list.some(l => l.date >= x.today && l.status !== 'done') ? null : x.upcoming.find(l => l.date > days[6]);
-  const move = (n, mark, label) => `<button type="button" class="wk-go" data-action="wk-move" data-n="${n}" aria-label="${label}">${mark}</button>`;
-  const bar = `<div class="wk-bar">${move(-1, '‹', '1週間前')}<div class="wk-range"><b>${md(days[0])}〜${md(days[6])}</b>${off ? '<button type="button" class="small-btn" data-action="wk-move" data-n="0">今週</button>' : ''}</div>${move(1, '›', '1週間後')}</div>`;
+  const bar = weekBar(days, off, 'wk-move');
   const sum = w.error ? `<p class="notice error">${esc(w.error)}</p>` : off && !w.lessons ? '<p class="muted small">読み込んでいます…</p>'
     : `<span class="wk-n"><strong>${list.length}</strong>コマ</span>${Object.entries(bySubject).map(([s, n]) => `<span class="wk-s">${esc(s)} <b>${n}</b></span>`).join('')}${open ? `<span class="tag warn">調整中 ${open}</span>` : ''}`;
   return `<h2>${weekName(off)}の授業</h2><div class="sheet wk"><div class="wk-sum">${sum}</div><div class="wk-cal">${bar}<div class="wk-days">${days.map(day).join('')}</div></div>${next ? `<p class="small muted wk-next">次の授業 ${md(next.date)} ${esc(next.start)} ${esc(next.subject)}</p>` : ''}</div>`;
