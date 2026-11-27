@@ -72,7 +72,7 @@ function studentInputs(esc, s) {
 
 export const familyBar = () => detail && detail.name ? { title: contractorOf(detail), sub: '契約者', right: '' } : { title: '契約者', sub: '', right: '' };
 // 契約者のページのタブ（2026-11-04 本人「各契約者のページの中にタブを作って、その中に『契約』を設置」）
-const FAM_TABS = [['basic', '基本情報'], ['contracts', '契約'], ['billing', '請求']]; // 請求（月謝の内訳・入金）は 2026-11-27 本人
+const FAM_TABS = [['basic', '契約者'], ['contracts', '契約書'], ['billing', '請求']]; // 請求（月謝の内訳・入金）は 2026-11-27 本人。名前も同じ日に「基本情報→契約者」「契約→契約書」
 export function familyDetailPage(ctx, id, tab = 'basic', kind = '') {
   const { esc } = ctx;
   if (!detail || detail.id !== id) { loadDetail(ctx, id); return '<p class="muted" style="margin-top:24px">読み込んでいます…</p>'; }
