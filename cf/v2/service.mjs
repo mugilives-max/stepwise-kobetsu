@@ -5,7 +5,7 @@ import { sha256Hex } from './util.mjs';
 
 export const SERVICE_READS = new Set([
   'students/list', 'students/hub', 'schedule/staff/range', 'home/today', 'monthly/overview',
-  'billing/month', 'billing/family', 'billing/plans/list', 'billing/fees/list',
+  'billing/month', 'billing/family', 'billing/plans/list', 'billing/fees/list', 'plans/usage',
   'records/pending', 'homework/reported', 'grades/overview', 'grades/student',
   'admin/families/list', 'admin/families/get', 'admin/effects/list', 'admin/terms/get','admin/backup/list','admin/conditions/get','admin/specials/get','admin/docs/sample',
 ]);
@@ -29,9 +29,9 @@ export async function serviceWriteActor(c, key) {
 }
 
 // 事務員（AI）の鍵（V2_CLERK_KEY。読み取り・書き込みの鍵とは別。docs/CLERK.md 6 章、2026-11-27）。
-// 通すのは CLERK_WRITES だけ: 下書きの保存・未送信の直し・読み戻し・お知らせのプレビュー（送らない）・日誌。メールが届く道・保護者のページに出す道は通さない。
+// 通すのは CLERK_WRITES だけ: 下書きの保存・未送信の直し・読み戻し・お知らせのプレビュー（送らない）・日誌・受講計画の下書き（新しい行だけ。docs/CLERK.md 4-9）。メールが届く道・保護者のページに出す道は通さない。
 // 対象の範囲は書き込みと同じ V2_SERVICE_WRITE_SCOPE。
-export const CLERK_WRITES = new Set(['mcp/lessons/save', 'mcp/lessons/fix', 'mcp/lessons/get', 'mcp/notices/preview', 'mcp/requests/get', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close']);
+export const CLERK_WRITES = new Set(['mcp/lessons/save', 'mcp/lessons/fix', 'mcp/lessons/get', 'mcp/notices/preview', 'mcp/requests/get', 'mcp/plans/draft', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close']);
 export async function serviceClerkActor(c, key) {
   const expected = String(c.env.V2_CLERK_KEY || '');
   if (expected.length < 32 || typeof key !== 'string' || !same(key, expected)) return null;

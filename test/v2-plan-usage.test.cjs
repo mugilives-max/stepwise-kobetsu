@@ -1,0 +1,98 @@
+'use strict';
+// 受講計画の使い具合と AI の下書き（cf/v2/plan-usage.mjs、docs/CLERK.md 4-9・4-10。2026-11-27）。生徒・宛先はすべて架空（example.invalid）。
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createV2 } = require('./helpers/v2-harness.cjs');
+
+const RKEY = 'r'.repeat(40), WKEY = 'w'.repeat(40), CKEY = 'c'.repeat(40);
+let seq = 0;
+async function world() {
+  const h = await createV2(); const auth = await h.owner();
+  h.env.V2_SERVICE_KEY = RKEY; h.env.V2_SERVICE_WRITE_KEY = WKEY; h.env.V2_CLERK_KEY = CKEY;
+  const fam = (await h.ok('admin/families/create', { auth, name: '【テスト】青木さん', email: 'aoki@example.invalid' })).family;
+  const kid = (await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '【テスト】青木', givenName: '一郎', grade: '中3', baseRate30: 1500 })).student;
+  const fam2 = (await h.ok('admin/families/create', { auth, name: '【テスト】井上さん', email: 'inoue@example.invalid' })).family;
+  const kid2 = (await h.ok('admin/students/create', { auth, familyId: fam2.id, familyName: '【テスト】井上', givenName: '花', grade: '中2' })).student;
+  h.clock = Date.parse('2026-11-22T00:00:00Z'); // 11/22 9:00（日本時間）。ここからは鍵で呼ぶ
+  h.agreeRule(kid.id, '2026-11'); // 合意済みの個別受講条件書: 90 分 4,500 円
+  const lesson = (date, subject, status, o = {}) => {
+    const t = '2026-11-01T00:00:00.000Z';
+    h.db2._sqlite.prepare("insert into lessons (id, studentId, date, start, minutes, subject, kind, status, askedAt, createdAt, updatedAt) values (?, ?, ?, '18:00', 90, ?, ?, ?, ?, ?, ?)")
+      .run('ls_t' + (++seq), kid.id, date, subject, o.kind || '通常', status, o.asked ? t : '', t, t);
+  };
+  const line = (subject, count, o = {}) => {
+    const t = '2026-11-01T00:00:00.000Z';
+    h.db2._sqlite.prepare("insert into planLines (id, studentId, subject, kind, startDate, endDate, count, minutes, fee, status, approvedCount, createdAt, updatedAt) values (?, ?, ?, '通常', ?, ?, ?, 90, 4500, ?, ?, ?, ?)")
+      .run('pl_t' + (++seq), kid.id, subject, o.from || '2026-11-01', o.to || '2026-11-30', count, o.status || 'draft', o.status === 'approved' ? count : null, t, t);
+  };
+  const read = (route, body = {}) => h.call(route, { ...body, serviceKey: RKEY });
+  const write = (route, body = {}) => h.call(route, { ...body, serviceWriteKey: WKEY });
+  const clerk = (route, body = {}) => h.call(route, { ...body, clerkKey: CKEY });
+  return { h, auth, kid, kid2, lesson, line, read, write, clerk };
+}
+
+test('usage: plan vs done+decided+asking+adjusting per subject; drafts apart; a balanced swap is spotted; past months are marked', async () => {
+  const { kid, lesson, line, read } = await world();
+  line('英語', 4); line('数学', 4);
+  lesson('2026-11-03', '英語', 'done'); lesson('2026-11-10', '英語', 'done'); lesson('2026-11-17', '英語', 'done');
+  lesson('2026-11-24', '英語', 'decided'); lesson('2026-11-28', '英語', 'proposed', { asked: true });
+  lesson('2026-11-05', '数学', 'done'); lesson('2026-11-12', '数学', 'done'); lesson('2026-11-26', '数学', 'proposed');
+  lesson('2026-11-29', '数学', 'held');
+  lesson('2026-11-14', '理科', 'done');
+  lesson('2026-11-15', '英語', 'rested'); lesson('2026-11-16', '英語', 'done', { kind: '体験' });
+  const r = await read('plans/usage', { month: '2026-11', studentId: kid.id });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const s = r.students[0];
+  const by = Object.fromEntries(s.rows.map(x => [x.subject, x]));
+  assert.deepEqual([by['英語'].plan, by['英語'].used, by['英語'].diff, by['英語'].flag], [4, 5, 1, 'over'], 'お休み・体験は数えない');
+  assert.deepEqual([by['英語'].done, by['英語'].decided, by['英語'].asking], [3, 1, 1]);
+  assert.deepEqual([by['数学'].plan, by['数学'].used, by['数学'].held, by['数学'].diff, by['数学'].flag], [4, 3, 1, -1, 'short'], '下書きは別に数え、差には入れない');
+  assert.deepEqual([by['理科'].plan, by['理科'].used, by['理科'].flag], [0, 1, 'noPlan']);
+  assert.equal(s.swap.suspected, true);
+  assert.deepEqual(s.swap.from, ['数学|通常']);
+  assert.equal(s.condition.fee, 4500);
+  for (const x of s.rows) assert.match(x.gapKey, /^[A-Za-z0-9._:-]{1,80}$/, '日誌の key に使える');
+  assert.notEqual(by['英語'].gapKey, by['数学'].gapKey);
+  assert.equal(s.past, false); assert.equal(s.daysLeft, 8);
+  const all = await read('plans/usage', { month: '2026-10' });
+  assert.equal(all.students[0].past, true, '過ぎた月');
+});
+
+test('draft: the clerk creates only missing lines at the agreed rate, never touches sent plans, never past months; no mail', async () => {
+  const { h, kid, lesson, line, clerk, write } = await world();
+  line('英語', 4, { from: '2026-12-01', to: '2026-12-31', status: 'proposed' });
+  lesson('2026-12-02', '数学', 'held'); lesson('2026-12-09', '数学', 'held');
+  const look = await clerk('mcp/plans/draft', { studentId: kid.id, month: '2026-12', dryRun: true });
+  assert.equal(look.ok, true, JSON.stringify(look));
+  assert.deepEqual(look.suggested.map(x => [x.subject, x.count, x.from]), [['数学', 2, 'lessons']], '案の材料: その月の授業');
+  const lines = [{ subject: '英語', count: 5, minutes: 90 }, { subject: '数学', count: 4, minutes: 60 }];
+  const dry = await clerk('mcp/plans/draft', { studentId: kid.id, month: '2026-12', lines, dryRun: true });
+  assert.deepEqual(dry.lines.map(x => [x.subject, x.action, x.fee]), [['英語', 'keep', 4500], ['数学', 'create', 3000]], '単価は条件書から按分。お知らせ済みは触らない');
+  assert.equal(h.rows("select count(*) n from planLines")[0].n, 1, 'dry_run は何も書かない');
+  const saved = await clerk('mcp/plans/draft', { studentId: kid.id, month: '2026-12', lines, requestId: 'plan-draft-0001' });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.equal(saved.saved, 1);
+  const row = h.rows("select * from planLines where subject = '数学'")[0];
+  assert.deepEqual([row.status, row.count, row.minutes, row.fee, row.startDate, row.endDate], ['draft', 4, 60, 3000, '2026-12-01', '2026-12-31']);
+  const again = await clerk('mcp/plans/draft', { studentId: kid.id, month: '2026-12', lines, requestId: 'plan-draft-0001' });
+  assert.equal(again.repeated, true, '同じ依頼はくり返さない');
+  // 事務員は下書きを直さない。会話（書き込みの鍵）は update で直せる
+  const up = [{ subject: '数学', count: 6, minutes: 60 }];
+  assert.equal((await clerk('mcp/plans/draft', { studentId: kid.id, month: '2026-12', lines: up, update: true, dryRun: true })).error.code, 'clerkNoUpdate');
+  const keep = await clerk('mcp/plans/draft', { studentId: kid.id, month: '2026-12', lines: up, dryRun: true });
+  assert.equal(keep.lines[0].action, 'keep');
+  const fixed = await write('mcp/plans/draft', { studentId: kid.id, month: '2026-12', lines: up, update: true, requestId: 'plan-draft-0002' });
+  assert.equal(fixed.ok, true, JSON.stringify(fixed));
+  assert.equal(h.rows("select count from planLines where subject = '数学'")[0].count, 6);
+  // 過ぎた月は作らない
+  assert.equal((await write('mcp/plans/draft', { studentId: kid.id, month: '2026-10', lines, dryRun: true })).error.code, 'pastMonth');
+  assert.equal(h.mails().filter(m => m.to === 'aoki@example.invalid').length, 0, '保護者にメールは届かない');
+});
+
+test('draft: no agreed rate means no draft; the read key cannot write', async () => {
+  const { kid2: kid, read, write } = await world();
+  const r = await write('mcp/plans/draft', { studentId: kid.id, month: '2026-12', lines: [{ subject: '英語', count: 4 }], dryRun: true });
+  assert.equal(r.lines[0].action, 'invalid');
+  assert.match(r.lines[0].problem, /単価が決まりません/);
+  assert.equal((await read('mcp/plans/draft', { studentId: kid.id, month: '2026-12', dryRun: true })).error.code, 'service');
+});
