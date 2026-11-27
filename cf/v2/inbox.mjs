@@ -49,6 +49,43 @@ async function fileItem(c, b, by) {
   return { filed: true, plan };
 }
 
+// 中身を base64 で返す（事務員が読む。READ_MAX まで）
+async function readFile(c, f) {
+  if (f.size > READ_MAX) return { fileId: f.id, name: f.name, mime: f.mime, size: f.size, tooLarge: true, message: `${Math.round(READ_MAX / 1024 / 1024)}MB を超えるので読めません。代表に、管理画面で開いて中身を教えてもらう` };
+  if (!c.env.FILES) fail('unavailable', 'ファイルの置き場所が使えません', 503);
+  const o = await c.env.FILES.get('f/' + f.id); if (!o) fail('notFound', 'ファイルの中身が見つかりません', 404);
+  const bytes = new Uint8Array(await new Response(o.body).arrayBuffer());
+  let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  await audit(c, 'fileRead', f.id, { by: c.clerk ? 'clerk' : c.serviceWrite ? 'service' : 'staff' });
+  return { fileId: f.id, name: f.name, mime: f.mime, size: f.size, note: f.note, base64: btoa(bin) };
+}
+
+// ---- 生徒のファイルの整理（2026-11-27 本人「今まで登録してきたファイルも命名が適当なので、適切なファイル名に整理してほしい」） ----
+// 対象は生徒のファイル: 学校の書類（資料）・振り分けた成績票（塾の中だけ）・成績票（保護者・生徒が送ったもの。名前だけ直す）。
+// 請求書・領収書・給与明細・契約の書面（システムが作る）と、受け取り箱の振り分け前は対象にしない
+const TIDY_WHERE = "f.status = 'ready' and f.studentId <> '' and ((f.category = 'other' and f.refType in ('schoolDoc', 'scoreSheetDraft')) or f.category = 'scoreSheet')";
+const TIDY_KIND = f => f.category === 'scoreSheet' ? '成績票（保護者・生徒も見られる）' : f.refType === 'scoreSheetDraft' ? '成績票（塾の中だけ）' : '学校の書類（塾の中だけ）';
+async function tidyFile(c, id) {
+  const f = await c.db.prepare(`select f.* from files f where f.id = ? and ${TIDY_WHERE}`).bind(String(id || '')).first();
+  if (!f) fail('notFound', '整理できるファイルが見つかりません（生徒の資料・成績票だけ）', 404);
+  return f;
+}
+async function listTidy(c, b) {
+  const sid = String(b.studentId || '');
+  const rows = (await c.db.prepare(`select f.id, f.name, f.note, f.mime, f.size, f.category, f.refType, f.uploadedByKind, f.createdAt, f.studentId, s.familyName, s.givenName, x.examId, e.series, e.name examName, e.date examDate
+    from files f join students s on s.id = f.studentId left join examFiles x on x.fileId = f.id left join exams e on e.id = x.examId where ${TIDY_WHERE}${sid ? ' and f.studentId = ?' : ''} order by s.familyKana, s.familyName, f.createdAt`).bind(...(sid ? [sid] : [])).all()).results;
+  return { files: rows.map(r => ({ fileId: r.id, name: r.name, note: r.note, mime: r.mime, size: r.size, kind: TIDY_KIND(r), uploadedBy: r.uploadedByKind, createdAt: r.createdAt, studentId: r.studentId, studentName: fullName(r), exam: r.examId ? { examId: r.examId, series: r.series, name: r.examName, date: r.examDate } : null })) };
+}
+async function renameFile(c, b, by) {
+  const f = await tidyFile(c, b.fileId);
+  const name = clean(b.name, 80); if (!name) fail('needName', '付ける名前を入れてください（例: 2026-11-08 北辰3年6回 成績票）');
+  const plan = { fileId: f.id, from: f.name, to: name, kind: TIDY_KIND(f) };
+  if (b.dryRun || name === f.name) return { dryRun: !!b.dryRun, unchanged: name === f.name, plan };
+  await c.db.prepare('update files set name = ?, updatedAt = ? where id = ?').bind(name, iso(c.now), f.id).run();
+  await audit(c, 'fileRename', f.id, { from: f.name, to: name, by });
+  return { renamed: true, plan };
+}
+
 export const inboxRoutes = {
   // 管理画面（代表）: 入れる。送るのは files/put（startUpload の鍵）
   'inbox/upload': async (c, b) => {
@@ -74,16 +111,15 @@ export const inboxRoutes = {
   'mcp/inbox/read': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const it = await openItem(c, b.fileId);
-    const f = await c.db.prepare('select * from files where id = ?').bind(it.fileId).first();
-    if (f.size > READ_MAX) return { fileId: f.id, name: f.name, mime: f.mime, size: f.size, tooLarge: true, message: `${Math.round(READ_MAX / 1024 / 1024)}MB を超えるので読めません。代表に、管理画面で開いて中身を教えてもらう` };
-    if (!c.env.FILES) fail('unavailable', 'ファイルの置き場所が使えません', 503);
-    const o = await c.env.FILES.get('f/' + f.id); if (!o) fail('notFound', 'ファイルの中身が見つかりません', 404);
-    const bytes = new Uint8Array(await new Response(o.body).arrayBuffer());
-    let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    await audit(c, 'inboxRead', f.id, { by: c.clerk ? 'clerk' : 'service' });
-    return { fileId: f.id, name: f.name, originalName: it.originalName, mime: f.mime, size: f.size, note: f.note, base64: btoa(bin) };
+    return { ...(await readFile(c, await c.db.prepare('select * from files where id = ?').bind(it.fileId).first())), originalName: it.originalName };
   },
   'mcp/inbox/file': async (c, b) => { await requireStaff(c, b, 'manager'); return fileItem(c, b, c.clerk ? 'clerk' : 'service'); },
+
+  // 生徒のファイルの整理: 一覧・中身を読む・名前を直す（事務員も。名前を直すだけで、見える範囲は変えない）
+  'files/rename': async (c, b) => { const me = await requireStaff(c, b, 'manager'); return renameFile(c, b, 'staff:' + me.id); },
+  'mcp/files/list': async (c, b) => { await requireStaff(c, b, 'manager'); return listTidy(c, b); },
+  'mcp/files/read': async (c, b) => { await requireStaff(c, b, 'manager'); return readFile(c, await tidyFile(c, b.fileId)); },
+  'mcp/files/rename': async (c, b) => { await requireStaff(c, b, 'manager'); return renameFile(c, b, c.clerk ? 'clerk' : 'service'); },
 };
 
 // ホームの件数（home/today）
