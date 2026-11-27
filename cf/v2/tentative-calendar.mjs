@@ -48,7 +48,8 @@ const nextDay = d => new Date(Date.parse(d + 'T00:00:00Z') + 86400e3).toISOStrin
 export function groupTests(tests) {
   const groups = new Map();
   for (const e of tests) {
-    const k = [e.title || 'テスト', e.date, e.dateTo || e.date, e.start || '', e.end || ''].join('|');
+    // テストの日程（test-sessions.mjs）につながるものは日程ごと。つながらないものは題名・日付・時刻が同じもの
+    const k = e.sessionId ? 'session|' + e.sessionId : [e.title || 'テスト', e.date, e.dateTo || e.date, e.start || '', e.end || ''].join('|');
     if (!groups.has(k)) groups.set(k, { title: e.title || 'テスト', date: e.date, dateTo: e.dateTo || e.date, start: e.start || '', end: e.end || '', members: [] });
     groups.get(k).members.push(e);
   }

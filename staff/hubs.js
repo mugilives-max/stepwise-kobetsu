@@ -42,6 +42,8 @@ export function monthlyPage(ctx) {
   if (!y.restricted) h += step('closing', 'payroll', '#2e9b5f', `支払日 ${md(y.payOn)}`, `${mon(y.month)}分の給与`, '#payroll',
     chips([['確定できる', y.ready, 'ok'], ['確かめること', y.check.length, 'danger'], ['支払い待ち', y.confirmed, 'warn'], ['支払い済み', y.paid, 'ok']]),
     issues(y.check) + unassigned);
+  // テストの日程（模試などを 1 回だけ登録して、受ける生徒を選ぶ。2026-11-27 本人）
+  h += `<section class="job"><a class="job-head" href="#tests">${ibox('calendar', '#7a5bd6', 'テストの日程')}<span class="v"><span class="lbl">テストの日程</span><small>北辰・英検など</small></span><span></span><span class="go">›</span></a></section>`;
   return h;
 }
 

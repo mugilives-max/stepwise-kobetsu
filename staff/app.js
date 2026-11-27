@@ -11,7 +11,8 @@ import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetR
 import { plansPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261127-famtab';
 import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261127-inbox';
 import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange } from '/staff/home.js?v=20261127-inbox';
-import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-oneline';
+import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
+import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-tests';
 import { payrollPage, ratesPage, payrollSubmit, payrollClick, payrollPrint, resetPayroll, leavePayroll, sampleStatementHtml } from '/staff/payroll.js?v=20261124-noauto';
 import { sheet, rowButton, sliderInput } from '/staff/ui.js?v=20261124-noauto';
 import { termsPage, docsPage, effectsPage, extrasSubmit, extrasClick, resetExtras, leaveExtras } from '/staff/extras.js?v=20261124-noautobill';
@@ -27,7 +28,7 @@ let lastPage = '';
 let me = null, busy = false, notice = null, staffList = null, shownLink = null, bootstrap = null, staffOpen = '';
 
 // 上の帯に出す画面の名前（本文には大見出しを置かない）
-const PAGE_TITLE = { clerk: '事務員から', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '室長業務', settings: '設定', plans: '受講計画書', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
+const PAGE_TITLE = { tests: 'テストの日程', clerk: '事務員から', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '室長業務', settings: '設定', plans: '受講計画書', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
 const legacyToken = () => { try { return localStorage.getItem('sw_admt') || ''; } catch { return ''; } };
 function route() {
   const h = location.hash;
@@ -43,7 +44,8 @@ function route() {
   if (h.startsWith('#schedule/day=')) return { page: 'schedule', day: h.slice(14, 24) }; // アラート（重複）から: その日を開く
   if (h.startsWith('#schedule/publish=')) return { page: 'schedule', publish: h.slice(18).split(',').filter(Boolean) }; // アラート（未公開）から: その授業だけを開いて見せる
   if (h === '#schedule/todo') return { page: 'schedule', open: 'todo' }; // 「ホーム」の対応することから: 予定の画面で一覧を開く
-  if (h.startsWith('#clerk/')) return { page: 'clerk', tab: h.slice(7) }; // 事務員から: #clerk（お願い）・#clerk/inbox（受け取り箱）・#clerk/log（日誌）
+  if (h.startsWith('#clerk/')) return { page: 'clerk', tab: h.slice(7) };
+  if (h.startsWith('#tests/')) return { page: 'tests', id: decodeURIComponent(h.slice(7)) }; // テストの日程: #tests/new・#tests/<ID> // 事務員から: #clerk（お願い）・#clerk/inbox（受け取り箱）・#clerk/log（日誌）
   if (h.startsWith('#student=')) { const [id, tab, sub] = h.slice(9).split('/'); return { page: 'student', id: decodeURIComponent(id), tab: tab || 'summary', sub: sub || '' }; }
   return { page: h.slice(1) || 'home' };
 }
@@ -79,7 +81,7 @@ function tabOf(page) {
   if (['family', 'families'].includes(page)) return m ? 'families' : 'students';
   if (['student', 'gradesOf', 'grades'].includes(page)) return 'students';
   if (['records', 'record', 'clerk'].includes(page)) return 'home';
-  if (['plans', 'billing'].includes(page)) return 'monthly';
+  if (['plans', 'billing', 'tests'].includes(page)) return 'monthly';
   if (page === 'payroll') return m ? 'monthly' : 'payroll';
   if (me && me.employmentAccess === false && ['bank', 'employment', 'work'].includes(page)) return 'employment'; // 入職の手続き中は、手続きの画面が入口（振込先・勤務の日はその下）
   if (['rules','bank','employment','work','staff','staff-stopped','employment-stopped','employment-new', 'account', 'rates', 'terms', 'effects'].includes(page)) return 'settings';
@@ -91,6 +93,7 @@ function parentOf(r) {
   if (r.page === 'gradesOf') return '#student=' + encodeURIComponent(r.id) + '/grades/tests';
   if (r.page === 'family' && r.kind) return '#family=' + encodeURIComponent(r.id) + '/' + r.tab; // 契約書の種類の中からは「契約」の一覧へ
   if (r.page === 'student' && r.sub) return '#student=' + encodeURIComponent(r.id) + '/' + r.tab; // 資料の中の画面からは資料の入口へ
+  if (r.page === 'tests' && r.id) return '#tests';
   const t = tabOf(r.page);
   return t === r.page ? '' : '#' + t;
 }
@@ -251,6 +254,7 @@ function render() {
   else if (r.page === 'effects' && me.roles.includes('manager')) h = effectsPage(ctx);
   else if (r.page === 'monthly' && me.roles.includes('manager')) h = monthlyPage(ctx);
   else if (r.page === 'clerk' && me.roles.includes('manager')) h = clerkPage(ctx, r.tab);
+  else if (r.page === 'tests' && me.roles.includes('manager')) h = testsPage(ctx, r.id || '');
   else if (r.page === 'settings') h = settingsPage(ctx, me);
   else h = r.page === 'account' ? accountPage() : r.page === 'staff' ? staffPage() : r.page === 'staff-stopped' ? staffPage(true) : (me.roles.includes('manager') || me.roles.includes('teacher')) ? todayPage(ctx, me) : settingsPage(ctx, me);
   app.className = !me || ['invite', 'reset', 'forgot'].includes(r.page) ? 'narrow' : r.page === 'schedule' ? 'wide' : '';
@@ -298,7 +302,7 @@ app.addEventListener('submit', ev => {
   const submitter = ev.submitter;
   captureRecordInputs(); // 記録の画面の書きかけを、描き直す前に覚えておく
   run(async () => {
-    if (await rulesSubmit(ctx, kind, el) || await bankSubmit(ctx, kind, el) || await employmentSubmit(ctx, kind, el) || await studentsSubmit(ctx, kind, el) || await extrasSubmit(ctx, kind, el) || await familiesSubmit(ctx, kind, el) || await scheduleSubmit(ctx, kind, el) || await recordsSubmit(ctx, kind, el, { submitter }) || await billingSubmit(ctx, kind, el) || await gradesSubmit(ctx, kind, el) || await payrollSubmit(ctx, kind, el)) return;
+    if (await testsSubmit(ctx, kind, el) || await rulesSubmit(ctx, kind, el) || await bankSubmit(ctx, kind, el) || await employmentSubmit(ctx, kind, el) || await studentsSubmit(ctx, kind, el) || await extrasSubmit(ctx, kind, el) || await familiesSubmit(ctx, kind, el) || await scheduleSubmit(ctx, kind, el) || await recordsSubmit(ctx, kind, el, { submitter }) || await billingSubmit(ctx, kind, el) || await gradesSubmit(ctx, kind, el) || await payrollSubmit(ctx, kind, el)) return;
     let r;
     if (kind === 'login') { r = await call('staff/login', v); if (r.ok) return signedIn(r); }
     else if (kind === 'forgot') { r = await call('staff/reset/request', v); if (r.ok) return say(r.message, 'ok'); }
@@ -341,7 +345,7 @@ document.addEventListener('click', ev => {
   if (a === 'gr-resolve') { const sel = document.querySelector(`[data-resolve-exam="${b.dataset.id}"]`); b.dataset.exam = sel ? sel.value : ''; }
   captureRecordInputs();
   run(async () => {
-    if (await bankClick(ctx,a,b) || await employmentClick(ctx,a,b) || await studentsClick(ctx, a, b) || await todayClick(ctx, a, b) || await extrasClick(ctx, a, b) || await familiesClick(ctx, a, b) || await scheduleClick(ctx, a, b) || await recordsClick(ctx, a, b) || await billingClick(ctx, a, b) || await gradesClick(ctx, a, b) || await payrollClick(ctx, a, b)) return;
+    if (await testsClick(ctx, a, b) || await bankClick(ctx,a,b) || await employmentClick(ctx,a,b) || await studentsClick(ctx, a, b) || await todayClick(ctx, a, b) || await extrasClick(ctx, a, b) || await familiesClick(ctx, a, b) || await scheduleClick(ctx, a, b) || await recordsClick(ctx, a, b) || await billingClick(ctx, a, b) || await gradesClick(ctx, a, b) || await payrollClick(ctx, a, b)) return;
     let r;
     if (a === 'bootstrap') {
       r = await call('staff/bootstrap', { legacyToken: legacyToken() });
@@ -358,7 +362,7 @@ document.addEventListener('click', ev => {
   });
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { const x = app.querySelector('.bsheet-head button.icon, .panel.open .panel-head button.icon'); if (x) x.click(); } });
-app.addEventListener('change', ev => { if (ev.target.dataset && ev.target.dataset.inbox) { inboxChange(ctx, ev.target); return; } scheduleCreateChange(ev.target); if(ev.target.closest('form[data-form^="bank-"]'))captureBank(); if (ev.target.closest('form[data-form^="em-"],form[data-form^="wk-"]')) captureEmployment(); if (ev.target.dataset && ev.target.dataset.slider) sliderInput(ev.target); if (ev.target.dataset && ev.target.dataset.pick) { billingPick(ev.target.dataset.pick, ev.target.checked); render(); return; } if (ev.target.dataset && ev.target.dataset.hpick) { schedulePick(ev.target.dataset.hpick, ev.target.checked); render(); return; } if (ev.target.type === 'file' && ev.target.closest('form[data-form=gr-attach]')) ev.target.closest('form').requestSubmit(); }); // 押しただけのときは change だけ来ることがある。成績票をつける: 選んだらすぐ送る
+app.addEventListener('change', ev => { if (ev.target.dataset && ev.target.dataset.inbox) { inboxChange(ctx, ev.target); return; } if (ev.target.dataset && (ev.target.dataset.tsPick || ev.target.dataset.tsGrade) && testsInput(ctx, ev.target)) return; scheduleCreateChange(ev.target); if(ev.target.closest('form[data-form^="bank-"]'))captureBank(); if (ev.target.closest('form[data-form^="em-"],form[data-form^="wk-"]')) captureEmployment(); if (ev.target.dataset && ev.target.dataset.slider) sliderInput(ev.target); if (ev.target.dataset && ev.target.dataset.pick) { billingPick(ev.target.dataset.pick, ev.target.checked); render(); return; } if (ev.target.dataset && ev.target.dataset.hpick) { schedulePick(ev.target.dataset.hpick, ev.target.checked); render(); return; } if (ev.target.type === 'file' && ev.target.closest('form[data-form=gr-attach]')) ev.target.closest('form').requestSubmit(); }); // 押しただけのときは change だけ来ることがある。成績票をつける: 選んだらすぐ送る
 app.addEventListener('input', ev => { if(ev.target.closest('form[data-form^="bank-"]'))captureBank(); if (ev.target.closest('form[data-form^="em-"],form[data-form^="wk-"]')) captureEmployment(); if (route().page === 'record') soonAutosave(); if (ev.target.classList && ev.target.classList.contains('grow')) grow(ev.target); if (ev.target.dataset && ev.target.dataset.slider) return sliderInput(ev.target); const n = ev.target.dataset && ev.target.dataset.input; if (n && !studentsInput(ctx, n, ev.target)) familiesInput(ctx, n, ev.target); });
 window.addEventListener('hashchange', () => {
   resetBank(); if(lastHash.startsWith('#bank')||location.hash.startsWith('#bank'))resetEmployment();
@@ -374,7 +378,7 @@ window.addEventListener('hashchange', () => {
   }
   lastHash = hash; staffOpen = '';
   if (pg === 'home') resetToday();
-  if (pg === 'clerk') resetClerk();
+  if (pg === 'clerk') resetClerk(); if (pg === 'tests') resetTests();
   if (pg === 'monthly') resetMonthly();
   if ((pg === 'student' && lastPage !== 'student') || pg === 'students') resetStudents();
   lastPage = pg;
