@@ -115,8 +115,9 @@ function summary(ctx, x) {
   if (x.requests.length) todo.push(`<a class="todo" href="#schedule"><span class="b"><strong>連絡 ${x.requests.length}件</strong><small class="muted">${x.requests.map(r => md(r.date) + ' ' + esc(r.subject)).join('・')}</small></span><span class="go">›</span></a>`);
   // 記録待ちは「対応すること」に出さない（授業記録は努力義務。2026-10-27）
   if (x.grades.pendingTests.length) todo.push(`<a class="todo" href="#grades=${sid}"><span class="b"><strong>結果待ちのテスト</strong><small class="muted">${x.grades.pendingTests.map(t => esc(t.title)).join('・')}</small></span><span class="go">›</span></a>`);
-  if (todo.length) h += `<h2>対応すること</h2><div class="rows">${todo.join('')}</div>`;
+  // 予定がいちばん大事なので、今週の授業を先に、対応することはその下に（2026-11-27 本人「対応することは日程の下でいいです。一番大事なのは予定なので」）
   h += weekBox(esc, x, weekView(ctx, x));
+  if (todo.length) h += `<h2>対応すること</h2><div class="rows">${todo.join('')}</div>`;
   const last = x.records.find(r => r.status === 'published') || x.records[0];
   h += '<h2>前回の記録</h2>' + (last ? `<div class="rows"><a class="todo" href="#record=${encodeURIComponent(last.lessonId)}"><span class="b"><strong>${md(last.date)} ${esc(last.subject)}：${esc(last.range || '（範囲なし）')}</strong><small class="muted">${esc(noteText(last.staffNotes) || last.comment.slice(0, 60))}</small></span><span class="go">›</span></a></div>` : '<p class="muted small">まだ記録はありません。</p>');
   if (x.handover.length) h += '<h2>引き継ぎメモ</h2><div class="rows">' + x.handover.slice(0, 3).map(n => `<div class="ev"><span class="t">${esc(n.createdAt.slice(5, 10).replace('-', '/'))}</span><span class="b" style="white-space:pre-wrap;color:var(--ink)">${esc(n.body)}<small class="muted"> ${esc(n.authorName)}</small></span><span></span></div>`).join('') + '</div>';
