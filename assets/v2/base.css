@@ -489,6 +489,12 @@ body.has-bar .top .in { flex-wrap: nowrap; min-height: 52px; }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .pill.red { background: var(--danger-soft); color: var(--danger); }
 .bar-right .ibtn { width: 36px; height: 36px; }
+/* 上の帯のポスト（提出箱。2026-11-27）: PC ではメニューの右端、スマホでは帯の右。振り分け待ちの件数は右上の丸 */
+.bar-right:has(.post-btn) { order: 10; }
+.post-btn { position: relative; cursor: pointer; }
+.post-btn:hover { background: var(--soft); }
+.post-btn:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.post-n { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #b23a2a; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 
 /* ---- 保護者・生徒の画面（assets/v2/portal-ui.js）: 白い枠に 1 件 1 行、操作は下から出る画面 ---- */
 body.has-bar .brand { display: none; }
