@@ -394,3 +394,56 @@ test('more tools: sent lessons change subject, kind, mode and teacher; adjusting
   await wok('mcp/exams/save', { studentId: a.id, examId: made.exam.examId, version: dup.error.version, scores: [{ subject: '英語', score: 85, max: 100 }], requestId: 'req-more-0014' });
   assert.equal(h.rows("select score from examScores where subject = '英語'")[0].score, 85);
 });
+
+test('admin ops for the conversation AI (2026-11-27): decide with an agreement record and zero mail; schedule note; meetings; the clerk key cannot use them', async () => {
+  const { h, a, b, w, wok, count, familyMails } = await world();
+  const saved = await wok('mcp/lessons/save', { requestId: 'req-ops-save1', items: [item('d1', a.id, '2026-10-20', '17:00'), item('d2', a.id, '2026-10-22', '17:00'), item('b1', b.id, '2026-10-21', '17:00')] });
+  const [d1, d2, b1] = saved.items.map(i => i.lessonId);
+  await wok('mcp/lessons/show', { studentId: a.id, lessonIds: [d2], requestId: 'req-ops-show1' });
+  const mailsBefore = h.mails().length;
+
+  // 確定: 試し実行は何も書かない。confirm が要る。ほかの生徒の授業が入っていれば何もしない
+  const pick = { studentId: a.id, lessonIds: [d1, d2], agreement: '10/2 LINE で保護者と合意' };
+  const dry = await wok('mcp/lessons/decide', { ...pick, dryRun: true });
+  assert.deepEqual([dry.lessons.length, dry.effects.mails, dry.effects.calendar, dry.agreement], [2, 0, 2, '10/2 LINE で保護者と合意']);
+  assert.deepEqual(dry.lessons.map(l => l.stage), ['draft', 'adjusting']);
+  assert.equal(count("select count(*) n from lessons where status = 'decided'"), 0, 'dryRun は何も書かない');
+  assert.equal((await w('mcp/lessons/decide', { ...pick, requestId: 'req-ops-dec01' })).error.code, 'needConfirm');
+  assert.equal((await w('mcp/lessons/decide', { studentId: a.id, lessonIds: [d1, b1], dryRun: true })).error.code, 'badTargets', 'ほかの生徒の授業');
+  const decided = await wok('mcp/lessons/decide', { ...pick, requestId: 'req-ops-dec02', confirm: dry.confirm });
+  assert.equal(decided.decided, 2);
+  assert.ok(decided.lessons.every(l => l.status === 'decided' && l.agreement === '10/2 LINE で保護者と合意'), JSON.stringify(decided.lessons));
+  assert.equal(h.mails().length, mailsBefore, 'メールは届かない');
+  assert.equal(familyMails('aoki@example.invalid').length, 0);
+  assert.equal(count("select count(*) n from effects where kind = 'calendarCreate'"), 2, 'カレンダーに入る');
+  assert.equal((await wok('mcp/lessons/decide', { ...pick, requestId: 'req-ops-dec02', confirm: dry.confirm })).repeated, true, '同じ requestId は二度確定しない');
+  assert.equal((await w('mcp/lessons/decide', { ...pick, dryRun: true })).error.code, 'badTargets', '確定した授業はもう確定できない');
+
+  // 日程の条件: 全文を置き換える。試し実行は何も書かない
+  const nDry = await wok('mcp/students/scheduleNote', { studentId: a.id, note: '火・木の 17 時以降', dryRun: true });
+  assert.deepEqual([nDry.before, nDry.after, nDry.changed, nDry.mails], ['', '火・木の 17 時以降', true, 0]);
+  assert.equal(h.rows(`select scheduleNote from students where id = '${a.id}'`)[0].scheduleNote || '', '');
+  assert.equal((await wok('mcp/students/scheduleNote', { studentId: a.id, note: '火・木の 17 時以降', requestId: 'req-ops-note1' })).after, '火・木の 17 時以降');
+  assert.equal(h.rows(`select scheduleNote from students where id = '${a.id}'`)[0].scheduleNote, '火・木の 17 時以降');
+  assert.equal((await w('mcp/students/scheduleNote', { studentId: a.id, note: 'x'.repeat(1001), dryRun: true })).error.code, 'tooLong');
+  assert.equal((await w('mcp/students/scheduleNote', { studentId: a.id, dryRun: true })).error.code, 'needNote', '本文なしで消さない');
+
+  // 面談: 同じ時間の担当の授業を見せる（止めない）。カレンダーに入る。メールなし
+  const meet = { studentId: a.id, date: '2026-10-20', start: '18:00', minutes: 60, title: '保護者面談' };
+  const mDry = await wok('mcp/meetings/create', { ...meet, dryRun: true });
+  assert.deepEqual([mDry.end, mDry.title, mDry.sameTime.lessons.map(l => l.id), mDry.mails], ['19:00', '保護者面談', [d1], 0]);
+  assert.equal(count('select count(*) n from meetings'), 0, 'dryRun は何も書かない');
+  const made = await wok('mcp/meetings/create', { ...meet, requestId: 'req-ops-meet1' });
+  const row = h.rows(`select * from meetings where id = '${made.meetingId}'`)[0];
+  assert.deepEqual([row.familyId, row.studentId, row.start, row.minutes, row.title], [a.familyId, a.id, '18:00', 60, '保護者面談']);
+  assert.equal((await wok('mcp/meetings/create', { ...meet, requestId: 'req-ops-meet1' })).repeated, true);
+  assert.equal(count('select count(*) n from meetings'), 1);
+  assert.equal((await w('mcp/meetings/create', { withName: '問い合わせの方', date: '2026-10-21', start: '10:00', dryRun: true })).error.code, 'outOfScope', 'テスト用の範囲では登録していない人も【テスト】だけ');
+  assert.equal((await wok('mcp/meetings/create', { withName: '【テスト】問い合わせ', date: '2026-10-21', start: '10:00', dryRun: true })).minutes, 30);
+  assert.equal(h.mails().length, mailsBefore);
+
+  // 定時の事務員の鍵では通らない
+  h.env.V2_CLERK_KEY = 'k'.repeat(40);
+  for (const route of ['mcp/lessons/decide', 'mcp/students/scheduleNote', 'mcp/meetings/create'])
+    assert.equal((await h.call(route, { clerkKey: 'k'.repeat(40), studentId: a.id, dryRun: true })).ok, false, route);
+});
