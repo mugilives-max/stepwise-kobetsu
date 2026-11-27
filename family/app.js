@@ -118,10 +118,13 @@ function need(...what) {
 }
 const loading = '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
 // ホームの週の授業を読む（月の予定表と同じ API に期間を渡す）
+// 前後の週も先に読んでおく（2026-11-27 本人「週を動かしたときに一瞬読み取りの時間がある」）。描き直すのは今見ている週が届いたときだけ
 function homeWeek() {
-  const days = weekDates(sched.today, wkOff), key = 'w:' + days[0];
-  if (!calData[key]) { calData[key] = { loading: true }; call('family/schedule', { from: days[0], to: days[6] }, store.get()).then(r => { calData[key] = r.ok ? r : { error: r.error.message }; render(); }); }
-  const d = calData[key];
+  for (const off of [wkOff, wkOff - 1, wkOff + 1]) {
+    const days = weekDates(sched.today, off), key = 'w:' + days[0];
+    if (!calData[key]) { calData[key] = { loading: true }; call('family/schedule', { from: days[0], to: days[6] }, store.get()).then(r => { calData[key] = r.ok ? r : { error: r.error.message }; if (weekDates(sched.today, wkOff)[0] === days[0]) render(); }); }
+  }
+  const d = calData['w:' + weekDates(sched.today, wkOff)[0]];
   return { off: wkOff, lessons: d.loading || d.error ? null : d.lessons, error: d.error };
 }
 const upcoming = () => sched.lessons.filter(l => notOver(l, sched.today) && ['proposed', 'decided'].includes(l.status));
