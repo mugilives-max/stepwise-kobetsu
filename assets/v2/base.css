@@ -1222,3 +1222,5 @@ body:is(.staff-a, .family-a, .student-a) { --ink: #1d2433; --muted: #6b6558; --l
 body:is(.staff-a, .family-a, .student-a) h1, body:is(.staff-a, .family-a, .student-a) h2, body:is(.staff-a, .family-a, .student-a) .sec-title { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; }
 body:is(.staff-a, .family-a, .student-a) button.wk-go:hover { background: #e3e6ef; }
 .ha-row .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* 事務員からは 2 行まで（2026-11-27） */
+.ha-row .d.one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 事務員からの種類の行（2026-11-27） */
+.ha-n { margin-left: 10px; font-size: 13px; color: var(--ha-ai, #1f2f57); }
