@@ -61,8 +61,9 @@ export function todayPage(ctx, me) {
   // 事務員から（docs/CLERK.md 5 章）: AI の事務員が代表に決めてほしいこと。行を押すと対象の画面へ、右の ✓ で済み。日誌は見出しの右から
   const asks = t.clerk || [];
   if (asks.length) h += `<section class="ha-sec" aria-labelledby="ha-clerk">${head('ha-clerk', '事務員から', asks.length, '<a href="#clerk">日誌 ›</a>')}<div class="ha-box">` + asks.map(x => {
-    const inner = `<span class="t">${esc(x.title)}</span>${x.body ? `<span class="d" style="white-space:pre-wrap">${esc(x.body)}</span>` : ''}${x.recommend ? `<span class="rec">→ ${esc(x.recommend)}</span>` : ''}`;
-    return `<div class="ha-row">${x.link ? `<a class="b" href="${esc(x.link)}">${inner}</a>` : `<span class="b">${inner}</span>`}<button class="ha-check" data-action="clerk-done" data-id="${esc(x.id)}" aria-label="済みにする"${ctx.dis()}>${CHECK}</button></div>`; }).join('') + '</div></section>';
+    // ホームは題とおすすめだけ（2026-11-27 本人「事務員からを短く」）。経緯（body）は日誌に。行を押すと対象の画面へ、対象がなければ日誌へ
+    const inner = `<span class="t clamp2">${esc(x.title)}</span>${x.recommend ? `<span class="rec clamp2">→ ${esc(x.recommend)}</span>` : ''}`;
+    return `<div class="ha-row"><a class="b" href="${esc(x.link || '#clerk')}">${inner}</a><button class="ha-check" data-action="clerk-done" data-id="${esc(x.id)}" aria-label="済みにする"${ctx.dis()}>${CHECK}</button></div>`; }).join('') + '</div></section>';
   // 対応すること: 名前と件数のタイル。何もなければ枠ごと出さない
   const total = t.todo.reduce((n, x) => n + x.count, 0);
   if (t.todo.length) h += `<section class="ha-sec" aria-labelledby="ha-todo">${head('ha-todo', '対応すること', total)}<div class="ha-tiles">`
