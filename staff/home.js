@@ -2,9 +2,25 @@
 // 始まった決定の授業は右の鉛筆の丸ボタンで「実施済みにして記録」へ。記録が済んだ授業は ✓
 import { mdw, endOf, statusTag } from '/assets/v2/schedule-view.js?v=20261028-r16b';
 import { iconBox, ICON } from '/staff/ui.js?v=20261124-noauto';
+import { classWeekBox, weekDates } from '/staff/student-week.js?v=20261127-homeweek';
 
 let today = null;
-export function resetToday() { today = null; }
+// 週のカレンダー（今週から何週ずれているか・読んだ週の授業。週の日曜の日付ごと）
+let wkOff = 0, wkWeeks = {};
+export function resetToday() { today = null; wkWeeks = {}; }
+function homeWeek(ctx, day) {
+  const days = weekDates(day, wkOff), from = days[0], mine = wkWeeks;
+  if (!mine[from]) {
+    mine[from] = {};
+    ctx.call('schedule/staff/range', { from, to: days[6] }).then(r => {
+      if (wkWeeks !== mine) return;
+      mine[from] = r.ok ? { lessons: r.lessons, students: r.students } : { error: r.error.message };
+      if (!r.ok) ctx.handleAuth(r);
+      ctx.render();
+    });
+  }
+  return { off: wkOff, ...mine[from] };
+}
 export const todayBar = () => today && today.today ? { title: 'ホーム', sub: mdw(today.today), right: '' } : null;
 // 対応することのアイコン（種類ごと）
 const TODO_ICON = { requests: ['mail', '#d0533c'], records: ['comment', '#2f6fde'], handover: ['memo', '#138a8a'], homework: ['homework', '#7b4fd6'], sheets: ['file', '#2e9b5f'], tests: ['accuracy', '#e0a100'], fees: ['yen', '#c0392b'], plans: ['plan', '#5b6672'], effects: ['mail', '#c0392b'] };
@@ -32,6 +48,8 @@ export function todayPage(ctx, me) {
   // 何もなければ枠ごと出さない（空の見出しと「ありません」を置かない）
   if (t.todo.length) h += `<div class="sec-title">対応すること <span class="count">${total}</span></div><div class="group">` + t.todo.map(x => { const [ic, color] = TODO_ICON[x.key] || ['memo', '#5b6672'];
     return `<a class="rec-row" href="${esc(x.link)}"><span class="ibox" style="background:${color}" aria-hidden="true"><svg viewBox="0 0 24 24">${ICON[ic]}</svg></span><span class="v"><span class="lbl">${esc(x.label)}</span></span><span class="cnt">${x.count}</span></a>`; }).join('') + '</div>';
+  // 今週の授業（生徒の画面の概要と同じ 7 日のカレンダー。教室の全員）
+  h += classWeekBox(esc, t.today, homeWeek(ctx, t.today));
   // 今日・明日の授業
   for (const [day, label] of [[t.today, '今日の授業'], [t.tomorrow, '明日の授業']]) {
     const ls = t.lessons.filter(l => l.date === day);
@@ -53,6 +71,7 @@ export function todayPage(ctx, me) {
 }
 
 export async function todayClick(ctx, a, b) {
+  if (a === 'hwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return true; }
   if (a === 'clerk-done') {
     const r = await ctx.call('clerk/notes/close', { ids: [b.dataset.id], status: 'done' });
     if (r.ok) { today = null; clerkLog = null; ctx.render(); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
