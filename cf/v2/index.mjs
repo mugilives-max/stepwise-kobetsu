@@ -47,6 +47,8 @@ import { tentativeCalendarRoutes, syncTentativeCalendar } from './tentative-cale
 const ROUTES = { ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...inboxRoutes };
 const MCP_WRITES = new Set([...SERVICE_WRITES, 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/inbox/list', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename']); // 書き込みの鍵で通す道（受け取り箱も。2026-11-27）（事務員の日誌も。本人が会話で呼んだとき）
 const MAX_BODY = 200000;
+// 授業を作る・動かす・段階を変える道（調整中の写しをその場で直す。下の handleV2）
+const LESSON_WRITES = /^(schedule\/lessons\/|mcp\/lessons\/|mcp\/notices\/send$|family\/lessons\/|student\/lessons\/|schedule\/swap)/;
 
 // 毎日8時10分（Worker の定期実行）: まず台帳の控えを R2 に置き（その日の処理の前の姿）、終わった授業を実施済みにする。請求は自動で確定しない（代表が押す。2026-11-24 本人「請求の自動確定も代表が押す形にして」）。
 // 締め切りを過ぎた仮予定を自動で確定することはしない（2026-10-27 本人「システム側で自動締切で授業を登録するなどは行わない」）
@@ -120,10 +122,17 @@ export async function handleV2(request, env, ctx, head = {}) {
     if (c.effects.length || (c.queued && c.queued.length)) {
       const queued = (c.queued || []).concat(c.effects.length ? await recordEffects(c.db, c.effects, c.now) : []); // c.queued: 道の中で先に記録したメール（mcp/notices/send など）
       const finish = deliverEffects(env, c.db, queued,fetch,c.now).catch(() => {});
+      c.finishing = finish; // 調整中の写しは、確定の予定の送信が済んでから直す（下）
       if (ctx && ctx.waitUntil) ctx.waitUntil(finish); else await finish;
     } else if (ctx && ctx.waitUntil && c.actor) {
       // 止まったままの送信があれば、この操作のついでに送る（応答は待たせない）
       ctx.waitUntil(sweepStaleEffects(env, c.db, c.now).catch(() => {}));
+    }
+    // 授業を作る・動かす・段階を変えたら、代表のカレンダーの調整中の写し（tentative-calendar.mjs）もその場で直す
+    // （2026-11-27 本人「調整中のやつを登録したときに、カレンダーに調整中のやつが残ってるので二重で登録されちゃう」。毎晩 22 時を待つと、動かした前の時刻の写しが残る）。
+    // 変わった授業の分だけ作り直す（中身が同じ写しは触らない）。応答は待たせない
+    if (ctx && ctx.waitUntil && body.dryRun !== true && LESSON_WRITES.test(route)) {
+      ctx.waitUntil(Promise.resolve(c.finishing).then(() => syncTentativeCalendar(env, c.db, Date.now())).catch(e => console.error('tentative sync', e && e.stack || e)));
     }
     return reply(200, { ok: true, ...(result || {}) });
   } catch (e) {
