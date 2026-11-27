@@ -1226,3 +1226,7 @@ body:is(.staff-a, .family-a, .student-a) button.wk-go:hover { background: #e3e6e
 .ha-n { margin-left: 10px; font-size: 13px; color: var(--ha-ai, #1f2f57); }
 .ha-add { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--primary); color: var(--white); font-size: 14px; font-weight: 700; cursor: pointer; } /* 受け取り箱に入れる（2026-11-27） */
 .ha-add:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ha-when { flex: none; display: grid; justify-items: end; line-height: 1.25; color: var(--ha-muted, #6b6558); } /* テスト前のあと何日（2026-11-27） */
+.ha-when b { font-size: 15px; color: var(--ink); }
+.ha-when small { font-size: 12px; }
+.ha-when.now small { color: #fff; background: var(--primary); padding: 1px 8px; border-radius: 3px; }
