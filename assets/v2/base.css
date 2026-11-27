@@ -1205,7 +1205,7 @@ a.ha-row:hover, .ha-row a.b:hover, .ha-tile:hover, .ha-stat:hover { background: 
 /* 週の下の 2 列（2026-11-27）。PC で左に授業のこと、右に頼まれごと。片方しかなければ 1 列 */
 .ha-cols { display: grid; gap: 32px; }
 .ha-col { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
-@media (min-width: 980px) { .ha-cols:has(> .ha-col + .ha-col) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; } .ha-col .ha-tiles { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
+@media (min-width: 860px) { .ha-cols:has(> .ha-col + .ha-col) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; } .ha-col .ha-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
 @media (max-width: 640px) { .home-a { gap: 26px; padding-top: 16px; } .ha-date b { font-size: 32px; } .ha-row { padding: 12px 14px; } }
 
 /* ---- スタッフの上の帯とメニュー 案A（2026-11-27 本人「上の帯とメニュー」）。生成りの帯・明朝の名前・藍の下線。スタッフの画面だけ（body:is(.staff-a, .family-a, .student-a)） ---- */
