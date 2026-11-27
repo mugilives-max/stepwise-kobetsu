@@ -107,8 +107,8 @@ function render() {
     // ホーム: 次の授業（大きく）・宿題（左の丸を押して「できた」）・次のテスト
     h += `${preview ? '' : prep()}${noticeHtml()}`;
     const next = upcoming().filter(l => l.status === 'decided'); // ホームは確定した授業だけ（2026-10-27）
+    h += portalWeekBox(esc, sched.today, homeWeek()); // 1 週間の予定を先頭に（2026-11-27 本人「生徒や保護者もこれを先頭に」。前の「今後の授業」の代わり）
     h += nextLessonHero(next[0], { today: sched.today });
-    h += portalWeekBox(esc, sched.today, homeWeek()); // 1 週間の予定（2026-11-27 本人。前の「今後の授業」の代わり）
     h += secTitle('宿題');
     if (needLearning()) h += loadingHtml;
     else h += homeworkRows(learning.homework.filter(w => w.status !== 'confirmed'));
