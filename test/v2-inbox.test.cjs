@@ -85,3 +85,17 @@ test('tidy: the clerk lists a student files, reads one and renames it; system do
   assert.equal((await clerk('mcp/files/rename', { fileId: doc.fileId, name: ' ' })).error.code, 'needName');
   assert.equal((await h.ok('files/rename', { auth, fileId: sheet.fileId, name: '2026-11-08 北辰3年6回 成績票' })).renamed, true, '代表も直せる');
 });
+
+test('names: a slash is refused with a hint instead of turning into an underscore; lists carry the school', async () => {
+  const { h, auth, kid, clerk, put } = await world();
+  await h.ok('admin/students/update', { auth, id: kid.id, version: h.rows(`select version from students where id = '${kid.id}'`)[0].version, school: '架空市立北中学校' });
+  const a = await put('IMG.jpg', JPEG);
+  const list = await clerk('mcp/inbox/list');
+  assert.deepEqual(list.students.find(s => s.studentId === kid.id).school, '架空市立北中学校', '見分けるための生徒と学校の一覧');
+  assert.equal((await clerk('mcp/inbox/file', { fileId: a, studentId: kid.id, kind: 'schoolDoc', name: '年間行事計画（6/12 版）' })).error.code, 'badName');
+  const ok = await clerk('mcp/inbox/file', { fileId: a, studentId: kid.id, kind: 'schoolDoc', name: '2026年度 年間行事計画（北中・6月12日版）' });
+  assert.equal(ok.plan.school, '架空市立北中学校');
+  const files = await clerk('mcp/files/list', { studentId: kid.id });
+  assert.equal(files.files[0].school, '架空市立北中学校');
+  assert.equal((await clerk('mcp/files/rename', { fileId: a, name: 'a/b' })).error.code, 'badName');
+});

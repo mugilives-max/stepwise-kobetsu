@@ -12,14 +12,18 @@ export const INBOX_KINDS = { scoreSheet: '成績票', schoolDoc: '学校の書�
 const READ_MAX = 4 * 1024 * 1024; // 事務員が読む中身の上限（写真は送る前に小さくしている。assets/v2/grades-view.js shrink）
 const clean = (v, n) => String(v ?? '').trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, n);
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
+// 付ける名前: 「/」などは使えない（置き換えると「6_12」のような名前になる。2026-11-27）。日付は「6月12日」の形、学校の書類には学校名を入れる（docs/CLERK.md 4-11・4-12）
+const newName = v => { const t = String(v ?? '').trim(); if (/[\\/:*?"<>|]/.test(t)) fail('badName', '名前に / \\ : * ? " < > | は使えません。日付は「6月12日」の形にしてください'); const n = clean(t, 80); if (!n) fail('needName', '付ける名前を入れてください（例: 2026-11-08 北辰3年6回 成績票、2026年度 年間行事予定（北中））'); return n; };
 
 async function listInbox(c, b) {
   const since = iso(c.now - 14 * 86400e3);
-  const rows = (await c.db.prepare(`select i.*, f.name, f.mime, f.size, f.note, f.uploadedById, s.familyName, s.givenName from inboxItems i join files f on f.id = i.fileId
+  const rows = (await c.db.prepare(`select i.*, f.name, f.mime, f.size, f.note, f.uploadedById, s.familyName, s.givenName, s.school from inboxItems i join files f on f.id = i.fileId
     left join students s on s.id = i.studentId where f.status = 'ready' and (i.status = 'new' or i.updatedAt >= ?) order by i.createdAt desc limit 100`).bind(since).all()).results;
   const items = rows.map(r => ({ fileId: r.fileId, status: r.status, name: r.name, originalName: r.originalName, mime: r.mime, size: r.size, note: r.note,
-    kind: r.kind, kindLabel: INBOX_KINDS[r.kind] || '', studentId: r.studentId, studentName: r.studentId ? fullName(r) : '', filedBy: r.filedBy, filedAt: r.filedAt, createdAt: r.createdAt }));
-  return { items, waiting: items.filter(x => x.status === 'new').length, kinds: INBOX_KINDS };
+    kind: r.kind, kindLabel: INBOX_KINDS[r.kind] || '', studentId: r.studentId, studentName: r.studentId ? fullName(r) : '', school: r.school || '', filedBy: r.filedBy, filedAt: r.filedAt, createdAt: r.createdAt }));
+  // 見分けるための生徒の一覧（名前・学年・学校。成績票や学校の書類の学校名と照らす）
+  const students = (await c.db.prepare("select id, familyName, givenName, grade, school from students where status <> 'left' order by familyKana, familyName").all()).results.map(s => ({ studentId: s.id, name: fullName(s), grade: s.grade, school: s.school }));
+  return { items, waiting: items.filter(x => x.status === 'new').length, kinds: INBOX_KINDS, students };
 }
 
 async function openItem(c, fileId) {
@@ -36,9 +40,9 @@ async function fileItem(c, b, by) {
   if (!INBOX_KINDS[kind]) fail('badKind', '種類は scoreSheet（成績票）か schoolDoc（学校の書類）にしてください');
   const s = await c.db.prepare("select * from students where id = ? and status <> 'left'").bind(String(b.studentId || '')).first();
   if (!s) fail('notFound', '生徒が見つかりません', 404);
-  const name = clean(b.name, 80); if (!name) fail('needName', '付ける名前を入れてください（例: 2026-11-08 北辰3年6回 成績票）');
+  const name = newName(b.name);
   const note = clean(b.note, 200);
-  const plan = { fileId: it.fileId, originalName: it.originalName, kind, kindLabel: INBOX_KINDS[kind], studentId: s.id, studentName: fullName(s), name, note, visibleTo: '塾の中だけ（生徒の「資料」の学校の書類）。保護者・生徒のページには出ない。メールはない' };
+  const plan = { fileId: it.fileId, originalName: it.originalName, kind, kindLabel: INBOX_KINDS[kind], studentId: s.id, studentName: fullName(s), school: s.school || '', name, note, visibleTo: '塾の中だけ（生徒の「資料」の学校の書類）。保護者・生徒のページには出ない。メールはない' };
   if (b.dryRun) return { dryRun: true, plan };
   const now = iso(c.now);
   await c.db.batch([
@@ -72,13 +76,13 @@ async function tidyFile(c, id) {
 }
 async function listTidy(c, b) {
   const sid = String(b.studentId || '');
-  const rows = (await c.db.prepare(`select f.id, f.name, f.note, f.mime, f.size, f.category, f.refType, f.uploadedByKind, f.createdAt, f.studentId, s.familyName, s.givenName, x.examId, e.series, e.name examName, e.date examDate
+  const rows = (await c.db.prepare(`select f.id, f.name, f.note, f.mime, f.size, f.category, f.refType, f.uploadedByKind, f.createdAt, f.studentId, s.familyName, s.givenName, s.school, x.examId, e.series, e.name examName, e.date examDate
     from files f join students s on s.id = f.studentId left join examFiles x on x.fileId = f.id left join exams e on e.id = x.examId where ${TIDY_WHERE}${sid ? ' and f.studentId = ?' : ''} order by s.familyKana, s.familyName, f.createdAt`).bind(...(sid ? [sid] : [])).all()).results;
-  return { files: rows.map(r => ({ fileId: r.id, name: r.name, note: r.note, mime: r.mime, size: r.size, kind: TIDY_KIND(r), uploadedBy: r.uploadedByKind, createdAt: r.createdAt, studentId: r.studentId, studentName: fullName(r), exam: r.examId ? { examId: r.examId, series: r.series, name: r.examName, date: r.examDate } : null })) };
+  return { files: rows.map(r => ({ fileId: r.id, name: r.name, note: r.note, mime: r.mime, size: r.size, kind: TIDY_KIND(r), uploadedBy: r.uploadedByKind, createdAt: r.createdAt, studentId: r.studentId, studentName: fullName(r), school: r.school || '', exam: r.examId ? { examId: r.examId, series: r.series, name: r.examName, date: r.examDate } : null })) };
 }
 async function renameFile(c, b, by) {
   const f = await tidyFile(c, b.fileId);
-  const name = clean(b.name, 80); if (!name) fail('needName', '付ける名前を入れてください（例: 2026-11-08 北辰3年6回 成績票）');
+  const name = newName(b.name);
   const plan = { fileId: f.id, from: f.name, to: name, kind: TIDY_KIND(f) };
   if (b.dryRun || name === f.name) return { dryRun: !!b.dryRun, unchanged: name === f.name, plan };
   await c.db.prepare('update files set name = ?, updatedAt = ? where id = ?').bind(name, iso(c.now), f.id).run();
