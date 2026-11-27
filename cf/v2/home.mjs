@@ -8,6 +8,7 @@ import { billingRoutes } from './billing.mjs';
 import { failedEffectsCount } from './effects-admin.mjs';
 import { lessonAlerts } from './alerts.mjs';
 import { openClerkAsks } from './clerk.mjs';
+import { inboxWaiting } from './inbox.mjs';
 
 export const homeRoutes = {
   'home/today': async (c, b) => {
@@ -34,6 +35,7 @@ export const homeRoutes = {
     const alerts = manager ? await lessonAlerts(c) : [];
     // 事務員（AI）から代表への確認（docs/CLERK.md 5 章）。上限なし（2026-11-27 本人「上限なし」）
     const clerk = manager ? await openClerkAsks(c) : [];
+    const inbox = manager ? await inboxWaiting(c) : 0; // 受け取り箱で振り分け待ちのファイル（cf/v2/inbox.mjs）
     const todo = [];
     const add = (key, label, count, link, note = '') => { if (count) todo.push({ key, label, count, link, note }); };
     // 予定の画面の「対応すること」を開いた状態で（2026-10-30 本人「押しても、カレンダーに飛ぶだけ…どんな連絡が来ているのか分からない」）
@@ -57,6 +59,6 @@ export const homeRoutes = {
     const lessons = range.lessons.filter(l => ['held', 'proposed', 'decided', 'done'].includes(l.status)).sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start))
       .map(l => ({ id: l.id, date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind, status: l.status, asked: l.asked, confirmBy: l.confirmBy, deliveryMode: l.deliveryMode, meetUrl: l.meetUrl, version: l.version,
         studentId: l.studentId, studentName: name[l.studentId] || '', staffName: staff[l.staffId] || '', needsRecord: pendingIds.has(l.id) }));
-    return { today, tomorrow, nowMs: c.now, alerts, clerk, todo, lessons, live: range.live };
+    return { today, tomorrow, nowMs: c.now, alerts, clerk, inbox, todo, lessons, live: range.live };
   },
 };

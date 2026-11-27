@@ -1,0 +1,92 @@
+// 受け取り箱（2026-11-27 本人「ファイルの取り込みとか名前を付けたりとか、そういうのも事務員さんの仕事に回したい」）。migrations-v2/0043_file_inbox.sql・docs/CLERK.md 8 章
+// 決めたこと（同日 本人）:
+// - 入口は管理画面の「ファイルを入れる」1 つ（受け取り箱）。写真か PDF を選ぶだけで、生徒も名前も選ばない
+// - 名前を付けて、生徒・種類に振り分けるところまでは事務員（AI）が聞かずに進める（塾の中だけに見える）。保護者・生徒のページに出すこと・成績の登録は代表の一言のあと
+// - まずは 成績票 と 学校の書類（行事予定・テスト範囲など）
+// 振り分けたファイルは生徒の「資料」の「学校の書類」に並ぶ（files の category='other'。保護者・生徒は開けない。cf/v2/files.mjs canRead）
+import { fail, iso, audit } from './util.mjs';
+import { requireStaff } from './staff.mjs';
+import { startUpload } from './files.mjs';
+
+export const INBOX_KINDS = { scoreSheet: '成績票', schoolDoc: '学校の書類' };
+const READ_MAX = 4 * 1024 * 1024; // 事務員が読む中身の上限（写真は送る前に小さくしている。assets/v2/grades-view.js shrink）
+const clean = (v, n) => String(v ?? '').trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, n);
+const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
+
+async function listInbox(c, b) {
+  const since = iso(c.now - 14 * 86400e3);
+  const rows = (await c.db.prepare(`select i.*, f.name, f.mime, f.size, f.note, f.uploadedById, s.familyName, s.givenName from inboxItems i join files f on f.id = i.fileId
+    left join students s on s.id = i.studentId where f.status = 'ready' and (i.status = 'new' or i.updatedAt >= ?) order by i.createdAt desc limit 100`).bind(since).all()).results;
+  const items = rows.map(r => ({ fileId: r.fileId, status: r.status, name: r.name, originalName: r.originalName, mime: r.mime, size: r.size, note: r.note,
+    kind: r.kind, kindLabel: INBOX_KINDS[r.kind] || '', studentId: r.studentId, studentName: r.studentId ? fullName(r) : '', filedBy: r.filedBy, filedAt: r.filedAt, createdAt: r.createdAt }));
+  return { items, waiting: items.filter(x => x.status === 'new').length, kinds: INBOX_KINDS };
+}
+
+async function openItem(c, fileId) {
+  const it = await c.db.prepare("select i.*, f.status fileStatus from inboxItems i join files f on f.id = i.fileId where i.fileId = ?").bind(String(fileId || '')).first();
+  if (!it || it.fileStatus !== 'ready') fail('notFound', '受け取り箱にそのファイルがありません', 404);
+  return it;
+}
+
+// 振り分け: どの生徒の、何か（kind）・付ける名前・一言。dryRun で起きることだけ返す
+async function fileItem(c, b, by) {
+  const it = await openItem(c, b.fileId);
+  if (it.status !== 'new') fail('alreadyFiled', it.status === 'filed' ? 'もう振り分けてあります' : '見送ったファイルです', 409);
+  const kind = String(b.kind || '');
+  if (!INBOX_KINDS[kind]) fail('badKind', '種類は scoreSheet（成績票）か schoolDoc（学校の書類）にしてください');
+  const s = await c.db.prepare("select * from students where id = ? and status <> 'left'").bind(String(b.studentId || '')).first();
+  if (!s) fail('notFound', '生徒が見つかりません', 404);
+  const name = clean(b.name, 80); if (!name) fail('needName', '付ける名前を入れてください（例: 2026-11-08 北辰3年6回 成績票）');
+  const note = clean(b.note, 200);
+  const plan = { fileId: it.fileId, originalName: it.originalName, kind, kindLabel: INBOX_KINDS[kind], studentId: s.id, studentName: fullName(s), name, note, visibleTo: '塾の中だけ（生徒の「資料」の学校の書類）。保護者・生徒のページには出ない。メールはない' };
+  if (b.dryRun) return { dryRun: true, plan };
+  const now = iso(c.now);
+  await c.db.batch([
+    c.db.prepare("update files set studentId = ?, refType = ?, name = ?, note = ?, updatedAt = ? where id = ?").bind(s.id, kind === 'scoreSheet' ? 'scoreSheetDraft' : 'schoolDoc', name, note, now, it.fileId),
+    c.db.prepare("update inboxItems set status = 'filed', kind = ?, studentId = ?, filedBy = ?, filedAt = ?, updatedAt = ? where fileId = ? and status = 'new'").bind(kind, s.id, by, now, now, it.fileId),
+  ]);
+  await audit(c, 'inboxFile', it.fileId, { kind, studentId: s.id, by });
+  return { filed: true, plan };
+}
+
+export const inboxRoutes = {
+  // 管理画面（代表）: 入れる。送るのは files/put（startUpload の鍵）
+  'inbox/upload': async (c, b) => {
+    const me = await requireStaff(c, b, 'manager');
+    const original = clean(b.name, 80) || '無題';
+    return startUpload(c, { category: 'other', refType: 'inbox', name: original, mime: b.mime, size: b.size, note: b.note, by: { kind: 'staff', id: me.id } },
+      id => [c.db.prepare("insert into inboxItems (fileId, status, originalName, createdAt, updatedAt) values (?, 'new', ?, ?, ?)").bind(id, original, iso(c.now), iso(c.now))]);
+  },
+  'inbox/list': async (c, b) => { await requireStaff(c, b, 'manager'); return listInbox(c, b); },
+  // 代表が自分で振り分ける・見送る（事務員が見分けられなかったとき）
+  'inbox/file': async (c, b) => { const me = await requireStaff(c, b, 'manager'); return fileItem(c, b, 'staff:' + me.id); },
+  'inbox/dismiss': async (c, b) => {
+    const me = await requireStaff(c, b, 'manager');
+    const it = await openItem(c, b.fileId);
+    if (it.status !== 'new') fail('alreadyFiled', 'もう片づいています', 409);
+    await c.db.prepare("update inboxItems set status = 'dismissed', filedBy = ?, filedAt = ?, updatedAt = ? where fileId = ?").bind('staff:' + me.id, iso(c.now), iso(c.now), it.fileId).run();
+    await audit(c, 'inboxDismiss', it.fileId, {});
+    return {};
+  },
+
+  // 事務員（MCP）: 一覧・中身を読む・振り分ける
+  'mcp/inbox/list': async (c, b) => { await requireStaff(c, b, 'manager'); return listInbox(c, b); },
+  'mcp/inbox/read': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const it = await openItem(c, b.fileId);
+    const f = await c.db.prepare('select * from files where id = ?').bind(it.fileId).first();
+    if (f.size > READ_MAX) return { fileId: f.id, name: f.name, mime: f.mime, size: f.size, tooLarge: true, message: `${Math.round(READ_MAX / 1024 / 1024)}MB を超えるので読めません。代表に、管理画面で開いて中身を教えてもらう` };
+    if (!c.env.FILES) fail('unavailable', 'ファイルの置き場所が使えません', 503);
+    const o = await c.env.FILES.get('f/' + f.id); if (!o) fail('notFound', 'ファイルの中身が見つかりません', 404);
+    const bytes = new Uint8Array(await new Response(o.body).arrayBuffer());
+    let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    await audit(c, 'inboxRead', f.id, { by: c.clerk ? 'clerk' : 'service' });
+    return { fileId: f.id, name: f.name, originalName: it.originalName, mime: f.mime, size: f.size, note: f.note, base64: btoa(bin) };
+  },
+  'mcp/inbox/file': async (c, b) => { await requireStaff(c, b, 'manager'); return fileItem(c, b, c.clerk ? 'clerk' : 'service'); },
+};
+
+// ホームの件数（home/today）
+export async function inboxWaiting(c) {
+  return (await c.db.prepare("select count(*) n from inboxItems i join files f on f.id = i.fileId where i.status = 'new' and f.status = 'ready'").first()).n;
+}

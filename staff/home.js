@@ -3,6 +3,7 @@
 import { mdw, endOf, statusTag } from '/assets/v2/schedule-view.js?v=20261028-r16b';
 import { iconBox, ICON } from '/staff/ui.js?v=20261124-noauto';
 import { classWeekBox, weekDates } from '/staff/student-week.js?v=20261127-droptoday';
+import { uploadFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
 
 let today = null;
 // 週のカレンダー（今週から何週ずれているか・読んだ週の授業。週の日曜の日付ごと）
@@ -75,8 +76,9 @@ export function todayPage(ctx, me) {
     `<a class="ha-row" href="${esc(x.key === 'unpublished' && x.lessonIds && x.lessonIds.length ? '#schedule/publish=' + x.lessonIds.join(',') : x.link)}"><span class="ha-tag">${esc(x.label)}</span><span class="b"><span class="t">${mdw(x.date)} ${esc(x.start)}　${esc(x.studentNames.join('・'))}</span>${x.detail ? `<span class="d">${esc(x.detail)}</span>` : ''}</span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
   // 事務員から（docs/CLERK.md 5 章）: 種類ごとに 1 行（2026-11-27 本人「長すぎる。表示の仕方を考える必要がある」）。
   // 行は 種類の名前・件数・中身の短い一覧（1 行で切る）。押すと「事務員から」の画面（#clerk）で、題・おすすめ・経緯と ✓
-  const asks = t.clerk || [];
-  if (asks.length) h += `<section class="ha-sec" aria-labelledby="ha-clerk">${head('ha-clerk', '事務員から', asks.length)}<div class="ha-box">`
+  // 受け取り箱（cf/v2/inbox.mjs。2026-11-27 本人「ファイルの取り込みや名前付けも事務員に」）: 写真・PDF を入れるだけ。名前付けと生徒・種類への振り分けは事務員
+  const asks = t.clerk || [], inboxRow = `<div class="ha-row"><a class="b" href="#clerk/inbox"><span class="t">受け取り箱${t.inbox ? `<span class="ha-n">振り分け待ち ${t.inbox}件</span>` : ''}</span></a>${inboxButton(ctx)}</div>`;
+  h += `<section class="ha-sec" aria-labelledby="ha-clerk">${head('ha-clerk', '事務員から', asks.length)}<div class="ha-box">${inboxRow}`
     + clerkGroups(asks).map(g => `<a class="ha-row" href="#clerk"><span class="b"><span class="t">${g.label}<span class="ha-n">${g.items.length}件</span></span><span class="d one">${esc(g.items.map(shortTitle).join('・'))}</span></span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
   // 対応すること: 名前と件数のタイル。何もなければ枠ごと出さない
   const total = t.todo.reduce((n, x) => n + x.count, 0);
@@ -87,7 +89,11 @@ export function todayPage(ctx, me) {
 
 export async function todayClick(ctx, a, b) {
   if (a === 'hwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return true; }
-  if (a === 'clerk-tab') { clerkTab = b.dataset.tab === 'log' ? 'log' : 'asks'; return true; }
+  if (a === 'inbox-dismiss') {
+    const r = await ctx.call('inbox/dismiss', { fileId: b.dataset.id });
+    if (r.ok) { inboxList = null; today = null; ctx.render(); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
   if (a === 'clerk-done') {
     const r = await ctx.call('clerk/notes/close', { ids: [b.dataset.id], status: 'done' });
     if (r.ok) { today = null; clerkLog = null; ctx.render(); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
@@ -98,16 +104,18 @@ export async function todayClick(ctx, a, b) {
 
 // 事務員の日誌（#clerk。代表だけ）: この 14 日にやったこと・代表に聞いたこと。新しい順
 let clerkLog = null;
-export function resetClerk() { clerkLog = null; }
+export function resetClerk() { clerkLog = null; inboxList = null; }
 const KIND_LABEL = { did: 'やったこと', ask: '確認' }, STATUS_LABEL = { open: '未済', done: '済み', dismissed: '見送り' };
-let clerkTab = 'asks';
-export function clerkPage(ctx) {
+let inboxList = null;
+export function clerkPage(ctx, tab = '') {
+  const clerkTab = tab === 'log' || tab === 'inbox' ? tab : 'asks';
   const { esc } = ctx;
   if (!clerkLog) { clerkLog = { loading: true }; ctx.call('clerk/notes/list', { days: 14 }).then(r => { clerkLog = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
   if (clerkLog.loading) return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
   if (clerkLog.error) return `<p class="notice error">${esc(clerkLog.error)}</p>`;
   const asks = clerkLog.asks || [], log = clerkLog.log || [];
-  let h = ctx.notice() + `<div class="seg" style="margin-top:12px"><a href="javascript:void 0" data-action="clerk-tab" data-tab="asks" class="${clerkTab === 'asks' ? 'on' : ''}">お願い ${asks.length}</a><a href="javascript:void 0" data-action="clerk-tab" data-tab="log" class="${clerkTab === 'log' ? 'on' : ''}">日誌</a></div>`;
+  let h = ctx.notice() + `<div class="seg" style="margin-top:12px"><a href="#clerk" class="${clerkTab === 'asks' ? 'on' : ''}">お願い ${asks.length}</a><a href="#clerk/inbox" class="${clerkTab === 'inbox' ? 'on' : ''}">受け取り箱</a><a href="#clerk/log" class="${clerkTab === 'log' ? 'on' : ''}">日誌</a></div>`;
+  if (clerkTab === 'inbox') return h + inboxTab(ctx);
   if (clerkTab === 'asks') {
     if (!asks.length) return h + '<p class="small" style="margin-top:20px">事務員からのお願いはありません。</p>';
     // 種類ごとに見出し。1 件ずつ 題・→ おすすめ・経緯（小さく）。行を押すと対象の画面へ、右の ✓ で済み
@@ -120,4 +128,35 @@ export function clerkPage(ctx) {
   return h + '<div class="group">' + log.map(x => `<div class="lrow"><span class="t">${when(x.createdAt).split(' ')[1]}<small>${esc(when(x.createdAt).split(' ')[0])}</small></span>
     <${x.link ? `a href="${esc(x.link)}"` : 'span'} class="b" style="white-space:normal"><span class="nm"><strong>${esc(x.title)}</strong></span>${x.body ? `<small style="display:block;white-space:pre-wrap">${esc(x.body)}</small>` : ''}${x.recommend ? `<small style="display:block;font-weight:600">→ ${esc(x.recommend)}</small>` : ''}
     <span class="tags"><small class="muted">${KIND_LABEL[x.kind] || ''}</small>${x.kind === 'ask' ? `<small class="muted">${STATUS_LABEL[x.status] || ''}</small>` : ''}</span></${x.link ? 'a' : 'span'}></div>`).join('') + '</div>';
+}
+
+// ---- 受け取り箱（cf/v2/inbox.mjs） ----
+// 入れる: 写真・PDF を選ぶだけ（いくつでも）。写真は送る前に小さくする（uploadFile）
+const inboxButton = ctx => `<label class="ha-add">ファイルを入れる<input type="file" accept="image/*,application/pdf" multiple data-inbox="1" hidden${ctx.dis()}></label>`;
+export async function inboxChange(ctx, input) {
+  const files = [...(input.files || [])]; if (!files.length) return;
+  let ok = 0, err = '';
+  ctx.say(`${files.length}件を送っています…`, '');
+  ctx.render();
+  for (const f of files) { const r = await uploadFile(f, '', meta => ctx.call('inbox/upload', meta)); if (r.ok) ok++; else { err = (r.error && r.error.message) || '送れませんでした'; if (ctx.handleAuth(r)) return; } }
+  input.value = '';
+  today = null; inboxList = null; clerkLog = null;
+  ctx.say(ok ? `${ok}件を受け取り箱に入れました。事務員が名前を付けて振り分けます${err ? `（${files.length - ok}件は送れませんでした: ${err}）` : ''}` : err, ok ? 'ok' : 'error');
+  ctx.render();
+}
+const INBOX_STATUS = { new: ['振り分け待ち', 'warn'], filed: ['振り分け済み', 'ok'], dismissed: ['見送り', 'gray'] };
+function inboxTab(ctx) {
+  const { esc } = ctx;
+  if (!inboxList) { inboxList = { loading: true }; ctx.call('inbox/list').then(r => { inboxList = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
+  let h = `<div class="row" style="margin:12px 0">${inboxButton(ctx)}</div>`;
+  if (inboxList.loading) return h + '<p class="muted">読み込んでいます…</p>';
+  if (inboxList.error) return h + `<p class="notice error">${esc(inboxList.error)}</p>`;
+  const items = inboxList.items || [];
+  if (!items.length) return h + '<p class="small">受け取り箱は空です。成績票や学校の書類の写真・PDF を入れると、事務員が名前を付けて生徒の「資料」に振り分けます。</p>';
+  const when = v => { const d = new Date(Date.parse(v) + 9 * 3600e3).toISOString(); return mdw(d.slice(0, 10)) + ' ' + d.slice(11, 16); };
+  return h + '<div class="home-a" style="padding-top:0"><div class="ha-box">' + items.map(x => {
+    const [label, cls] = INBOX_STATUS[x.status] || [x.status, 'gray'];
+    const sub = x.status === 'filed' ? `${esc(x.studentName)}・${esc(x.kindLabel)}${x.name !== x.originalName ? `（入れたときの名前 ${esc(x.originalName)}）` : ''}` : `${when(x.createdAt)}に入れた`;
+    return `<div class="ha-row"><span class="b"><span class="t">${esc(x.name)} <span class="tag ${cls}">${label}</span></span><span class="d">${sub}</span></span><span class="row" style="flex:none"><button type="button" class="small-btn" data-action="gr-open" data-id="${esc(x.fileId)}">開く</button>${x.status === 'new' ? `<button type="button" class="small-btn" data-action="inbox-dismiss" data-id="${esc(x.fileId)}"${ctx.dis()}>見送る</button>` : ''}</span></div>`;
+  }).join('') + '</div></div>';
 }
