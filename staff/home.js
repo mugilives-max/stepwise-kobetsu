@@ -8,6 +8,30 @@ import { uploadFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
 let today = null;
 // 週のカレンダー（今週から何週ずれているか・読んだ週の授業。週の日曜の日付ごと）
 let wkOff = 0, wkWeeks = {};
+// テスト前の生徒（tests/prep・home/today の testPrep）を生徒ごとに。テストは近い順。14 日以内に始まるテストがあれば「対策の時期」
+function prepStudents(prep) {
+  const out = [];
+  for (const x of prep) { let r = out.find(y => y.id === x.studentId); if (!r) out.push(r = { id: x.studentId, name: x.name, grade: x.grade, tests: [] }); r.tests.push(x); }
+  for (const r of out) { r.tests.sort((a, b) => a.date.localeCompare(b.date)); r.now = r.tests[0].daysLeft <= 14; }
+  return out.sort((a, b) => a.tests[0].date.localeCompare(b.tests[0].date) || a.name.localeCompare(b.name, 'ja'));
+}
+// テスト前の画面（#prep）: 誰がテスト前か。1 人 1 行（名前・いちばん近いテストと残りの日・ほかのテスト）。押すとその生徒の予定
+let prepData = null;
+export function resetPrep() { prepData = null; }
+export function prepPage(ctx) {
+  const { esc } = ctx;
+  if (!prepData) { prepData = { loading: true }; ctx.call('tests/prep', {}).then(r => { prepData = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
+  if (prepData.loading) return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
+  if (prepData.error) return `<p class="notice error">${esc(prepData.error)}</p>`;
+  const studs = prepStudents(prepData.prep || []), md2 = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
+  if (!studs.length) return '<div class="home-a"><p class="muted">3 週間以内にテストのある生徒はいません。</p></div>';
+  const when = t => t.daysLeft <= 0 ? '今日から' : `あと${t.daysLeft}日`;
+  const row = x => { const t = x.tests[0], more = x.tests.slice(1);
+    return `<a class="ha-row" href="#student=${encodeURIComponent(x.id)}/schedule"><span class="b"><span class="t">${esc(x.name)}<span class="ha-n">${esc(x.grade || '')}</span></span><span class="d">${esc(t.title)} ${md2(t.date)}${t.dateTo !== t.date ? '〜' + md2(t.dateTo) : ''}${more.length ? `・ほか ${more.map(m => esc(m.title) + ' ' + md2(m.date)).join('・')}` : ''}</span></span><span class="ha-when${x.now ? ' now' : ''}"><b>${when(t)}</b><small>${x.now ? '対策の時期' : 'そろそろ'}</small></span><span class="go" aria-hidden="true">›</span></a>`; };
+  const near = studs.filter(x => x.now), soon = studs.filter(x => !x.now);
+  const sec = (id, title, list) => list.length ? `<section class="ha-sec" aria-labelledby="${id}">${head(id, title, 0, `<span class="c">${list.length}人</span>`)}<div class="ha-box">${list.map(row).join('')}</div></section>` : '';
+  return `<div class="home-a">${sec('pp-now', '対策の時期（14 日以内）', near)}${sec('pp-soon', 'そろそろ（3 週間以内）', soon)}</div>`;
+}
 export function resetToday() { today = null; wkWeeks = {}; }
 // 前後の週も先に読んでおく（2026-11-27 本人「週を動かしたときに一瞬読み取りの時間がある。気持ち悪い」）。描き直すのは今見ている週が届いたときだけ
 function homeWeek(ctx, day) {
@@ -80,13 +104,13 @@ export function todayPage(ctx, me) {
   // （2026-11-27 本人「足りないかどうかを確認するんじゃなくて、テスト前が近づいているから、そろそろ対策していかないといけないなっていうのを把握したい」）。
   // 3 週間以内に始まるテストを日付の順に。14 日以内は「対策の時期」、それより前は「そろそろ」。同じテストの日程（北辰など）は 1 行にまとめて名前を並べる
   const prep = t.testPrep || [], md2 = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8)), first = n => n.split(' ').slice(1).join(' ') || n;
-  const rowsP = []; for (const x of prep) { const k = x.sessionId || x.eventId, r = rowsP.find(y => y.k === k); if (r) r.names.push(first(x.name)); else rowsP.push({ k, ...x, names: [first(x.name)] }); }
   // 週の下は 2 列（PC。スマホは 1 列）: 左に授業のこと（アラート・テスト前）、右に頼まれごと（事務員から・対応すること）（2026-11-27 本人「ただ直列に並んでいるだけ。配置を工夫して」）
   let L = '', R = '', P = '';
-  if (rowsP.length) P = `<section class="ha-sec" aria-labelledby="ha-prep">${head('ha-prep', 'テスト前', 0)}<div class="ha-box">`
-    + rowsP.map(x => { const now = x.daysLeft <= 14, when = x.daysLeft <= 0 ? '今日から' : `あと${x.daysLeft}日`;
-      const href = x.names.length > 1 && x.sessionId ? `#tests/${encodeURIComponent(x.sessionId)}` : `#student=${encodeURIComponent(x.studentId)}/schedule`;
-      return `<a class="ha-row" href="${href}"><span class="b"><span class="t">${esc(x.title)}<span class="ha-n">${md2(x.date)}${x.dateTo !== x.date ? '〜' + md2(x.dateTo) : ''}</span></span><span class="d">${esc(x.names.map(n => n + 'さん').join('・'))}</span></span><span class="ha-when${now ? ' now' : ''}"><b>${when}</b><small>${now ? '対策の時期' : 'そろそろ'}</small></span><span class="go" aria-hidden="true">›</span></a>`; }).join('') + '</div></section>';
+  // ホームでは人数だけ（2026-11-27 本人「全員表示してたらわけわかんなくなる。テスト前の生徒が何人いるかが分かって、押したら誰がテスト前なのかが分かる」）。押すと #prep
+  const studs = prepStudents(prep);
+  if (studs.length) { const near = studs.filter(x => x.now).length, soon = studs.length - near, f = studs[0].tests[0];
+    P = `<section class="ha-sec" aria-labelledby="ha-prep">${head('ha-prep', 'テスト前', 0, `<span class="c">${studs.length}人</span>`)}<div class="ha-box">`
+      + `<a class="ha-row" href="#prep"><span class="b"><span class="t">${near ? `対策の時期 ${near}人` : ''}${near && soon ? '・' : ''}${soon ? `そろそろ ${soon}人` : ''}</span><span class="d">いちばん近いテスト: ${esc(f.title)} ${md2(f.date)}（${f.daysLeft <= 0 ? '今日から' : `あと${f.daysLeft}日`}）</span></span><span class="go" aria-hidden="true">›</span></a></div></section>`; }
   // アラート（未公開・重複。cf/v2/alerts.mjs）: 授業が保護者に見えていない・同時に持てない重なり。対応することより上に、朱で
   const alerts = t.alerts || [];
   if (alerts.length) L += `<section class="ha-sec" aria-labelledby="ha-alert">${head('ha-alert', 'アラート', alerts.length, '', true)}<div class="ha-box ha-alert">` + alerts.map(x =>
