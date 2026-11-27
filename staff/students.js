@@ -229,7 +229,7 @@ function testResults(ctx, x) {
 function schoolDocs(ctx, x) {
   const { esc } = ctx;
   let h = '<h2>学校の書類</h2>';
-  h += x.docs.length ? '<div class="list">' + x.docs.map(f => `<div><div>${esc(f.name)}<div class="small muted">${esc(jst(f.createdAt).slice(0, 10))}${f.note ? '・' + esc(f.note) : ''}</div></div><div class="row"><button type="button" data-action="gr-open" data-id="${esc(f.id)}">開く</button><button type="button" data-action="hub-doc-del" data-id="${esc(f.id)}" data-name="${esc(f.name)}"${ctx.dis()}>消す</button></div></div>`).join('') + '</div>' : '<p class="muted small">年間行事予定や学校のお便りを置いておけます。</p>';
+  h += x.docs.length ? '<div class="list">' + x.docs.map(f => `<div><div>${esc(f.name)}${f.refType === 'scoreSheetDraft' ? ' <span class="tag gray">成績票</span>' : ''}<div class="small muted">${esc(jst(f.createdAt).slice(0, 10))}${f.note ? '・' + esc(f.note) : ''}</div></div><div class="row"><button type="button" data-action="gr-open" data-id="${esc(f.id)}">開く</button><button type="button" data-action="hub-doc-del" data-id="${esc(f.id)}" data-name="${esc(f.name)}"${ctx.dis()}>消す</button></div></div>`).join('') + '</div>' : '<p class="muted small">年間行事予定や学校のお便りを置いておけます。</p>';
   return h + `<form class="stack" data-form="hub-doc-upload" data-id="${esc(x.student.id)}"><label>写真か PDF<input type="file" name="file" accept="image/*,application/pdf" required></label>
     <label>一言（任意）<input name="note" maxlength="200" placeholder="例: 2026年度 年間行事予定"></label><button class="primary"${ctx.dis()}>置く</button></form>`;
 }

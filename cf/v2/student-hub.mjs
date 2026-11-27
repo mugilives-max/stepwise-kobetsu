@@ -109,7 +109,7 @@ export const studentHubRoutes = {
       out.meetingLog = await meetingLog(c.db, s.familyId);
       out.familyLabel = s.familyLabel;
       // 学校の書類（年間行事予定など）。種類は other・つながる先 schoolDoc なので、保護者・生徒・講師には開けない（files.mjs の canRead）
-      out.docs = (await c.db.prepare("select id, name, note, mime, createdAt from files where studentId = ? and category = 'other' and refType = 'schoolDoc' and status = 'ready' order by createdAt desc").bind(s.id).all()).results;
+      out.docs = (await c.db.prepare("select id, name, note, mime, refType, createdAt from files where studentId = ? and category = 'other' and refType in ('schoolDoc', 'scoreSheetDraft') and status = 'ready' order by createdAt desc").bind(s.id).all()).results;
       // 計画: 今月と来月にかかる行と、入り具合
       const month = today.slice(0, 7), sb = await studentBilling(c.db, s.id);
       const nextMonthEnd = addDays(addDays(month + '-01', 62).slice(0, 7) + '-01', -1);

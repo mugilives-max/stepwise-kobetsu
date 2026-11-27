@@ -1224,3 +1224,5 @@ body:is(.staff-a, .family-a, .student-a) button.wk-go:hover { background: #e3e6e
 .ha-row .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* 事務員からは 2 行まで（2026-11-27） */
 .ha-row .d.one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 事務員からの種類の行（2026-11-27） */
 .ha-n { margin-left: 10px; font-size: 13px; color: var(--ha-ai, #1f2f57); }
+.ha-add { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--primary); color: var(--white); font-size: 14px; font-weight: 700; cursor: pointer; } /* 受け取り箱に入れる（2026-11-27） */
+.ha-add:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
