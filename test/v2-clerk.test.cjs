@@ -98,10 +98,13 @@ test('exam results: the clerk records a waiting test only when the student, the 
   assert.equal(h.mails().filter(m => m.to === 'aoki@example.invalid').length, 0, 'メールは届かない');
 });
 
-test('import: the clerk puts a Drive file into the inbox once, sends the bytes with the one-time key, and files it as usual', async () => {
+test('import: only the write key (the Kura side) puts a Drive file into the inbox, once; the clerk files it; the clerk key cannot import', async () => {
   const { h, cok, clerk } = await world();
+  const WK = 'w'.repeat(40); h.env.V2_SERVICE_WRITE_KEY = WK;
+  const wok = async (route, body = {}) => { const r = await h.call(route, { ...body, serviceWriteKey: WK }); assert.equal(r.ok, true, route + ' ' + JSON.stringify(r)); return r; };
+  assert.equal((await clerk('mcp/inbox/upload', { name: 'x.pdf', mime: 'application/pdf', size: 10 })).error.code, 'service', '事務員の鍵では入れられない（入口は Kura 側だけ）');
   const pdf = Buffer.concat([Buffer.from('%PDF-1.4' + String.fromCharCode(10)), Buffer.alloc(500, 7)]);
-  const start = await cok('mcp/inbox/upload', { name: '北辰_3年5回_岡野美空.pdf', mime: 'application/pdf', size: pdf.length, source: '13gNlnLrMmX9upaqhPJ39sjUYVVnghVCj' });
+  const start = await wok('mcp/inbox/upload', { name: '北辰_3年5回_岡野美空.pdf', mime: 'application/pdf', size: pdf.length, source: '13gNlnLrMmX9upaqhPJ39sjUYVVnghVCj' });
   assert.match(start.uploadUrl, /^files\/put\?t=/);
   assert.equal(start.already, false);
   const put = await (await h.raw('POST', start.uploadUrl, pdf)).json();
@@ -109,8 +112,8 @@ test('import: the clerk puts a Drive file into the inbox once, sends the bytes w
   const box = await cok('mcp/inbox/list', {});
   assert.equal(box.items.find(x => x.fileId === start.fileId).status, 'new', '提出箱に振り分け待ちで入る');
   await cok('mcp/inbox/file', { fileId: start.fileId, studentId: h.rows('select id from students')[0].id, kind: 'scoreSheet', name: '2026-10-11 北辰3年5回 成績票', note: '5教科147点' });
-  const again = await cok('mcp/inbox/upload', { name: '北辰_3年5回_岡野美空.pdf', mime: 'application/pdf', size: pdf.length, source: '13gNlnLrMmX9upaqhPJ39sjUYVVnghVCj' });
+  const again = await wok('mcp/inbox/upload', { name: '北辰_3年5回_岡野美空.pdf', mime: 'application/pdf', size: pdf.length, source: '13gNlnLrMmX9upaqhPJ39sjUYVVnghVCj' });
   assert.deepEqual([again.already, again.fileId], [true, start.fileId], '同じドライブのファイルは 2 度入れない');
-  assert.equal((await clerk('mcp/inbox/upload', { name: 'x.pdf', mime: 'application/pdf', size: 10, source: '../etc' })).error.code, 'badSource');
-  assert.equal((await clerk('mcp/inbox/upload', { name: 'x.exe', mime: 'application/x-msdownload', size: 10 })).error.code, 'badType');
+  assert.equal((await h.call('mcp/inbox/upload', { name: 'x.pdf', mime: 'application/pdf', size: 10, source: '../etc', serviceWriteKey: WK })).error.code, 'badSource');
+  assert.equal((await h.call('mcp/inbox/upload', { name: 'x.exe', mime: 'application/x-msdownload', size: 10, serviceWriteKey: WK })).error.code, 'badType');
 });
