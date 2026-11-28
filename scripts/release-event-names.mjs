@@ -1,4 +1,4 @@
-// Authorized GitHub-only release of PR #278 (calendar test and event bars show whose they are, e.g. 期末テスト（岡野）). No migration.
+// Authorized GitHub-only release of PR #278 (calendar test and event bars show whose they are, e.g. 期末テスト（佐藤）). No migration.
 // Same steps as release-r9-names.mjs: inspect → publish → verify → pages, each triggered by a push of the request file on the release branch.
 // Template for the next release: record checks use assertRecordsPreserved, so logins, logouts and mail delivery by people using the live site do not stop a release; business records must stay identical.
 import {readFile,writeFile,readdir,mkdtemp,rm} from 'node:fs/promises';

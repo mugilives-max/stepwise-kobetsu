@@ -92,10 +92,10 @@ test('month chips: each lesson keeps its own status colour in a shared start tim
   const { startChips } = await import(pathToFileURL(path.join(__dirname, '..', 'assets', 'v2', 'month-chips.js')).href);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const L = (name, start, status) => ({ name, start, status });
-  // 2026-11-20 の例: 18:00 は岡野（調整中）と山本（下書き）
-  assert.deepEqual(startChips([L('岡野', '18:00', 'proposed'), L('山本', '18:00', 'held'), L('岡野', '19:30', 'proposed'), L('山本', '19:30', 'proposed')], l => l.name, esc), [
-    '<span class="nm t2 mix"><small class="tm">18:00</small><b><span class="r1">岡野</span>・<span class="r0">山本</span></b></span>',
-    '<span class="nm t2 r1"><small class="tm">19:30</small><b>岡野・山本</b></span>',
+  // 2026-11-20 の例: 18:00 は佐藤（調整中）と鈴木（下書き）
+  assert.deepEqual(startChips([L('佐藤', '18:00', 'proposed'), L('鈴木', '18:00', 'held'), L('佐藤', '19:30', 'proposed'), L('鈴木', '19:30', 'proposed')], l => l.name, esc), [
+    '<span class="nm t2 mix"><small class="tm">18:00</small><b><span class="r1">佐藤</span>・<span class="r0">鈴木</span></b></span>',
+    '<span class="nm t2 r1"><small class="tm">19:30</small><b>佐藤・鈴木</b></span>',
   ]);
   assert.deepEqual(startChips([L('<x>', '09:00', 'decided'), L('y', '08:00', 'cancelled')], l => l.name, esc), ['<span class="nm t2 r2"><small class="tm">09:00</small><b>&lt;x&gt;</b></span>'], '休みなどは出さない・名前はエスケープ');
 });

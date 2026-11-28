@@ -3,7 +3,7 @@
 CREATE TABLE meetings_new (
   id TEXT PRIMARY KEY,
   familyId TEXT NOT NULL DEFAULT '',             -- 登録した家族。空 = 登録していない人（withName に名前）
-  withName TEXT NOT NULL DEFAULT '',             -- 登録していない相手の名前（例: 高橋さん（問い合わせ））
+  withName TEXT NOT NULL DEFAULT '',             -- 登録していない相手の名前（例: 田中さん（問い合わせ））
   studentId TEXT NOT NULL DEFAULT '',
   staffId TEXT NOT NULL DEFAULT '',
   date TEXT NOT NULL,

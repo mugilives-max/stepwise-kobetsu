@@ -7,12 +7,12 @@ const { createV2 } = require('./helpers/v2-harness.cjs');
 
 const TERMS = { version: '2026-11-r9', title: '受講規約（2026年11月版）', url: 'https://www.stepwise-education.jp/terms/2026-11-20261015-r9/', from: '2026-11-01' };
 const COND = { minutes: 90, fee: 4500, deliveryMode: 'in_person', subjects: '英語・数学', fromMonth: '2026-11', studentContact: true };
-const APP = { guardianFamilyName: '【テスト】高橋', guardianGivenName: '花子', guardianFamilyKana: 'たかはし', guardianGivenKana: 'はなこ', phone: '090-1234-5678', zip: '3430002', address: '【テスト】越谷市1-2-3',
-  student: { familyName: '【テスト】高橋', givenName: '夏帆', familyKana: 'たかはし', givenKana: 'かほ', grade: '中3', school: '【テスト】第一中学校' } };
+const APP = { guardianFamilyName: '【テスト】田中', guardianGivenName: '花子', guardianFamilyKana: 'たなか', guardianGivenKana: 'はなこ', phone: '090-1234-5678', zip: '3430002', address: '【テスト】越谷市1-2-3',
+  student: { familyName: '【テスト】田中', givenName: '太郎', familyKana: 'たなか', givenKana: 'たろう', grade: '中3', school: '【テスト】第一中学校' } };
 
 async function world() {
   const h = await createV2(); const auth = await h.owner();
-  const t = await h.ok('admin/trials/create', { auth, familyName: '【テスト】高橋', givenName: '夏帆', grade: '中3', school: '' });
+  const t = await h.ok('admin/trials/create', { auth, familyName: '【テスト】田中', givenName: '太郎', grade: '中3', school: '' });
   return { h, auth, sid: t.studentId, fid: t.familyId };
 }
 
@@ -45,7 +45,7 @@ test('enrollment: offer → password → one application with consents → enrol
   const parent = acc.auth;
   const page = await h.ok('family/enrollment', { auth: parent });
   assert.equal(page.offers.length, 1);
-  assert.deepEqual([page.offers[0].student.familyName, page.offers[0].condition.fee, page.terms.version], ['【テスト】高橋', 4500, TERMS.version]);
+  assert.deepEqual([page.offers[0].student.familyName, page.offers[0].condition.fee, page.terms.version], ['【テスト】田中', 4500, TERMS.version]);
   assert.ok(page.offers[0].condition.docFileId, '個別受講条件書の案を開ける');
 
   // ③ 申込み: 同意の印・最新の版が要る。項目の検査
@@ -71,27 +71,27 @@ test('enrollment: offer → password → one application with consents → enrol
 
   // ④ そのまま入塾: 体験の印が外れ、規約・個別受講条件書の同意が、入れた氏名で残る
   const s = h.rows('select * from students where id = ?', sid)[0], f = h.rows('select * from families where id = ?', fid)[0];
-  assert.deepEqual([s.trial, s.enrolledOn, s.familyKana, s.givenKana, s.school], [0, '2026-11-01', 'たかはし', 'かほ', '【テスト】第一中学校']);
+  assert.deepEqual([s.trial, s.enrolledOn, s.familyKana, s.givenKana, s.school], [0, '2026-11-01', 'たなか', 'たろう', '【テスト】第一中学校']);
   assert.ok(!s.linkCode.startsWith('off.') && s.linkCode.length > 20, '入塾したら生徒の専用リンクが使えるように');
-  assert.deepEqual([f.name, f.guardianName, f.guardianKana, f.phone, f.address, f.termsVersion], ['', '【テスト】高橋 花子', 'たかはし はなこ', '090-1234-5678', '〒343-0002 【テスト】越谷市1-2-3', TERMS.version]);
-  assert.deepEqual([f.guardianFamilyName, f.guardianGivenName, f.guardianFamilyKana, f.guardianGivenKana], ['【テスト】高橋', '花子', 'たかはし', 'はなこ'], '保護者の氏名は姓・名に分けても持つ');
+  assert.deepEqual([f.name, f.guardianName, f.guardianKana, f.phone, f.address, f.termsVersion], ['', '【テスト】田中 花子', 'たなか はなこ', '090-1234-5678', '〒343-0002 【テスト】越谷市1-2-3', TERMS.version]);
+  assert.deepEqual([f.guardianFamilyName, f.guardianGivenName, f.guardianFamilyKana, f.guardianGivenKana], ['【テスト】田中', '花子', 'たなか', 'はなこ'], '保護者の氏名は姓・名に分けても持つ');
   const tc = h.rows('select * from termsConsents where familyId = ?', fid);
-  assert.deepEqual([tc.length, tc[0].consenterName, tc[0].via], [1, '【テスト】高橋 花子', '保護者ページ（入塾の申込み）']);
+  assert.deepEqual([tc.length, tc[0].consenterName, tc[0].via], [1, '【テスト】田中 花子', '保護者ページ（入塾の申込み）']);
   const agreed = h.rows('select * from conditions where id = ?', cond.id)[0];
-  assert.deepEqual([agreed.status, agreed.consenterName], ['agreed', '【テスト】高橋 花子']);
+  assert.deepEqual([agreed.status, agreed.consenterName], ['agreed', '【テスト】田中 花子']);
   const offer = h.rows('select * from enrollmentOffers where id = ?', o.enrollment.id)[0];
   assert.equal(JSON.parse(offer.application).guardian.phone, '090-1234-5678', '受講申込書の控え');
   assert.throws(() => h.db2._sqlite.prepare("update enrollmentOffers set consenterName = 'x' where id = ?").run(offer.id), /immutable/, '申込みの控えは変えられない');
   assert.equal(h.mails().filter(m => m.audience === 'staff').length, staffMails + 1, '代表にお知らせ');
   assert.equal((await h.call('family/enrollment/apply', { ...base, agree: true })).error.code, 'closed', '二重に申し込めない');
-  assert.equal((await h.ok('family/me', { auth: parent })).me.guardianName, '【テスト】高橋 花子', 'ほかの同意の欄に氏名が最初から入る');
+  assert.equal((await h.ok('family/me', { auth: parent })).me.guardianName, '【テスト】田中 花子', 'ほかの同意の欄に氏名が最初から入る');
   assert.equal((await h.call('admin/enrollment/offer', { auth, studentId: sid, email: 'enroll@example.invalid', ...COND })).error.code, 'notTrial');
 
   // そのあと: 11月の計画（受講合意書）を、規約・条件書の同意をし直さずに承認できる
   const line = (await h.ok('billing/plans/save', { auth, studentId: sid, subject: '英語', kind: '通常', startDate: '2026-11-01', endDate: '2026-11-30', count: 4, minutes: 90, fee: 4500 })).line;
   await h.ok('billing/plans/send', { auth, familyId: fid });
   const v = h.rows('select version from planLines where id = ?', line.id)[0].version;
-  assert.equal((await h.ok('family/plans/decide', { consenterName: '【テスト】高橋 花子', auth: parent, id: line.id, version: v, approvedCount: 4 })).line.status, 'approved');
+  assert.equal((await h.ok('family/plans/decide', { consenterName: '【テスト】田中 花子', auth: parent, id: line.id, version: v, approvedCount: 4 })).line.status, 'approved');
 });
 
 test('enrollment: a new offer replaces the old one, withdraw closes it, resend reissues the link, and a family already registered gets a page notice', async () => {
@@ -118,7 +118,7 @@ test('enrollment: a new offer replaces the old one, withdraw closes it, resend r
   assert.equal((await h.ok('family/enrollment', { auth: parent })).offers.length, 1);
   // 代表の家族の画面でも、保護者の氏名は姓・名で入れ、「姓 名」も合わせて持つ
   const fam = h.rows('select version from families where id = ?', fid)[0];
-  const up = (await h.ok('admin/families/update', { auth, id: fid, version: fam.version, name: '【テスト】高橋家', guardianFamilyName: '【テスト】高橋', guardianGivenName: '一郎', guardianFamilyKana: 'たかはし', guardianGivenKana: 'いちろう' })).family;
-  assert.deepEqual([up.guardianName, up.guardianFamilyName, up.guardianGivenName, up.guardianKana], ['【テスト】高橋 一郎', '【テスト】高橋', '一郎', 'たかはし いちろう']);
+  const up = (await h.ok('admin/families/update', { auth, id: fid, version: fam.version, name: '【テスト】田中家', guardianFamilyName: '【テスト】田中', guardianGivenName: '一郎', guardianFamilyKana: 'たなか', guardianGivenKana: 'いちろう' })).family;
+  assert.deepEqual([up.guardianName, up.guardianFamilyName, up.guardianGivenName, up.guardianKana], ['【テスト】田中 一郎', '【テスト】田中', '一郎', 'たなか いちろう']);
   void a;
 });

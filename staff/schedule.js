@@ -101,16 +101,16 @@ function monthPage(ctx, me, r) {
     const d = addDays(start, i);
     if (i === 35 && ymOf(d) !== month) break; // 6週目がまるごと次の月なら描かない
     const ls = data.lessons.filter(l => l.date === d && l.status in RANK);
-    // テスト・行事の帯に誰のかを添える（2人まで。3人以上は人数。2026-10-31 本人「期末テスト（岡野）が欲しい」）。
+    // テスト・行事の帯に誰のかを添える（2人まで。3人以上は人数。2026-10-31 本人「期末テスト（佐藤）が欲しい」）。
     // 括弧は幅を食うので、面談と同じく空けて並べる（2026-11-01 本人「面談と同じような表示に」）
-    // テストは学年ごとに 1 本の帯で「中3北辰」（2026-11-20 本人「北辰×3 ではなく学年とテスト名」）。1 人だけのテストは名前も添える（「中3期末 岡野」）
+    // テストは学年ごとに 1 本の帯で「中3北辰」（2026-11-20 本人「北辰×3 ではなく学年とテスト名」）。1 人だけのテストは名前も添える（「中3期末 佐藤」）
     const whose = g => { if (only) return ''; const n = g.items.map(e => short[e.studentId] || '').filter(Boolean);
       if (g.kind === 'test') return g.items.length === 1 && n.length ? ' ' + esc(n[0]) : '';
       return n.length && n.length <= 2 ? ' ' + esc(n.join('・')) : g.items.length > 1 ? `<small>×${g.items.length}</small>` : ''; };
     const bars = groupEvents(data.events.filter(e => e.date <= d && d <= e.dateTo && e.kind !== 'unavailable'), gradeOf).map(g => `<span class="bar ${g.kind}">${esc(bandLabel(g))}${whose(g)}</span>`)
       .concat(data.unavailability.filter(o => o.date === d).map(o => `<span class="bar off">${o.staffId ? '休み' : '休校'}</span>`))
       .concat(data.meetings.filter(m => m.date === d).map(m => `<span class="bar meeting">面談${m.withLabel ? ' ' + esc(String(m.withLabel).split(/[\s　]/)[0]) : ''}</span>`));
-    // 開始時刻と名前だけ。同じ開始時刻は1行に「13:00 実祈・岡野」。色は授業ごとの段階（assets/v2/month-chips.js）
+    // 開始時刻と名前だけ。同じ開始時刻は1行に「13:00 一郎・佐藤」。色は授業ごとの段階（assets/v2/month-chips.js）
     const chips = startChips(ls, l => only ? l.subject : short[l.studentId] || '', esc);
     // マスに出す行の数（2026-10-27 本人「授業が多すぎて表示がうまくできない」）: パソコンは5つ、スマホは2つまで出し、それより多いときは「+n」（途中で切らない）
     const lines = bars.concat(chips), cap = phone() ? 3 : 6, shown = lines.length > cap ? lines.slice(0, cap - 1) : lines, more = lines.length - shown.length;
@@ -472,7 +472,7 @@ function offForm(ctx, me, manager) {
 function meetingForm(ctx) {
   if (!families) { ctx.call('admin/families/list').then(r => { families = r.ok ? r.families : []; ctx.render(); }); return '<p class="muted">読み込んでいます…</p>'; }
   return `<form class="stack" data-form="sch-meeting" style="margin:0"><label>相手<select name="familyId">${families.map(f => `<option value="${ctx.esc(f.id)}">${ctx.esc(f.name)}</option>`).join('')}<option value="">登録していない人（問い合わせ・体験前）</option></select></label>
-    <label class="mt-with">名前<input name="withName" maxlength="60" placeholder="例: 高橋さん（体験前の面談）"></label>
+    <label class="mt-with">名前<input name="withName" maxlength="60" placeholder="例: 田中さん（体験前の面談）"></label>
     <div class="row"><label style="flex:1">日付<input type="date" name="date" value="${sel || ''}" required></label><label style="flex:1">開始<input type="time" name="start" value="19:00" step="300" required></label><label style="flex:1">長さ<select name="minutes">${[15, 20, 30, 45, 60].map(m => `<option value="${m}"${m === 30 ? ' selected' : ''}>${m}分</option>`).join('')}</select></label></div>
     <div class="row"><label style="flex:1">形式<select name="deliveryMode"><option value="in_person">対面</option><option value="online">オンライン（Meet）</option></select></label><label style="flex:2">題名<input name="title" value="面談" maxlength="60"></label></div>
     <div class="row"><button class="primary"${ctx.dis()}>登録する</button></div></form>`;

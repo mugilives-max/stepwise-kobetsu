@@ -55,7 +55,7 @@ export function studentsPage(ctx) {
   if (!any) h += '<p class="muted small" style="margin-top:14px">見つかりませんでした。</p>';
   if (addOpen === 'menu') h += sheet(esc, '生徒を追加', `<div class="group">${rowButton(esc, 'stu-add-trial', {}, '体験生を登録', '')}${rowButton(esc, 'stu-add-family', {}, '契約者を登録（入塾）', '')}</div>`, 'stu-add-close');
   if (addOpen === 'trial') h += sheet(esc, '体験生を登録', `<form class="stack" data-form="trial-create">
-    <div class="row"><label style="flex:1">名字<input name="familyName" maxlength="40" required placeholder="高橋"></label><label style="flex:1">名前<input name="givenName" maxlength="40" placeholder="香帆"></label><label style="flex:1">学年<select name="grade">${gradeOptions(esc, '')}</select></label></div>
+    <div class="row"><label style="flex:1">名字<input name="familyName" maxlength="40" required placeholder="田中"></label><label style="flex:1">名前<input name="givenName" maxlength="40" placeholder="花子"></label><label style="flex:1">学年<select name="grade">${gradeOptions(esc, '')}</select></label></div>
     <label>学校<input name="school" maxlength="60" placeholder="〇〇中学校"></label>
     <label>メモ（紹介・志望など）<input name="note" maxlength="1000"></label>
     <div class="row"><button class="primary"${ctx.dis()}>登録する</button></div></form>`, 'stu-add-close');

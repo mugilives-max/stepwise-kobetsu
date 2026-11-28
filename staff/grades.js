@@ -164,7 +164,7 @@ export async function gradesClick(ctx, a, b) {
   if (a === 'gr-edit') { editing = b.dataset.id; return true; }
   if (a === 'gr-close') { editing = ''; prefill = null; return true; }
   if (a === 'gr-from-test') { const t = String(b.dataset.title || ''); pick = null; prefill = { eventId: b.dataset.event, title: t, date: b.dataset.date, series: /北辰/.test(t) ? '北辰テスト' : /東部/.test(t) ? '東部地区テスト' : /英検/.test(t) ? '英検' : '定期テスト' }; editing = 'new'; studentFor = ''; location.hash = '#grades=' + encodeURIComponent(b.dataset.student); return true; }
-  if (a === 'gr-from-file') { // 成績票の名前から、種類と試験の名前の当たりを付ける（例: 北辰_3年4回_山本実祈.pdf → 模試「北辰 3年4回」）
+  if (a === 'gr-from-file') { // 成績票の名前から、種類と試験の名前の当たりを付ける（例: 北辰_3年4回_鈴木一郎.pdf → 模試「北辰 3年4回」）
     const name = String(b.dataset.name || ''), who = (student && student.student && student.student.name || '').replace(/\s+/g, '');
     let title = name.replace(/\.[a-z0-9]+$/i, '').replace(who, '').replace(who.slice(0, 2), '').replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
     const series = /北辰/.test(name) ? '北辰テスト' : /東部/.test(name) ? '東部地区テスト' : /英検/.test(name) ? '英検' : /模試|もぎ|駿台|全統|会場/.test(name) ? '模試' : '定期テスト';

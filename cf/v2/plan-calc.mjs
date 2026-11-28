@@ -73,7 +73,7 @@ export async function standardCancelFee(db, lesson, type) {
 // ---- 新しい決まりの取消料 ----
 export async function cancelRuleFrom(db) { const r = await db.prepare("select value from settings where key = 'cancelRuleFrom'").first(); return r ? String(r.value || '') : ''; }
 // 生徒ごとの新しい決まりの適用の月 { 生徒ID: 'YYYY-MM' }。同意した個別受講条件書のいちばん早い適用の月で、規約に同意していない家族の生徒は入らない。
-// 同意のない家族に新しい取消料を当てない（2026-11-07 本人「家族ごとの判定に直し」。岡野さんは規約の同意が 12 月以降、春貴くんは 12 月から）
+// 同意のない家族に新しい取消料を当てない（2026-11-07 本人「家族ごとの判定に直し」。ある家族は規約の同意が 12 月以降、別の家族は 12 月から）
 const RATE_MONTHS = "select c.studentId, min(c.fromMonth) month from conditions c join students s on s.id = c.studentId join families f on f.id = s.familyId where c.agreedAt <> '' and c.fromMonth <> '' and f.termsVersion <> ''";
 export async function rateMonths(db) { return Object.fromEntries((await db.prepare(RATE_MONTHS + ' group by c.studentId').all()).results.map(r => [r.studentId, r.month])); }
 export async function usesRate(db, lesson) {

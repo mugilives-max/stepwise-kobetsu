@@ -6,7 +6,7 @@ const { createV2 } = require('./helpers/v2-harness.cjs');
 
 test('trial students: registered without email, their lessons are decided as 体験 without notice, never billed, and enrolling keeps the same student', async () => {
   const h = await createV2(); const auth = await h.owner();
-  const r = await h.ok('admin/trials/create', { auth, familyName: '高橋', givenName: '香帆', grade: '中3', note: '紹介' });
+  const r = await h.ok('admin/trials/create', { auth, familyName: '田中', givenName: '花子', grade: '中3', note: '紹介' });
   const s = h.rows('select * from students where id = ?', r.studentId)[0], f = h.rows('select * from families where id = ?', r.familyId)[0];
   assert.deepEqual([s.trial, s.status, f.name, f.email], [1, 'enrolled', '', '']);
   const mails = h.mails().length;
