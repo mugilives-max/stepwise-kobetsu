@@ -121,8 +121,9 @@ export const inboxRoutes = {
     if (source && !/^[A-Za-z0-9_-]{8,100}$/.test(source)) fail('badSource', 'source はドライブのファイル ID（英数字）にしてください');
     const tag = source ? 'drive:' + source : '';
     if (tag) {
-      // 振り分けると files.note は書き換わるので、取り込んだ記録（監査の inboxImport）で見る
-      const had = await c.db.prepare("select f.id, f.status, i.status inboxStatus from auditLog a join files f on f.id = a.target left join inboxItems i on i.fileId = f.id where a.action = 'inboxImport' and a.detail like ? and f.status = 'ready' order by a.at desc limit 1").bind('%"source":"' + tag + '"%').first();
+      // 振り分けると files.note は書き換わるので、取り込んだ記録（監査の inboxImport）で見る。
+      // like は使わない: D1 は LIKE の型の長さに上限があり、ドライブの ID の長さで「pattern too complex」の 500 になった（2026-11-28。1 件目だけ通り 2 件目から失敗）
+      const had = await c.db.prepare("select f.id, f.status, i.status inboxStatus from auditLog a join files f on f.id = a.target left join inboxItems i on i.fileId = f.id where a.action = 'inboxImport' and instr(a.detail, ?) > 0 and f.status = 'ready' order by a.at desc limit 1").bind('"source":"' + tag + '"').first();
       if (had) return { already: true, fileId: had.id, inboxStatus: had.inboxStatus || '', note: 'このドライブのファイルはもう取り込んであります（何もしていません）' };
     }
     const original = clean(b.name, 80) || '無題';
