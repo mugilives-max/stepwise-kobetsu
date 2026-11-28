@@ -112,6 +112,24 @@ export const inboxRoutes = {
   },
 
   // 事務員（MCP）: 一覧・中身を読む・振り分ける
+  // ドライブなど外にあるファイルを提出箱に入れる（2026-11-28 本人「取り込む」。成績票の PDF を生徒の資料にも）。
+  // 送る鍵（10分・1回）を返すだけ。中身は事務員が files/put に送る。source（ドライブのファイル ID）が同じものは 2 度入れない
+  'mcp/inbox/upload': async (c, b) => {
+    const me = await requireStaff(c, b, 'manager');
+    const source = String(b.source || '').trim();
+    if (source && !/^[A-Za-z0-9_-]{8,100}$/.test(source)) fail('badSource', 'source はドライブのファイル ID（英数字）にしてください');
+    const tag = source ? 'drive:' + source : '';
+    if (tag) {
+      // 振り分けると files.note は書き換わるので、取り込んだ記録（監査の inboxImport）で見る
+      const had = await c.db.prepare("select f.id, f.status, i.status inboxStatus from auditLog a join files f on f.id = a.target left join inboxItems i on i.fileId = f.id where a.action = 'inboxImport' and a.detail like ? and f.status = 'ready' order by a.at desc limit 1").bind('%"source":"' + tag + '"%').first();
+      if (had) return { already: true, fileId: had.id, inboxStatus: had.inboxStatus || '', note: 'このドライブのファイルはもう取り込んであります（何もしていません）' };
+    }
+    const original = clean(b.name, 80) || '無題';
+    const r = await startUpload(c, { category: 'other', refType: 'inbox', name: original, mime: b.mime, size: b.size, note: tag, by: { kind: 'staff', id: me.id } }, // 送った人の欄は代表のスタッフ（事務員か会話の AI かは監査の記録に）
+      id => [c.db.prepare("insert into inboxItems (fileId, status, originalName, createdAt, updatedAt) values (?, 'new', ?, ?, ?)").bind(id, original, iso(c.now), iso(c.now))]);
+    await audit(c, 'inboxImport', r.fileId, { source: tag, by: c.clerk ? 'clerk' : 'service' });
+    return { ...r, already: false, expiresInMinutes: 10, next: '中身を uploadUrl に POST で送る（1 回だけ）。届いたら list_inbox に出るので file_inbox_item で振り分ける' };
+  },
   'mcp/inbox/list': async (c, b) => { await requireStaff(c, b, 'manager'); return listInbox(c, b); },
   'mcp/inbox/read': async (c, b) => {
     await requireStaff(c, b, 'manager');
