@@ -191,7 +191,7 @@ export function enrollSubmit(ctx, kind) {
   });
   return true;
 }
-// 書面はこのページの上に重ねて開く（2026-11-01 山本さん「個別の全文が開けなくなっている」。新しいタブは LINE の中のブラウザやポップアップの設定で開かないことがあり、
+// 書面はこのページの上に重ねて開く（2026-11-01 保護者「個別の全文が開けなくなっている」。新しいタブは LINE の中のブラウザやポップアップの設定で開かないことがあり、
 // 失敗の知らせもページの上に出て見えなかった）。閉じると入力の途中に戻る
 function openCondDoc(ctx, offerId) {
   const list = batch(), i = list.findIndex(o => o.id === offerId);

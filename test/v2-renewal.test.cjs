@@ -6,14 +6,14 @@ const assert = require('node:assert/strict');
 const { createV2 } = require('./helpers/v2-harness.cjs');
 
 const TERMS = { version: '2026-11-r18', title: '共通規約（2026年11月版）', url: 'https://www.stepwise-education.jp/terms/2026-11-20261028-r18/', from: '2026-11-01' };
-const APP = { guardianFamilyName: '【テスト】岡野', guardianGivenName: '花子', guardianFamilyKana: 'おかの', guardianGivenKana: 'はなこ', phone: '090-1234-5678', zip: '3430002', address: '【テスト】越谷市1-2-3' };
-const stu = s => ({ familyName: s.familyName, givenName: s.givenName, familyKana: 'おかの', givenKana: 'かな', grade: '中3', school: '【テスト】第一中学校' });
+const APP = { guardianFamilyName: '【テスト】佐藤', guardianGivenName: '花子', guardianFamilyKana: 'さとう', guardianGivenKana: 'はなこ', phone: '090-1234-5678', zip: '3430002', address: '【テスト】越谷市1-2-3' };
+const stu = s => ({ familyName: s.familyName, givenName: s.givenName, familyKana: 'さとう', givenKana: 'かな', grade: '中3', school: '【テスト】第一中学校' });
 
 async function world() {
   const h = await createV2(); const auth = await h.owner();
-  const fam = (await h.ok('admin/families/create', { auth, name: '【テスト】岡野家', email: 'renew@example.invalid', guardianFamilyName: '【テスト】岡野', guardianGivenName: '花子' })).family;
-  const a = (await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '【テスト】岡野', givenName: '一郎', grade: '中3', baseRate30: 1500, deliveryMode: 'in_person', enrolledOn: '2025-04-01' })).student;
-  const b = (await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '【テスト】岡野', givenName: '二郎', grade: '小6', baseRate30: 1500, deliveryMode: 'online' })).student;
+  const fam = (await h.ok('admin/families/create', { auth, name: '【テスト】佐藤家', email: 'renew@example.invalid', guardianFamilyName: '【テスト】佐藤', guardianGivenName: '花子' })).family;
+  const a = (await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '【テスト】佐藤', givenName: '一郎', grade: '中3', baseRate30: 1500, deliveryMode: 'in_person', enrolledOn: '2025-04-01' })).student;
+  const b = (await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '【テスト】佐藤', givenName: '二郎', grade: '小6', baseRate30: 1500, deliveryMode: 'online' })).student;
   const parent = (await h.ok('family/invite/accept', { token: h.linkFrom((await h.ok('admin/families/invite', { auth, id: fam.id }), h.mails().at(-1))), password: 'family password 1' })).auth;
   return { h, auth, fam, a, b, parent };
 }
@@ -29,7 +29,7 @@ test('renewal: one mail for the siblings, the parent confirms details and agrees
   const mails = h.mails().slice(before);
   assert.equal(mails.length, 1, '兄弟でもメールは 1 通');
   assert.match(mails[0].subject, /共通規約と個別受講条件書のご確認のお願い/);
-  assert.match(mails[0].body, /^【テスト】岡野 一郎さん・【テスト】岡野 二郎さんの共通規約と個別受講条件書/);
+  assert.match(mails[0].body, /^【テスト】佐藤 一郎さん・【テスト】佐藤 二郎さんの共通規約と個別受講条件書/);
   assert.match(mails[0].body, /#enroll/);
   // 体験生ではない生徒の印は、入塾の案内の扱いにしない
   assert.equal((await h.ok('students/list', { auth })).families[0].students.find(s => s.id === a.id).offered, false);
@@ -51,7 +51,7 @@ test('renewal: one mail for the siblings, the parent confirms details and agrees
   const f1 = h.rows('select * from families where id = ?', fam.id)[0];
   assert.deepEqual([f1.name, f1.termsVersion, f1.address], ['', TERMS.version, '〒343-0002 【テスト】越谷市1-2-3'], '家族の呼び名は書かず、規約の同意と住所が入る');
   const c1 = h.rows("select * from conditions where studentId = ? and status = 'agreed'", a.id)[0];
-  assert.deepEqual([c1.agreedVia, c1.consenterName, c1.fromMonth], ['保護者ページ（契約更新の手続き）', '【テスト】岡野 花子', '2026-11']);
+  assert.deepEqual([c1.agreedVia, c1.consenterName, c1.fromMonth], ['保護者ページ（契約更新の手続き）', '【テスト】佐藤 花子', '2026-11']);
   assert.equal(h.rows("select via from termsConsents where familyId = ?", fam.id)[0].via, '保護者ページ（契約更新の手続き）');
   assert.match(h.mails().filter(m => m.audience === 'staff').at(-1).subject, /【契約更新】/);
   // 2 人目: 規約は同意済みなので重ねて記録しない
@@ -94,10 +94,10 @@ test('renewal: the parent agrees for all siblings at once; one write, one mail e
   const mails = h.mails().slice(m0), toParent = mails.filter(m => m.audience === 'family'), toStaff = mails.filter(m => m.audience === 'staff');
   assert.equal(toParent.length, 1, '保護者への受付のメールは 1 通');
   assert.match(toParent[0].subject, /契約更新の手続きを受け付けました/);
-  assert.match(toParent[0].body, /【テスト】岡野 一郎さん・【テスト】岡野 二郎さんの契約更新の手続き/);
-  assert.match(toParent[0].body, /【テスト】岡野 二郎さん：個別受講条件書（第1版）/);
+  assert.match(toParent[0].body, /【テスト】佐藤 一郎さん・【テスト】佐藤 二郎さんの契約更新の手続き/);
+  assert.match(toParent[0].body, /【テスト】佐藤 二郎さん：個別受講条件書（第1版）/);
   assert.equal(toStaff.length, 1);
-  assert.match(toStaff[0].subject, /【契約更新】【テスト】岡野 一郎さん・【テスト】岡野 二郎さん/);
+  assert.match(toStaff[0].subject, /【契約更新】【テスト】佐藤 一郎さん・【テスト】佐藤 二郎さん/);
   assert.equal(h.rows('select count(*) n from termsConsents where familyId = ?', fam.id)[0].n, 1, '規約の同意は 1 回');
   for (const s of [a, b]) assert.equal(h.rows("select agreedVia from conditions where studentId = ? and status = 'agreed'", s.id)[0].agreedVia, '保護者ページ（契約更新の手続き）');
   assert.equal(h.rows('select grade from students where id = ?', b.id)[0].grade, '小6');
@@ -109,10 +109,10 @@ test('renewal: the parent agrees for all siblings at once; one write, one mail e
 test('renewal: the form starts from the stored family/given name parts', async () => {
   const h = await createV2(); const auth = await h.owner();
   await h.ok('admin/terms/set', { auth, ...TERMS });
-  const fam = (await h.ok('admin/families/create', { auth, email: 'yama@example.invalid', guardianFamilyName: '【テスト】山本', guardianGivenName: 'あさこ' })).family;
-  const s = (await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '【テスト】山本', givenName: '一郎', grade: '中3', baseRate30: 1500 })).student;
+  const fam = (await h.ok('admin/families/create', { auth, email: 'yama@example.invalid', guardianFamilyName: '【テスト】鈴木', guardianGivenName: 'あさこ' })).family;
+  const s = (await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '【テスト】鈴木', givenName: '一郎', grade: '中3', baseRate30: 1500 })).student;
   const parent = (await h.ok('family/invite/accept', { token: h.linkFrom((await h.ok('admin/families/invite', { auth, id: fam.id }), h.mails().at(-1))), password: 'family password 1' })).auth;
   await h.ok('admin/renewal/offer', { auth, familyId: fam.id, fromMonth: '2026-11', students: [{ studentId: s.id, minutes: 90, fee: 4500, deliveryMode: 'in_person', subjects: '数学' }] });
   const g = (await h.ok('family/enrollment', { auth: parent })).guardian;
-  assert.deepEqual([g.familyName, g.givenName, g.familyKana, g.givenKana], ['【テスト】山本', 'あさこ', '', '']);
+  assert.deepEqual([g.familyName, g.givenName, g.familyKana, g.givenKana], ['【テスト】鈴木', 'あさこ', '', '']);
 });

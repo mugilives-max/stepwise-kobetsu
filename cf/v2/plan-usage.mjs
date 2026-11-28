@@ -79,7 +79,7 @@ export async function studentUsage(c, s, month, today) {
 }
 
 // 下書きの単価: 特別単価合意書 →（通常以外の種類は）前に承認された計画の同じ種類の単価 → 個別受講条件書 → 生徒の基本単価（長さで按分。1円未満は切り捨て）
-// 条件書の単価は通常の授業のもの。演習などは前の月に保護者が承認した単価を引き継ぐ（2026-11-28 本人「直して」。実祈さんの演習が 11 月は 2,500 円なのに、12 月の下書きで条件書の 4,500 円になっていた）
+// 条件書の単価は通常の授業のもの。演習などは前の月に保護者が承認した単価を引き継ぐ（2026-11-28 本人「直して」。ある生徒の演習が 11 月は 2,500 円なのに、12 月の下書きで条件書の 4,500 円になっていた）
 async function feeFor(db, s, kind, minutes, month, subject = '') {
   const sp = await agreedSpecialFor(db, s.id, kind, month + '-01');
   if (sp) return { fee: Math.floor(Number(sp.fee) * minutes / Number(sp.minutes)), from: 'special', specialTo: sp.toDate };
