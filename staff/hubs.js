@@ -28,7 +28,7 @@ export function monthlyPage(ctx) {
   const once = list => { const n = {}; list.forEach(x => { n[x] = (n[x] || 0) + 1; }); return Object.entries(n).map(([x, k]) => k > 1 ? `${x}（${k}件）` : x); };
   const issues = rows => rows.length ? '<div class="small">' + rows.map(f => `<div><b>${esc(f.name)}</b>：${esc(once(f.issues).join(' / '))}</div>`).join('') + '</div>' : '';
   // 1. 前月分の請求
-  h += step('billing', 'yen', '#c0392b', '1〜2日', `${mon(b.month)}分の請求`, '#billing',
+  h += step('billing', 'yen', '#c0392b', '3日 15時ごろ', `${mon(b.month)}分の請求`, '#billing',
     chips([['確定', b.confirmed, ''], ['確定できる', b.ready, 'ok'], ['確かめること', b.check.length, 'danger'], ['入金済み', b.paid, 'ok'], ['振込の連絡', b.reported, 'warn'], ['お支払い待ち', b.waiting, 'gray'], ['キャンセル料の判断', b.fees, 'danger'], ['合意の記録がない', b.unapproved.reduce((n, f) => n + f.n, 0), 'warn']]),
     issues(b.check));
   // 2. 翌月の受講計画書

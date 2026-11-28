@@ -13,7 +13,7 @@ test('the monthly overview counts what is done and what is left for billing, nex
   await h.ok('billing/plans/save', { auth, studentId: a.id, subject: '数学', kind: '通常', startDate: '2026-11-01', endDate: '2026-11-30', count: 4, minutes: 60, fee: 3000 });
   await h.ok('schedule/lessons/create', { auth, studentId: a.id, date: '2026-11-04', start: '17:00', minutes: 60, subject: '数学', deliveryMode: 'in_person', force: true, hold: true });
   const m = await h.ok('monthly/overview', { auth });
-  assert.equal(m.now, 'billing', '10/2 は請求を確かめる時期（1〜2日）');
+  assert.equal(m.now, 'billing', '10/2 は請求を確かめる時期（1〜3日）');
   assert.deepEqual([m.planning.month, m.planning.draft, m.planning.none.map(s => s.name)], ['2026-11', 1, ['架空 花子']]);
   assert.deepEqual([m.schedule.held.map(s => [s.name, s.n]), m.schedule.none.map(s => s.name)], [[['架空 一郎', 1]], ['架空 花子']]);
   assert.equal(m.billing.month, '2026-09');
