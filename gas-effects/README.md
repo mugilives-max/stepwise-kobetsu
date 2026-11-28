@@ -1,49 +1,35 @@
 # gas-effects — v2 の送信だけをする独立 Apps Script
 
-2026-10-10 の決定（Kura の issues/stepwise-v2-google-relay.md、本人「推しの通りで」）。v2 のメールとカレンダー（Meet）は、旧システムのシートに紐づいた Apps Script（`gas/`）に Worker が頼んでいた。旧画面と旧 MCP を止める 11 月に、ここにある小さな独立スクリプトへ差し替え、旧シートと `gas/` を片づける。
+Apps Script のプロジェクト `stepwise-effects`。Worker `stepwise-api` に頼まれて、メールを送り、塾の Google カレンダー（Meet つき）に予定を入れ・直し・消す。週に 1 回、台帳の控えをドライブへ置く。シートは使わない。
 
-- `Code.gs`：`gas/Sync.gs` の effectsOp_ とその下だけ。シートは使わない。設定は Script Properties（`WORKER_SYNC_KEY`、`CALENDAR_SYNC`）。
-- `appsscript.json`：Calendar の高度なサービス、必要な権限、ウェブアプリの公開の形。
+2026-11-05 に Worker の頼み先をこのスクリプトへ差し替えた（`fe7459a`。`cf/wrangler.jsonc` の `vars` の `GAS_URL` がこのウェブアプリの URL）。前の Apps Script（`gas/`）は 2026-11-27 に外した。差し替えと、書面の添付を前の Apps Script に入れた手順（済み）は [docs/archive/gas-effects_README_2026-11.md](../docs/archive/gas-effects_README_2026-11.md)。
 
-## 差し替えの手順（11/4〜11/8、旧画面を止める手順書と一緒に）
+- `Code.gs`：送信（`doPost`。頼まれる形は `cf/v2/effects.mjs` の `deliverEffects` と同じ）と、週 1 回の控え（`setupBackup`・`weeklyBackup`）。同じ送信 ID は 2 度送らない（`deliverOnce_`）。
+- `appsscript.json`：Calendar の高度なサービス、要る権限（カレンダー・ドライブ・メール・外への接続・トリガー）、ウェブアプリの公開の形（実行するユーザー「自分」、アクセス「全員」）。
+- 設定は Script Properties だけ：`WORKER_SYNC_KEY`（Worker の Secret `SYNC_KEY` と同じ値。24 文字以上。合うときだけ動く）、`CALENDAR_SYNC`（`off` でカレンダーに触らずメールだけ。無ければ on）。値はチャットや文書に書かない。
 
-本人がすること（Google のログインが要る。10〜15 分）：
+## 直したものを Apps Script へ入れる
 
-1. https://script.google.com/home で「新しいプロジェクト」。名前を `stepwise-effects` にする。
-2. エディタの「プロジェクトの設定」で「appsscript.json をエディタで表示」を on にし、`Code.gs` と `appsscript.json` の中身をこのフォルダのものに置き換える（clasp を使うなら `clasp create --type standalone` → `clasp push`）。
-3. 「プロジェクトの設定」→「スクリプト プロパティ」に `WORKER_SYNC_KEY` を足す。値は Worker の `SYNC_KEY` と同じ。旧 Apps Script の「プロジェクトの設定」→「スクリプト プロパティ」の `WORKER_SYNC_KEY` から写す（Worker の Secret は読み出せない。チャットや文書に書かない）。
-4. エディタで関数 `authorize` を選んで実行し、メールとカレンダーの権限に同意する。
-5. 「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」、実行するユーザー「自分」、アクセス「全員」→ デプロイ。出てきた URL（`https://script.google.com/macros/s/…/exec`）を控える。
+Git に push しても Apps Script には入らない。本人が Google にログインして入れる（AGENTS.md）。
 
-AI がすること（本人から URL を受け取ったあと）：
+1. https://script.google.com/home で `stepwise-effects` を開く。
+2. `Code.gs` と `appsscript.json` の中身を、このフォルダのものに置き換えて保存する（エディタで appsscript.json を出すのは「プロジェクトの設定」→「appsscript.json をエディタで表示」）。
+3. 「デプロイ」→「デプロイを管理」→ 今のウェブアプリの鉛筆（編集）→「バージョン」で「新バージョン」→「デプロイ」。**「新しいデプロイ」にしない**（URL が変わり、Worker の `GAS_URL` を直すことになる）。
+4. 権限が増えたときは、確認の画面で許可する。
+5. スタッフの画面の 設定 → 送信履歴と控え → 「テスト送信」で、代表あてに 1 通届くことを確かめる。カレンダーを直したときは、オンラインの授業を 1 つ確定して Meet つきで入ることも確かめる。
 
-6. `cf/wrangler.jsonc` の `vars` の `GAS_URL` をその URL に書き換え、PR → Worker → マージの順でリリースする。`GAS_URL` は `vars` にあるので `wrangler secret put` は使わない（同じ名前の Secret は作れず、次のデプロイで `vars` に戻る）。URL は秘密ではない。リリースの確かめは `bindings` が同じことを見るので、`GAS_URL` だけの違いを通す。`SYNC_KEY` は変えない。
-7. スタッフ画面の 設定 → 送信履歴と控え → 「テスト送信」で、代表あてにメールが 1 通届くことを確かめる。オンラインの授業を 1 つ登録して、カレンダーに Meet つきで入ることも確かめる。
-8. 旧 Apps Script（シート「ステップワイズ予約システム」の中）の「デプロイを管理」で、ウェブアプリのデプロイをアーカイブする（Worker からの古い URL は使われなくなる）。
-9. 旧シート 2 つ（予約システム・塾管理台帳）を xlsx に書き出して ドライブ `Kura/塾/旧システム/` に置き、元はゴミ箱へ。`gas/` フォルダと `docs/SYSTEM.md` の旧システムの節は、リポジトリの記録として残す（コードは動かさない）。
-
-戻すとき：`vars` の `GAS_URL` を旧の URL に戻してリリースする（旧のデプロイをアーカイブしていなければ）。急ぐときは `npx wrangler rollback --config cf/wrangler.jsonc` で前の版へ。
+URL を変えたときだけ、`cf/wrangler.jsonc` の `vars` の `GAS_URL` を書き換えて、PR → Worker → マージの順でリリースする。`GAS_URL` は秘密ではないので `vars` に置く（`wrangler secret put` は使わない。同じ名前の Secret は作れず、次のデプロイで `vars` に戻る）。
 
 ## 週 1 回の控えをドライブへ置く（2026-11-05）
 
-`weeklyBackup` が毎週日曜の朝に動き、`Kura/塾/バックアップ` の `台帳/` と `ファイル/` へ置きます。入れるときは、Apps Script の `Code.gs` と `appsscript.json` をこのフォルダのものに置き換え、関数 `setupBackup` を 1 回実行して権限に同意します。ウェブアプリのデプロイはそのままで構いません。止まると Worker が代表へメールで知らせます。戻し方は `docs/RESTORE.md` です。
+`weeklyBackup` が毎週日曜の 4 時台に動き、Worker の `backup/drive` から全表（秘密を外したもの）とファイルを受け取り、ドライブ `Kura/塾/バックアップ` の `台帳/<日付>.json` と `ファイル/<id>_<名前>` に置く。ファイルは前に置いたものを飛ばし、1 回 5 分を超えた分は次の回に回す。
 
-## 控えの書面をメールに付ける版への入れ替え（2026-10-29）
+- 始めるとき・トリガーが消えたとき：エディタで関数 `setupBackup` を 1 回実行して権限に同意する（トリガーを作り直し、その場で 1 回取る）。ウェブアプリのデプロイはそのままでよい。
+- 止まったら：9 日あくと Worker が代表にメールで知らせる（`cf/v2/backup.mjs` の `backupAlerts`）。状態は 設定 → 送信履歴と控え。
+- 控えから戻すとき：[docs/RESTORE.md](../docs/RESTORE.md)。
 
-合意した個別受講条件書・特別単価合意書・受講計画書の控えのメールに、書面のファイル（HTML）を付ける。Worker は前から書面を渡しているが、前の版の Apps Script は付けずに送る。入れ替えると付くようになる。**URL は変わらないので、Worker の設定は変えない。**
+## 戻すとき
 
-11 月に上の差し替えをするまで、メールを送っているのは旧システムの Apps Script（シート「ステップワイズ予約システム」に紐づいたもの、`gas/Sync.gs`）。こちらの `Code.gs` には同じ処理が入っているので、差し替えたあとはそのまま付く。
-
-本人がすること（Google のログインが要る。5 分）：
-
-1. https://script.google.com/home の「ステップワイズ予約システム」のうち、概要で「導入済み」になっている方（2026/08/29 作成）を開き、`Sync.gs` を開く。
-2. 関数 `effectsSendMail_` の `MailApp.sendEmail(options);` の 1 行を、`gas/Sync.gs` の同じ場所の 8 行（「合意した書面の控えを付ける」から `MailApp.sendEmail(options);` まで）に置き換えて保存する。
-3. 「デプロイ」→「デプロイを管理」→ 今のウェブアプリの鉛筆（編集）→「バージョン」で「新バージョン」→「デプロイ」。**「新しいデプロイ」ではなく、今のデプロイの編集**にする（URL を変えないため）。
-4. 権限の確認が出たら、許可する（メールは前と同じ権限で、ファイルを付けるだけ）。
-5. スタッフ画面の 設定 → 送信履歴と控え →「テスト送信」。代表に届いたメールに「添付の確認.txt」が付いていれば入れ替え済み。
-
-AI がすること（本人から「付いていた」と聞いたあと）：
-
-6. 本番の settings に `mailAttachments = on` を入れる（控えのメールの本文が「このメールに添付しています」になる）。入れる前も書面は付けて渡しているので、入れ替えたあとに届いた控えには、もう付いている。
-
-戻すとき：「デプロイを管理」で前のバージョンに戻す。`mailAttachments` を消すと本文は前の文に戻る。
+- Apps Script：「デプロイを管理」で今のデプロイを編集し、前のバージョンを選んでデプロイする（URL は変わらない）。
+- Worker：`GAS_URL` を変えていたら、前の URL に戻してリリースする。急ぐときは `npx wrangler rollback --config cf/wrangler.jsonc` で Worker を前の版へ。
+- 送れなかった送信は、管理画面の 設定 → 送信履歴と控え で送り直す（毎日の定時の処理も、未送信と確かめられたものを 3 回まで送り直す）。

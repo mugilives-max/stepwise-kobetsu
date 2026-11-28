@@ -1,8 +1,8 @@
 # 今後の実装計画
 
-作成: 2026-09-07。**将来構想の段階・採否を判断するときに読む正本です。** 後続候補を一括で採用・公開する計画ではありません。初回の詳細設計・受け入れ条件は [LESSON_CYCLE_PHASE1_SPEC.md](LESSON_CYCLE_PHASE1_SPEC.md)、着手・完了の進捗は [FUTURE_WORK.md](FUTURE_WORK.md) で管理します。
+作成: 2026-09-07。**将来構想の段階・採否を判断するときに読む正本です。** 後続候補を一括で採用・公開する計画ではありません。初回の詳細設計・受け入れ条件は [LESSON_CYCLE_PHASE1_SPEC.md](LESSON_CYCLE_PHASE1_SPEC.md)、着手・完了の進捗は [FUTURE_WORK.md](../FUTURE_WORK.md) で管理します。
 
-検討の根拠は [基準30e1ce8の調査記録](REDESIGN_CURRENT_STATE.md)。現在の稼働仕様は [SYSTEM.md](SYSTEM.md)、保護者認証の仕様・反映手順は [PARENT_AUTH.md](PARENT_AUTH.md) を参照してください。
+検討の根拠は [基準30e1ce8の調査記録](REDESIGN_CURRENT_STATE.md)。現在の稼働仕様は [SYSTEM.md](../SYSTEM.md)、保護者認証の仕様・反映手順は [PARENT_AUTH.md](../PARENT_AUTH.md) を参照してください。
 
 ## 今回の到達点
 
@@ -31,7 +31,7 @@
 
 | 段階 | 内容 | 完了の判定 |
 |---|---|---|
-| 0: 認証と照合 | 保護者認証の分離と、既存コードを根拠にした初回設計 | 認証の確認事項は [PARENT_AUTH.md](PARENT_AUTH.md)、調査根拠は [REDESIGN_CURRENT_STATE.md](REDESIGN_CURRENT_STATE.md) を参照 |
+| 0: 認証と照合 | 保護者認証の分離と、既存コードを根拠にした初回設計 | 認証の確認事項は [PARENT_AUTH.md](../PARENT_AUTH.md)、調査根拠は [REDESIGN_CURRENT_STATE.md](REDESIGN_CURRENT_STATE.md) を参照 |
 | 1: 授業サイクル | 管理画面の授業記録、前回確認、宿題反映、次回準備、先生だけが見られる報告下書き | [初回仕様の受け入れ条件](LESSON_CYCLE_PHASE1_SPEC.md#7-受け入れ条件)を満たす |
 | 2: 保護者へ報告を公開 | 先生が内容を確認して公開。公開版と編集中の版を区別。訂正・非公開への戻し方を設計 | 認証の実運用確認、他生徒・内部メモの非表示、公開操作の記録、下書きの混入なし |
 | 3: 契約・料金・請求 | 月間回数の承認運用、料金の適用期間、過去料金の固定、請求二重登録の防止 | 過去の請求額が現在の単価変更で変わらず、承認と実施・請求の関係が説明できる |
@@ -43,7 +43,7 @@
 
 ## 共通して先に整えること
 
-反映手順は [SYSTEM.md](SYSTEM.md)、授業サイクル固有の[移行・戻し方](LESSON_CYCLE_PHASE1_SPEC.md#6-移行と戻し方)と[検証条件](LESSON_CYCLE_PHASE1_SPEC.md#7-受け入れ条件)は初回仕様を参照します。バックアップ、公開範囲、再送・競合・途中失敗の対処を実装の完了条件に含めます。
+反映手順は [SYSTEM.md](../SYSTEM.md)、授業サイクル固有の[移行・戻し方](LESSON_CYCLE_PHASE1_SPEC.md#6-移行と戻し方)と[検証条件](LESSON_CYCLE_PHASE1_SPEC.md#7-受け入れ条件)は初回仕様を参照します。バックアップ、公開範囲、再送・競合・途中失敗の対処を実装の完了条件に含めます。
 
 ## 判断が必要になる時点
 

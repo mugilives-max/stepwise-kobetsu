@@ -2,7 +2,7 @@
 
 **2026-09-07・基準コミット `30e1ce8` の調査記録。** 再設計案の根拠をたどるときに読みます。当時の実装と論点を保存する文書であり、現在の仕様や作業指示としては使いません。行番号もこのコミットのものです。
 
-現行仕様は [SYSTEM.md](SYSTEM.md)、認証仕様は [PARENT_AUTH.md](PARENT_AUTH.md)、進捗は [FUTURE_WORK.md](FUTURE_WORK.md) を参照してください。導入順・採否は [REDESIGN_MASTER_PLAN.md](REDESIGN_MASTER_PLAN.md)、初回の詳細設計は [LESSON_CYCLE_PHASE1_SPEC.md](LESSON_CYCLE_PHASE1_SPEC.md) が正本です。
+現行仕様は [SYSTEM.md](../SYSTEM.md)、認証仕様は [PARENT_AUTH.md](../PARENT_AUTH.md)、進捗は [FUTURE_WORK.md](../FUTURE_WORK.md) を参照してください。導入順・採否は [REDESIGN_MASTER_PLAN.md](REDESIGN_MASTER_PLAN.md)、初回の詳細設計は [LESSON_CYCLE_PHASE1_SPEC.md](LESSON_CYCLE_PHASE1_SPEC.md) が正本です。
 
 調査時には読み取り専用の `git ls-remote` でリモートmainと基準コミットの一致を確認しました。この調査時点ではGAS公開版44のコードとの一致は未照合で、実データの内容も検証していません。その後の認証変更・本番反映の結果で下表を書き換えることはしません。
 

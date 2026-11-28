@@ -5,9 +5,6 @@
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "stepwise-api",
   "main": "worker/index.mjs",
-  // gas/*.gs を Worker から呼べる形にまとめ直す（cf/worker/generated/gas.mjs）。
-  // dev と deploy の前に必ず走るので、GAS を直したら Worker 側にも自動で反映される。
-  // 走るのはリポジトリの直下から（npm run cf:dev / cf:deploy を使うこと）
   "compatibility_date": "2026-05-15",
   "compatibility_flags": ["nodejs_compat"],
   // 8:10 JST の朝の処理と、22:00 JST の調整中の授業のカレンダーへの写し（cf/worker/index.mjs の NIGHTLY_CRON と同じ文字列）
@@ -22,8 +19,6 @@
     "GAS_URL": "https://script.google.com/macros/s/AKfycbwQCG_CiVCwmKSAzWUafnC-VhBZ_O3SKGN28zhJ7ifDJoRKHh1pj3xrKH7xuuUTvVOg7Q/exec",
     // 書き込みの正本。"worker" にすると Worker が台帳を書く。空なら今までどおり Apps Script
     "WRITE_MODE": "worker",
-    "BILLING_AUTO_CLOSE": "1",
-    "SCHEDULE_AUTO_CONFIRM": "1",
     // MCP からの書き込み（/v2/mcp/…）の範囲。"all" で全生徒、それ以外はテスト用の生徒だけ。2026-10-13 本人の承認で all（【テスト】の生徒で本番の一回りを確かめたあと）
     "V2_SERVICE_WRITE_SCOPE": "all"
   },

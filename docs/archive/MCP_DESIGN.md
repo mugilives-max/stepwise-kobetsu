@@ -1,9 +1,9 @@
 # Stepwise MCP サーバー 設計案
 
 作成: 2026-09-06 / 整理: 2026-09-08。
-この文書は最新の実装合意・設計理由・旧候補・導入時の検証記録です。予定登録の初回実装は [2026-09-08合意](#schedule-write-scope) を参照してください。**接続、鍵変更、停止、再配置、トラブル対応の正本は [MCP_OPERATIONS.md](MCP_OPERATIONS.md)**。全体構成は [SYSTEM.md](SYSTEM.md)、未完了の作業は [FUTURE_WORK.md](FUTURE_WORK.md) を参照してください。
+この文書は最新の実装合意・設計理由・旧候補・導入時の検証記録です。予定登録の初回実装は [2026-09-08合意](#schedule-write-scope) を参照してください。**接続、鍵変更、停止、再配置、トラブル対応の正本は [MCP_OPERATIONS.md](../MCP_OPERATIONS.md)**。全体構成は [SYSTEM.md](../SYSTEM.md)、未完了の作業は [FUTURE_WORK.md](../FUTURE_WORK.md) を参照してください。
 
-読み取り用GAS入口とMCP閲覧ツール7本に加え、**2026-09-08 合意の登録ツール4本(下記)を GAS v52 / Worker に実装・公開済み**。それ以外の更新系(取消・確定・実施記録・請求など)は未実装の設計候補で、この文書を読んだだけで追加・公開を進める指示にはなりません。現在の使い方・停止・範囲切替は [MCP_OPERATIONS.md 2-2節](MCP_OPERATIONS.md#2-2-登録4ツール2026-09-08-gas-v52worker-version-ec4f2bf5)。過去の「完了」は当時の検証記録で、現在の認証・接続状態を保証しません。
+読み取り用GAS入口とMCP閲覧ツール7本に加え、**2026-09-08 合意の登録ツール4本(下記)を GAS v52 / Worker に実装・公開済み**。それ以外の更新系(取消・確定・実施記録・請求など)は未実装の設計候補で、この文書を読んだだけで追加・公開を進める指示にはなりません。現在の使い方・停止・範囲切替は [MCP_OPERATIONS.md 2-2節](../MCP_OPERATIONS.md#2-2-登録4ツール2026-09-08-gas-v52worker-version-ec4f2bf5)。過去の「完了」は当時の検証記録で、現在の認証・接続状態を保証しません。
 
 <a id="schedule-write-scope"></a>
 
@@ -34,9 +34,9 @@
 - 同一依頼の再送、応答消失、部分失敗で二重登録・二重通知しない。一括処理は項目ごとの結果を保持し、成功分を繰り返さず未完了分だけ再開できる。同じ日時を別の依頼で再登録する場合も既存データとの重複を確認する。
 - 生徒による確定、保護者の承認、実施済み・入金済みの記録を推測で代行しない。今回の3機能を理由に汎用の管理API直通、取消・削除、生徒追加、料金・認証変更まで開放しない。
 - 既存の読み取り機能と認証を維持し、MCP側とGAS側の許可リスト・入力検証・監査を揃える。具体的な方式は現行コードを確認してClaudeが設計する。
-- 検証は日付の展開と除外、希望/NGの区別、定員・授業不可との重なり、部分失敗・再送・通知重複防止を対象にする。隔離台帳を優先し、本番のテストデータを停止だけで残さない。退避・反映・後片付けは [SYSTEM.md](SYSTEM.md#6-更新デプロイ手順) に従う。
+- 検証は日付の展開と除外、希望/NGの区別、定員・授業不可との重なり、部分失敗・再送・通知重複防止を対象にする。隔離台帳を優先し、本番のテストデータを停止だけで残さない。退避・反映・後片付けは [SYSTEM.md](../SYSTEM.md#6-更新デプロイ手順) に従う。
 
-実装先は `C:\Users\mugir\dev\stepwise-mcp` と当リポジトリの `gas/`。接続・配置は [MCP_OPERATIONS.md](MCP_OPERATIONS.md)、既存の予定・定員・通知仕様は [SYSTEM.md](SYSTEM.md) を必要な箇所だけ参照する。新しい引き継ぎ資料や本文の複製は作らない。
+実装先は `C:\Users\mugir\dev\stepwise-mcp` と当リポジトリの `gas/`。接続・配置は [MCP_OPERATIONS.md](../MCP_OPERATIONS.md)、既存の予定・定員・通知仕様は [SYSTEM.md](../SYSTEM.md) を必要な箇所だけ参照する。新しい引き継ぎ資料や本文の複製は作らない。
 
 ## 0. 結論(先に要点)
 
@@ -63,7 +63,7 @@ Codex(このPC)         ──stdio──►  同じ閲覧ツール定義(ロー
 
 - MCPサーバーは接続・入力検証・生徒候補の解決・GAS呼び出し・結果の整形を担う。取消締切、承認、料金計算、通知・カレンダーなどの業務ルールはGASに置く。現在のMCPから通知・カレンダー変更は実行できない。
 - `src/stdio.ts` と `src/worker.ts` が共通の `src/tools.ts` を利用する。コードは別のprivateリポジトリ `stepwise-mcp` に置く。
-- キーをツール引数へ出さず、サーバーの環境設定からGASへ渡す。秘密情報の保存先・変更手順は [運用手順](MCP_OPERATIONS.md) を参照する。
+- キーをツール引数へ出さず、サーバーの環境設定からGASへ渡す。秘密情報の保存先・変更手順は [運用手順](../MCP_OPERATIONS.md) を参照する。
 
 ### なぜ Cloudflare Workers か
 
@@ -78,15 +78,15 @@ Codex(このPC)         ──stdio──►  同じ閲覧ツール定義(ロー
 
 ### ChatGPT からの接続方法(2026-09 時点の一般的な手順。画面は変わりうる)
 
-手順は [MCP_OPERATIONS.md の1章](MCP_OPERATIONS.md#1-構成と置き場所) を参照してください。初期案の「Googleサインイン・許可メールアドレス限定」は未採用で、現在の設定手順ではありません。
+手順は [MCP_OPERATIONS.md の1章](../MCP_OPERATIONS.md#1-構成と置き場所) を参照してください。初期案の「Googleサインイン・許可メールアドレス限定」は未採用で、現在の設定手順ではありません。
 
 ### Codex からの接続方法
 
-ローカルstdioの登録・`.env`の読み込み先・再起動時の扱いは [MCP_OPERATIONS.md の1章](MCP_OPERATIONS.md#1-構成と置き場所) に集約しています。初期案のBearerトークン直接設定は、現在使用する手順ではありません。
+ローカルstdioの登録・`.env`の読み込み先・再起動時の扱いは [MCP_OPERATIONS.md の1章](../MCP_OPERATIONS.md#1-構成と置き場所) に集約しています。初期案のBearerトークン直接設定は、現在使用する手順ではありません。
 
 ## 2. MCP ツール一覧と入出力
 
-閲覧系の一覧と正確な入力名は [MCP_OPERATIONS.md の2章](MCP_OPERATIONS.md#2-いま使える機能閲覧のみ) に集約しています。以下は境界の設計理由と、更新機能を検討するときの候補です。
+閲覧系の一覧と正確な入力名は [MCP_OPERATIONS.md の2章](../MCP_OPERATIONS.md#2-いま使える機能閲覧のみ) に集約しています。以下は境界の設計理由と、更新機能を検討するときの候補です。
 
 共通ルール:
 
@@ -96,7 +96,7 @@ Codex(このPC)         ──stdio──►  同じ閲覧ツール定義(ロー
 
 ### 閲覧系(readOnlyHint: true)
 
-7ツールを実装済み。注釈は閲覧を示しますが、権限の強制はGASの許可リストでも行います。データの閲覧でも `mcpLog` の追記など運用ログは発生します。仕様は [運用手順の2章](MCP_OPERATIONS.md#2-いま使える機能閲覧のみ) を参照してください。
+7ツールを実装済み。注釈は閲覧を示しますが、権限の強制はGASの許可リストでも行います。データの閲覧でも `mcpLog` の追記など運用ログは発生します。仕様は [運用手順の2章](../MCP_OPERATIONS.md#2-いま使える機能閲覧のみ) を参照してください。
 
 ### 更新系の旧候補(readOnlyHint: false。初期の2段階確認案)
 
@@ -146,7 +146,7 @@ offer_lesson({ student: "【テスト】サンプル", date: "2026-09-09", start
 - 現行は `admin_()` から `mcpEntry_()` に分岐し、専用キーと `MCP_READ_OPS` / `MCP_WRITE_OPS` を検証する。`MCP_WRITE_OPS`は空で、`MCP_WRITE_SCOPE`に値を設定しても更新機能は有効にならない。
 - 将来の更新には呼び出し元・承認者・承認対象を記録する設計が必要。`actor: 'MCP'`などクライアントの自己申告だけで権限を与えない。
 - `MCP_WRITE_SCOPE=test` / `all` は未実装の対象制限候補。`test`は名前が【テスト】で始まる生徒だけを許可する。`all`はテスト完了だけでなく、対象業務・通知・復旧条件と本番への開放が明示的に承認された後に検討する。
-- 現行のキー認証失敗制限と、キー変更・停止手順は [運用手順の3章](MCP_OPERATIONS.md#3-緊急停止と再開) を参照する。
+- 現行のキー認証失敗制限と、キー変更・停止手順は [運用手順の3章](../MCP_OPERATIONS.md#3-緊急停止と再開) を参照する。
 
 ### 確認・承認の設計(方針 2)
 
@@ -187,7 +187,7 @@ offer_lesson({ student: "【テスト】サンプル", date: "2026-09-09", start
 
 ## 5. 実装・テスト・導入の順序(段階導入)
 
-導入経緯と未採用候補を分けて残しています。**この表の次行を自動的に実行する運用にはしません。** 現行の更新・検証・再配置は [運用手順の5章](MCP_OPERATIONS.md#5-ツールを追加変更する手順) を参照してください。
+導入経緯と未採用候補を分けて残しています。**この表の次行を自動的に実行する運用にはしません。** 現行の更新・検証・再配置は [運用手順の5章](../MCP_OPERATIONS.md#5-ツールを追加変更する手順) を参照してください。
 
 | 段階 | 初期計画 | 記録と残件 |
 |---|---|---|
@@ -229,11 +229,11 @@ offer_lesson({ student: "【テスト】サンプル", date: "2026-09-09", start
 
 ### 保護者承認(契約書更新に合わせて)
 
-目的は、保護者が先生と別のパスワードで自分の生徒の情報を確認し、月の授業回数を承認できることです。認証の仕様・設定・再設定は [PARENT_AUTH.md](PARENT_AUTH.md) を正本とし、ここに手順を複製しません。
+目的は、保護者が先生と別のパスワードで自分の生徒の情報を確認し、月の授業回数を承認できることです。認証の仕様・設定・再設定は [PARENT_AUTH.md](../PARENT_AUTH.md) を正本とし、ここに手順を複製しません。
 
 - **認証**: 専用認証はv45で反映済み。旧案の7列スキーマや「コード再発行で旧パスワードが即無効」は現行仕様ではない。現在は再設定成功まで旧パスワードを維持し、コード発行時にセッションを失効する。
 - **承認単位**: 2026-09-06にA「月ごとの回数(計画)の事前承認」を採用。B「授業1件ごとの保護者承認」は未採用の任意拡張候補。
-- **未解決**: 月の事前承認・回数上限・請求可否をGASで一律に強制する仕組みは未完成。認証と契約運用の完成を分け、[FUTURE_WORK.md](FUTURE_WORK.md) の承認・請求課題で扱う。
+- **未解決**: 月の事前承認・回数上限・請求可否をGASで一律に強制する仕組みは未完成。認証と契約運用の完成を分け、[FUTURE_WORK.md](../FUTURE_WORK.md) の承認・請求課題で扱う。
 - **MCPとの関係**: 現在は閲覧のみで、案内や実施済み記録もできない。将来更新を追加しても保護者承認を代行しない。
 
 契約条項の案は [CONTRACT_CLAUSES_DRAFT.md](CONTRACT_CLAUSES_DRAFT.md) を参照。承認、取消依頼、通知手段、情報の保存・閲覧範囲を契約と運用で整合させる課題を維持します。
@@ -242,10 +242,10 @@ offer_lesson({ student: "【テスト】サンプル", date: "2026-09-09", start
 <a id="message-consumer-handoff"></a>
 ## 連絡欄の定期処理への引き継ぎ（2026-09-09、Claude担当・2026-09-09 実装済み）
 
-**実装結果(2026-09-09 13:16 JST、GAS v54 `release: 2026-09-09-mcp-inbox`、stepwise-mcp 0.3.0)**: MCP op `mcpInboxList`(閲覧) / `mcpInboxClaim` / `mcpInboxResolve`、ツール `list_inbox` / `claim_message` / `resolve_message`、既存の登録4ツールに `message_id` / `process_id`。処理ジャーナルは新規シート `contactProcessing`(processId ごとに1行: 対象メッセージ・claim 時の revision・有効期限・登録結果 `itemsJson`・結果 summary)。下記の要件への対応: 送信者と生徒の関係はサーバーで固定(登録 op は連絡の studentId と一致しないと `studentMismatch`)、本文は資料として返すだけ、受付時刻 `receivedAtJst` を基準に相対日付を解釈、取消は登録せず取消申請フォームへ案内(ツール説明と instructions に明記)、メッセージ単位の実行権(15分の claim)と processId、項目別の登録結果を同じ processId に記録、`registered` は実際の書き込みがある場合だけ、先生の返信・訂正(revision の変化)で `conflict`、部分失敗は `released` か `failed` で再開。スケジューラ・実行頻度・失敗時の担当は引き続き未決定で、現在は ChatGPT / Codex への依頼で動く。検証は隔離ハーネス `test/mcp-inbox.test.cjs` 6件(一覧・スレッド・排他と失効・紐づけ登録・registered 判定・競合・解放・範囲)と本番の health / ping / 不在メッセージの拒否。使い方は [MCP_OPERATIONS.md 2-3節](MCP_OPERATIONS.md#2-3-連絡欄の処理3ツール2026-09-09-gas-v54worker-version-下記)。
+**実装結果(2026-09-09 13:16 JST、GAS v54 `release: 2026-09-09-mcp-inbox`、stepwise-mcp 0.3.0)**: MCP op `mcpInboxList`(閲覧) / `mcpInboxClaim` / `mcpInboxResolve`、ツール `list_inbox` / `claim_message` / `resolve_message`、既存の登録4ツールに `message_id` / `process_id`。処理ジャーナルは新規シート `contactProcessing`(processId ごとに1行: 対象メッセージ・claim 時の revision・有効期限・登録結果 `itemsJson`・結果 summary)。下記の要件への対応: 送信者と生徒の関係はサーバーで固定(登録 op は連絡の studentId と一致しないと `studentMismatch`)、本文は資料として返すだけ、受付時刻 `receivedAtJst` を基準に相対日付を解釈、取消は登録せず取消申請フォームへ案内(ツール説明と instructions に明記)、メッセージ単位の実行権(15分の claim)と processId、項目別の登録結果を同じ processId に記録、`registered` は実際の書き込みがある場合だけ、先生の返信・訂正(revision の変化)で `conflict`、部分失敗は `released` か `failed` で再開。スケジューラ・実行頻度・失敗時の担当は引き続き未決定で、現在は ChatGPT / Codex への依頼で動く。検証は隔離ハーネス `test/mcp-inbox.test.cjs` 6件(一覧・スレッド・排他と失効・紐づけ登録・registered 判定・競合・解放・範囲)と本番の health / ping / 不在メッセージの拒否。使い方は [MCP_OPERATIONS.md 2-3節](../MCP_OPERATIONS.md#2-3-連絡欄の処理3ツール2026-09-09-gas-v54worker-version-下記)。
 
 
-GAS v53・Pagesへ連絡の受付・返信・状態管理を公開した（2026-09-09）。[データと画面の正本](SYSTEM.md#local-learning-services)、列定義 `gas/LearningServices.gs` の `SERVICE_COLS_` を参照。`contactMessages` の `id`、`studentId`、`senderRole`、`senderId`、`body`、`category`、`replyTo`、`receivedAt` は受付時の記録。`status`、`reply`、`revision`、`updatedAt` は先生による処理状況。先生用APIのMCPアクセスはまだ許可していない。
+GAS v53・Pagesへ連絡の受付・返信・状態管理を公開した（2026-09-09）。[データと画面の正本](SYSTEM_v1_2026-09.md#local-learning-services)、列定義 `gas/LearningServices.gs` の `SERVICE_COLS_` を参照。`contactMessages` の `id`、`studentId`、`senderRole`、`senderId`、`body`、`category`、`replyTo`、`receivedAt` は受付時の記録。`status`、`reply`、`revision`、`updatedAt` は先生による処理状況。先生用APIのMCPアクセスはまだ許可していない。
 
 将来の取得・処理APIでは保存済みの送信者と生徒の関係をサーバーで確認する。本文で対象を上書きさせず、非公開の先生メモを利用者向け処理へ渡さない。相対日付と取消期限は原文のサーバー受付時刻で判定する。ブラウザやワーカー指定の時刻を信用する入口を作らない。現行 `cancelRequest` は直接申請用であり、後日のAI処理が同じAPIを呼ぶだけでは元の受付時刻を引き継げない。
 
