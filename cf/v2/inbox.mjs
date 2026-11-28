@@ -113,6 +113,7 @@ export const inboxRoutes = {
 
   // 事務員（MCP）: 一覧・中身を読む・振り分ける
   // ドライブなど外にあるファイルを提出箱に入れる（2026-11-28 本人「取り込む」。成績票の PDF を生徒の資料にも）。
+  // 入れるのは Kura 側のエージェント（書き込みの鍵）だけ。事務員の鍵では通さない（CLERK_WRITES に無い。docs/MATERIALS.md「入口は 1 本」）。
   // 送る鍵（10分・1回）を返すだけ。中身は事務員が files/put に送る。source（ドライブのファイル ID）が同じものは 2 度入れない
   'mcp/inbox/upload': async (c, b) => {
     const me = await requireStaff(c, b, 'manager');

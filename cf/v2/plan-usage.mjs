@@ -141,6 +141,7 @@ export const planUsageRoutes = {
       const comment = String((raw && raw.comment) || '').trim().slice(0, 500);
       const p = { subject, kind, count, minutes, comment };
       if (!subject || subject.length > 30) { plan.push({ ...p, action: 'invalid', problem: '科目を入れてください' }); continue; }
+      if (c.clerk && comment) { plan.push({ ...p, action: 'invalid', problem: '事務員は説明文を書きません（送ると保護者に見えるため。docs/MATERIALS.md）' }); continue; }
       if (seen.has(keyOf(subject, kind))) { plan.push({ ...p, action: 'invalid', problem: '同じ科目・種類が 2 行あります' }); continue; }
       seen.add(keyOf(subject, kind));
       if (!Number.isInteger(count) || count < 1 || count > 60) { plan.push({ ...p, action: 'invalid', problem: '回数は 1〜60 回' }); continue; }

@@ -103,6 +103,13 @@ test('draft: a drill line takes the price the family approved last month, not th
   assert.equal(half.lines[0].fee, 1666, '長さで按分（1円未満は切り捨て）');
 });
 
+test('draft: the clerk cannot write the explanation that parents see once the plan is sent', async () => {
+  const { kid, clerk, write } = await world();
+  const r = await clerk('mcp/plans/draft', { studentId: kid.id, month: '2026-12', dryRun: true, lines: [{ subject: '英語', count: 4, comment: '私的なメモ' }] });
+  assert.equal(r.lines[0].action, 'invalid', '事務員は説明文を書けない');
+  assert.equal((await write('mcp/plans/draft', { studentId: kid.id, month: '2026-12', dryRun: true, lines: [{ subject: '英語', count: 4, comment: '12月は受験前の総まとめ' }] })).lines[0].action, 'create', '会話の AI（本人がいる）は書ける');
+});
+
 test('draft: no agreed rate means no draft; the read key cannot write', async () => {
   const { kid2: kid, read, write } = await world();
   const r = await write('mcp/plans/draft', { studentId: kid.id, month: '2026-12', lines: [{ subject: '英語', count: 4 }], dryRun: true });
