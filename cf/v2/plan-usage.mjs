@@ -57,7 +57,7 @@ export async function studentUsage(c, s, month, today) {
     const used = r.done + r.decided + r.asking + r.adjusting;
     const diff = used - r.plan;
     const flag = r.plan === 0 ? 'noPlan' : diff > 0 ? 'over' : diff < 0 ? 'short' : 'even';
-    // 日誌の key は英数字だけなので、科目・種類はハッシュの頭にする（同じ生徒・月・科目・種類なら毎朝同じ key）
+    // 実行記録の key は英数字だけなので、科目・種類はハッシュの頭にする（同じ生徒・月・科目・種類なら毎朝同じ key）
     return { ...r, planStatus: [...new Set(r.planStatus)], used, diff, flag, gapKey: `plan-gap:${s.id}:${month}:${sha256Hex(keyOf(r.subject, r.kind)).slice(0, 10)}` };
   }).sort((a, b) => a.subject.localeCompare(b.subject) || a.kind.localeCompare(b.kind));
   // 見立ての材料: 同じ月で＋と−が釣り合う（合計が計画どおり）なら、科目の振り替えの疑い

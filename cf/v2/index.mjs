@@ -47,7 +47,7 @@ import { contractRoutes } from './contracts.mjs';
 import { tentativeCalendarRoutes, syncTentativeCalendar } from './tentative-calendar.mjs';
 
 const ROUTES = { ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...inboxRoutes, ...testSessionRoutes, ...testPrepRoutes };
-const MCP_WRITES = new Set([...SERVICE_WRITES, 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/inbox/list', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save', 'mcp/tests/prep']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の日誌も。本人が会話で呼んだとき）
+const MCP_WRITES = new Set([...SERVICE_WRITES, 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/inbox/list', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save', 'mcp/tests/prep']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の実行記録も。本人が会話で呼んだとき）
 const MAX_BODY = 200000;
 // 授業を作る・動かす・段階を変える道（調整中の写しをその場で直す。下の handleV2）
 const LESSON_WRITES = /^(schedule\/lessons\/|mcp\/lessons\/|mcp\/notices\/send$|family\/lessons\/|student\/lessons\/|schedule\/events\/|mcp\/events\/|family\/events\/|student\/events\/|tests\/sessions\/|mcp\/tests\/)/; // 生徒のテストも写す（tentative-calendar.mjs）
@@ -111,8 +111,8 @@ export async function handleV2(request, env, ctx, head = {}) {
     if (!who) return reply(401, { ok: false, error: { code: 'badKey', message: '鍵が正しくありません' } });
     c.serviceStaff = who; c.serviceWrite = true; delete body.serviceWriteKey; delete body.auth;
   } else if (body.clerkKey !== undefined) {
-    // 事務員の鍵: 下書き・未送信の直し・読み戻し・プレビュー・日誌だけ（docs/CLERK.md 6 章）
-    if (!CLERK_WRITES.has(route)) return reply(403, { ok: false, error: { code: 'service', message: '事務員の鍵で使えるのは、下書き・読み戻し・プレビュー・日誌だけです' } });
+    // 事務員の鍵: 下書き・未送信の直し・読み戻し・プレビュー・実行記録とお願いだけ（docs/CLERK.md 6 章）
+    if (!CLERK_WRITES.has(route)) return reply(403, { ok: false, error: { code: 'service', message: '事務員の鍵で使えるのは、下書き・読み戻し・プレビュー・実行記録とお願いだけです' } });
     const who = await serviceClerkActor(c, body.clerkKey);
     if (!who) return reply(401, { ok: false, error: { code: 'badKey', message: '鍵が正しくありません' } });
     c.serviceStaff = who; c.serviceWrite = true; c.clerk = true; delete body.clerkKey; delete body.auth;

@@ -51,7 +51,7 @@ test('usage: plan vs done+decided+asking+adjusting per subject; drafts apart; a 
   assert.equal(s.swap.suspected, true);
   assert.deepEqual(s.swap.from, ['数学|通常']);
   assert.equal(s.condition.fee, 4500);
-  for (const x of s.rows) assert.match(x.gapKey, /^[A-Za-z0-9._:-]{1,80}$/, '日誌の key に使える');
+  for (const x of s.rows) assert.match(x.gapKey, /^[A-Za-z0-9._:-]{1,80}$/, '実行記録の key に使える');
   assert.notEqual(by['英語'].gapKey, by['数学'].gapKey);
   assert.equal(s.past, false); assert.equal(s.daysLeft, 8);
   const all = await read('plans/usage', { month: '2026-10' });

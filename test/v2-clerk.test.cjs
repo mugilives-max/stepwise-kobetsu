@@ -1,5 +1,5 @@
 'use strict';
-// 事務員（AI）の鍵・日誌・代表の番（docs/CLERK.md、cf/v2/clerk.mjs、0041_clerk_notes.sql）。生徒・宛先はすべて架空（example.invalid）。
+// 事務員（AI）の鍵・実行記録・お願い（docs/CLERK.md、cf/v2/clerk.mjs、0041_clerk_notes.sql）。生徒・宛先はすべて架空（example.invalid）。
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createV2 } = require('./helpers/v2-harness.cjs');

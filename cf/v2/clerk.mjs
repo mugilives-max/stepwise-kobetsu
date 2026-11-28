@@ -1,8 +1,8 @@
-// 事務員（AI）の日誌と代表の番（docs/CLERK.md 5 章、0041_clerk_notes.sql）。2026-11-27 本人「段階1を進めて」
-//  mcp/clerk/notes/write … 事務員が日誌（did）と代表の番（ask）を書く。同じ noteKey の未済は書き直す。見送られた noteKey は出し直さない
-//  mcp/clerk/notes/list  … 未済の代表の番と、近い日の日誌を読む（事務員が起きたとき、済んだものを確かめる）
+// 事務員（AI）の実行記録とお願い（docs/CLERK.md 5 章、0041_clerk_notes.sql）。2026-11-27 本人「段階1を進めて」
+//  mcp/clerk/notes/write … 事務員が実行記録（did）と代表の番（ask）を書く。同じ noteKey の未済は書き直す。見送られた noteKey は出し直さない
+//  mcp/clerk/notes/list  … 未済の代表の番と、近い日の実行記録を読む（事務員が起きたとき、済んだものを確かめる）
 //  mcp/clerk/notes/close … 事務員が、片づいた代表の番を済みにする（代表が管理画面で済ませた操作を読み戻したとき）
-//  clerk/notes/list・clerk/notes/close … 管理画面（代表）。ホームの「事務員から」と日誌の画面
+//  clerk/notes/list・clerk/notes/close … 管理画面（代表）。ホームの「事務員から」と実行記録の画面
 // 入口は 事務員の鍵（V2_CLERK_KEY。cf/v2/service.mjs の CLERK_WRITES）か書き込みの鍵か、代表のログイン。
 import { fail, audit, newId, iso } from './util.mjs';
 import { requireStaff } from './staff.mjs';

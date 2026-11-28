@@ -51,7 +51,7 @@ function homeWeek(ctx, day) {
 }
 // 上の帯の右にポスト（提出箱）。押すとファイルを選んでそのまま提出箱へ。振り分け待ちがあれば件数の印（2026-11-27 本人「ポストのアイコンにして、画面の上の方に」）
 const POST_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9.5C2 7 4 5 6.5 5H18c2.2 0 4 1.8 4 4v8Z"/><path d="M15 9h3v2"/><path d="M6.5 5C9 5 11 7 11 9.5V17a2 2 0 0 1-2 2"/><path d="M6 10h1"/></svg>'; // 郵便受け（Lucide の mailbox。ISC）
-// 事務員から（お願い・提出箱・日誌）はポストにまとめる（2026-11-27 本人「事務員からも、ポストのマークに統合」）。押すと #clerk。件数はお願いと振り分け待ちの合計
+// 事務員から（お願い・提出箱・実行記録）はポストにまとめる（2026-11-27 本人「事務員からも、ポストのマークに統合」）。押すと #clerk。件数はお願いと振り分け待ちの合計
 const postButton = (asks, inbox) => { const n = asks + inbox, what = [asks ? `お願い ${asks}件` : '', inbox ? `提出箱 振り分け待ち ${inbox}件` : ''].filter(Boolean).join('・');
   return `<a class="ibtn post-btn" href="#clerk" title="事務員から${what ? '（' + what + '）' : ''}" aria-label="事務員から${what ? '（' + what + '）' : ''}">${POST_ICON}${n ? `<span class="post-n">${n}</span>` : ''}</a>`; };
 export const todayBar = () => today && today.today ? { title: 'ホーム', sub: '', right: '' } : null;
@@ -153,7 +153,7 @@ export async function todayClick(ctx, a, b) {
   return false;
 }
 
-// 事務員の日誌（#clerk。代表だけ）: この 14 日にやったこと・代表に聞いたこと。新しい順
+// 事務員の実行記録（#clerk。代表だけ）: この 14 日にやったこと・代表に聞いたこと。新しい順
 let clerkLog = null;
 const clerkOpen = new Set(); // 開いているお願い（題を押して中身を見ている）
 export function resetClerk() { clerkLog = null; inboxList = null; }
@@ -166,7 +166,7 @@ export function clerkPage(ctx, tab = '') {
   if (clerkLog.loading) return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
   if (clerkLog.error) return `<p class="notice error">${esc(clerkLog.error)}</p>`;
   const asks = clerkLog.asks || [], log = clerkLog.log || [];
-  let h = ctx.notice() + `<div class="seg" style="margin-top:12px"><a href="#clerk" class="${clerkTab === 'asks' ? 'on' : ''}">お願い ${asks.length}</a><a href="#clerk/inbox" class="${clerkTab === 'inbox' ? 'on' : ''}">提出箱</a><a href="#clerk/log" class="${clerkTab === 'log' ? 'on' : ''}">日誌</a></div>`;
+  let h = ctx.notice() + `<div class="seg" style="margin-top:12px"><a href="#clerk" class="${clerkTab === 'asks' ? 'on' : ''}">お願い ${asks.length}</a><a href="#clerk/inbox" class="${clerkTab === 'inbox' ? 'on' : ''}">提出箱</a><a href="#clerk/log" class="${clerkTab === 'log' ? 'on' : ''}">実行記録</a></div>`;
   if (clerkTab === 'inbox') return h + inboxTab(ctx);
   if (clerkTab === 'asks') {
     if (!asks.length) return h + '<p class="small" style="margin-top:20px">事務員からのお願いはありません。</p>';
@@ -176,7 +176,7 @@ export function clerkPage(ctx, tab = '') {
       const more = open ? `<div class="ha-more">${x.recommend ? `<p class="rec">→ ${esc(x.recommend)}</p>` : ''}${x.body ? `<p class="d small" style="white-space:pre-wrap">${esc(x.body)}</p>` : ''}${x.link ? `<a class="ha-go" href="${esc(x.link)}">開く ›</a>` : ''}</div>` : '';
       return `<div class="ha-row ha-ask${open ? ' open' : ''}"><div class="b"><button type="button" class="ha-title" data-action="clerk-open" data-id="${esc(x.id)}" aria-expanded="${open}"><span class="t">${esc(x.title)}</span></button>${more}</div><button class="ha-check" data-action="clerk-done" data-id="${esc(x.id)}" aria-label="済みにする"${ctx.dis()}>${CHECK}</button></div>`; }).join('') + '</div></section>').join('') + '</div>';
   }
-  if (!log.length) return h + '<p class="small" style="margin-top:20px">この 14 日の日誌はありません。</p>';
+  if (!log.length) return h + '<p class="small" style="margin-top:20px">この 14 日の実行記録はありません。</p>';
   const when = v => { const d = new Date(Date.parse(v) + 9 * 3600e3).toISOString(); return mdw(d.slice(0, 10)) + ' ' + d.slice(11, 16); };
   return h + '<div class="group">' + log.map(x => `<div class="lrow"><span class="t">${when(x.createdAt).split(' ')[1]}<small>${esc(when(x.createdAt).split(' ')[0])}</small></span>
     <${x.link ? `a href="${esc(x.link)}"` : 'span'} class="b" style="white-space:normal"><span class="nm"><strong>${esc(x.title)}</strong></span>${x.body ? `<small style="display:block;white-space:pre-wrap">${esc(x.body)}</small>` : ''}${x.recommend ? `<small style="display:block;font-weight:600">→ ${esc(x.recommend)}</small>` : ''}
