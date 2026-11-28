@@ -1,6 +1,6 @@
 # 受講規約の改定案（2026-10）
 
-作成: 2026-10-01（同日、言葉を整理して改訂）。2026-10-03: キャンセル料の設計（[CANCELLATION_POLICY_DESIGN.md](CANCELLATION_POLICY_DESIGN.md)）に合わせて第3〜9条を書き直し、規約の版と同意（第1条）、別表を加えた。**案の段階**で、まだ採用していない。採用前に専門家（消費生活センター、行政書士・弁護士など）に確認する。確認してほしい点は末尾にまとめた。
+作成: 2026-10-01（同日、言葉を整理して改訂）。2026-10-03: キャンセル料の設計（[CANCELLATION_POLICY_DESIGN.md](../CANCELLATION_POLICY_DESIGN.md)）に合わせて第3〜9条を書き直し、規約の版と同意（第1条）、別表を加えた。**案の段階**で、まだ採用していない。採用前に専門家（消費生活センター、行政書士・弁護士など）に確認する。確認してほしい点は末尾にまとめた。
 
 仕組みの設計は [SCHEDULING_FLOW_DESIGN.md](SCHEDULING_FLOW_DESIGN.md)。古い条項案 [CONTRACT_CLAUSES_DRAFT.md](CONTRACT_CLAUSES_DRAFT.md) はこの案で置き換える。
 

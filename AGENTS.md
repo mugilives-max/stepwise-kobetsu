@@ -2,7 +2,7 @@
 
 （2026-10-08 にリポジトリ名を stepwise-eisu から stepwise-kobetsu に変えた。塾は「ステップワイズ個別指導」で、英数教室は前身の名前のため。古い URL は GitHub が転送する。）
 
-Claude / Codex 共通。塾のホームページと管理システム。画面は GitHub Pages（`/staff/`・`/family/`・`/student/`）、API は Cloudflare Worker `stepwise-api` の `/v2/`（`cf/v2/`）、台帳は D1 `stepwise-v2`。メール・カレンダーの代行だけが独立した Apps Script（`gas-effects/`）。前の仕組み（Apps Script とシートの台帳・旧 API）は 2026-11-27 に外した（`git show 7ccdbdc:gas/` などで読める。旧台帳 D1 `stepwise` も 2026-11-27 に消した。控えは R2 `stepwise-files` の `old-ledger/stepwise-20261127.sql`）。
+Claude / Codex 共通。塾のホームページと管理システム。画面は GitHub Pages（`/staff/`・`/family/`・`/student/`）、API は Cloudflare Worker `stepwise-api` の `/v2/`（`cf/v2/`）、台帳は D1 `stepwise-v2`。メール・カレンダー・週 1 回のドライブへの控えだけが独立した Apps Script（`gas-effects/`）。前の仕組み（Apps Script とシートの台帳・旧 API）は 2026-11-27 に外した（`git show 7ccdbdc:gas/` などで読める。旧台帳 D1 `stepwise` も 2026-11-27 に消した。控えは R2 `stepwise-files` の `old-ledger/stepwise-20261127.sql`）。
 
 ## 重要な制約
 
@@ -68,7 +68,7 @@ Claude / Codex 共通。塾のホームページと管理システム。画面�
 - **自動で決めない**：締め切りを過ぎたら確定する、などシステムが自動で授業を登録・確定することはしない（終わった授業を実施済みにするのは除く）。
 - **名前**：日時が決まった授業は「実施予定」、終わった授業は「実施済」。
 
-共通規約は、この考え方で最後にまとめて作り直す（[PR #197](https://github.com/mugilives-max/stepwise-kobetsu/pull/197) の r15 案は下書き。日時の決め方の書き方も見直す）。
+共通規約はこの考え方で作り直し、r15〜r18 として公開した（今は r18。2026-10-28）。
 
 ## 必要なときに読む
 
@@ -78,19 +78,21 @@ Claude / Codex 共通。塾のホームページと管理システム。画面�
 |---|---|
 | 構成、台帳、画面、API、デプロイ | [SYSTEM.md](docs/SYSTEM.md) |
 | 本人が自分で試す検証環境（ステージング。架空のデータ・メールは送らない・最初の状態に戻せる） | [SYSTEM.md 6-0](docs/SYSTEM.md#6-0-検証環境ステージング2026-10-19) |
+| 台帳を控えから戻す | [RESTORE.md](docs/RESTORE.md) |
 | 未完了事項、次の作業、運用上の判断 | Kura の目標 `targets/stepwise-system-backlog.md`（2026-11-27 から。[FUTURE_WORK.md](docs/FUTURE_WORK.md) は移した先の案内だけ） |
-| UI・UXの目的、合意した方針、課題・改善候補・未決事項 | [UI_UX_REVIEW.md](docs/UI_UX_REVIEW.md) |
-| 保護者認証の変更・検証・復旧 | [PARENT_AUTH.md](docs/PARENT_AUTH.md) |
-| メール通知（誰に・いつ・何を送るか、止め方）の追加・変更 | [EMAIL_NOTIFICATIONS.md](docs/EMAIL_NOTIFICATIONS.md) |
-| MCPの接続・停止・更新 / 将来の書き込み設計 | [MCP_OPERATIONS.md](docs/MCP_OPERATIONS.md) / [MCP_DESIGN.md](docs/MCP_DESIGN.md) |
+| 要件と v2 の設計（家族が根っこ、`cf/v2/`・`cf/migrations-v2/`） | [REQUIREMENTS.md](docs/REQUIREMENTS.md) / [REBUILD_DESIGN.md](docs/REBUILD_DESIGN.md) |
+| 画面の構成（入口・ページの並び） | [UX_STRUCTURE.md](docs/UX_STRUCTURE.md) |
+| UI・UX の方針 | [UI_UX_REVIEW.md](docs/UI_UX_REVIEW.md) |
+| 保護者・生徒のログイン | [PARENT_AUTH.md](docs/PARENT_AUTH.md) |
+| メール（誰に・いつ・何を送るか、止め方）の追加・変更 | [EMAIL_NOTIFICATIONS.md](docs/EMAIL_NOTIFICATIONS.md) |
+| MCP の接続・ツール・停止 | [MCP_OPERATIONS.md](docs/MCP_OPERATIONS.md) |
 | 事務員（AI）が定時・呼ばれたときにすること・しないこと・置き場 | [CLERK.md](docs/CLERK.md) |
 | 塾の資料（成績票・学校の書類など）の置き場・入口・担当・名前の付け方 | [MATERIALS.md](docs/MATERIALS.md) |
-| 授業サイクルの導入順 / 初回実装 | [REDESIGN_MASTER_PLAN.md](docs/REDESIGN_MASTER_PLAN.md) / [LESSON_CYCLE_PHASE1_SPEC.md](docs/LESSON_CYCLE_PHASE1_SPEC.md) |
-| 作り直し（v2）の要件・設計・進み具合（家族が根っこ、`cf/v2/`・`cf/migrations-v2/`・`/staff/`） | [REQUIREMENTS.md](docs/REQUIREMENTS.md) / [REBUILD_DESIGN.md](docs/REBUILD_DESIGN.md) / [FEATURE_INVENTORY.md](docs/FEATURE_INVENTORY.md) / 切り替えの手順と案内文 [CUTOVER_RUNBOOK.md](docs/CUTOVER_RUNBOOK.md) |
-| 共通規約（旧名 受講規約・ご利用規約。2026-10-26 r13）の正式採用本文（Web・PDFとシステムへの適用状況はREADME）/ 公開・同意への反映状況 | [TERMS.md](docs/terms-restructure-2026-11/TERMS.md) / [採用・公開の状態](docs/terms-restructure-2026-11/README.md) |
-| 日程の決め方（締め切りと自動確定・確定後の変更）の設計 | [SCHEDULING_FLOW_DESIGN.md](docs/SCHEDULING_FLOW_DESIGN.md)。旧規約草案ではなく上記の正式採用本文を参照する |
-| 講師の雇用契約書（労働条件通知書を兼ねる）の下書き | [EMPLOYMENT_CONTRACT_DRAFT.md](docs/EMPLOYMENT_CONTRACT_DRAFT.md) |
-| 過去の調査根拠 / 旧契約条項案 | [REDESIGN_CURRENT_STATE.md](docs/REDESIGN_CURRENT_STATE.md) / [CONTRACT_CLAUSES_DRAFT.md](docs/CONTRACT_CLAUSES_DRAFT.md) |
+| 共通規約（今は r18）の本文 / 空欄様式・公開のしかた | [TERMS.md](docs/terms-restructure-2026-11/TERMS.md) / [README](docs/terms-restructure-2026-11/README.md)。家庭に出す書面は `cf/v2/*-doc-*.mjs` |
+| 取消料の決め方 | [CANCELLATION_POLICY_DESIGN.md](docs/CANCELLATION_POLICY_DESIGN.md)（計算は `assets/v2/cancel-rate.js`） |
+| 講師の雇用契約書 / 講師マニュアル（決めたことの記録。発行する文はコード） | [EMPLOYMENT_CONTRACT_DRAFT.md](docs/EMPLOYMENT_CONTRACT_DRAFT.md)（`cf/v2/employment-document.mjs`） / [STAFF_RULES_DRAFT.md](docs/STAFF_RULES_DRAFT.md)（`cf/v2/staff-rules.mjs`） |
+| メール・カレンダーの Apps Script | [gas-effects/README.md](gas-effects/README.md) |
+| 過去の記録（前の仕組み・移行・切り替え・規約の旧案と点検・締め切りで自動確定した日程の設計など） | [docs/archive/](docs/archive/)。今の仕組みの根拠にしない |
 
 本人が決めたこと（条件・方針・数値）をこのリポジトリの文書に書いたら、同じときに Kura の記憶にも残す（MCP の `remember`。誰が・いつ・前の値も。me の `skills/memory-write.md` の「決まったことと状態の書き方」、2026-10-15）。記憶の外で決めたことが記憶に入らず、古い草案から話が進んだことがあるため。
 

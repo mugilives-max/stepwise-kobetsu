@@ -10,7 +10,7 @@
 
 ## 公開した内容
 
-- 正本は [TERMS.md](TERMS.md)、版は `2026-11-20261014-r5`。適用開始日の記載は2026年11月1日のまま。
+- 正本は [TERMS.md](../../terms-restructure-2026-11/TERMS.md)、版は `2026-11-20261014-r5`。適用開始日の記載は2026年11月1日のまま。
 - r4から名称・見出し・該当する指示語のみを変更した。全135項を照合し、103項は完全一致、32項は確認済みの名称置換後に一致。料金表・実質条件は変更していない。
 - [Web版](https://www.stepwise-education.jp/terms/2026-11-20261014-r5/)・[PDF](https://www.stepwise-education.jp/terms/2026-11-20261014-r5/stepwise-terms-2026-11-20261014-r5.pdf)を公開した。
 - 空欄の3様式：[通常指導](https://www.stepwise-education.jp/terms/2026-11-20261014-r5/documents/regular/)・[特殊指導](https://www.stepwise-education.jp/terms/2026-11-20261014-r5/documents/special/)・[受講合意書](https://www.stepwise-education.jp/terms/2026-11-20261014-r5/documents/agreement/)。各Web版に1ページPDFを付けた。
@@ -28,7 +28,7 @@
 ## 確認結果
 
 - [PR #71](https://github.com/mugilives-max/stepwise-kobetsu/pull/71)をmainへ反映。公開したアプリケーションのcommitは `a65bbcdac4dfde320497b308af7948d4acf86191`。
-- [文書生成](https://github.com/mugilives-max/stepwise-kobetsu/actions/runs/38562908850)：7章32条135項、179アンカー、3表、MarkdownとHTML全文一致。規約PDF全12ページと3様式各1ページを画像で確認。日本語フォント埋め込み・289本文ブロック・390/320px幅も確認した。詳細は [PUBLICATION_CHECKS_20261014_R5.json](PUBLICATION_CHECKS_20261014_R5.json)。
+- [文書生成](https://github.com/mugilives-max/stepwise-kobetsu/actions/runs/38562908850)：7章32条135項、179アンカー、3表、MarkdownとHTML全文一致。規約PDF全12ページと3様式各1ページを画像で確認。日本語フォント埋め込み・289本文ブロック・390/320px幅も確認した。詳細は [PUBLICATION_CHECKS_20261014_R5.json](../../terms-restructure-2026-11/PUBLICATION_CHECKS_20261014_R5.json)。
 - [システム検証](https://github.com/mugilives-max/stepwise-kobetsu/actions/runs/38563147104)：118テスト成功。隔離したデータベースと架空家庭で画面・書面見本・履歴参照・旧テンプレート保持を確認。
 - [Pages公開](https://github.com/mugilives-max/stepwise-kobetsu/actions/runs/38563397730)成功。公開Webと書類一覧、本番管理画面の3名称をブラウザーで確認した。本番の書面見本は別タブを開く方式がブラウザー操作環境で制限されたため、その閲覧完了までは確認していない。見本生成は上記の隔離環境で検証済み。
 - [本番更新](https://github.com/mugilives-max/stepwise-kobetsu/actions/runs/38563501703)：118テスト、更新前コードの一致、非公開バックアップの保存・再読込照合まで成功。その後、公開コマンドが正常終了を返さなかった。
