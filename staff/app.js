@@ -11,7 +11,7 @@ import { schedulePage, scheduleSubmit, scheduleClick, resetSchedule, schedulePic
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261124-noauto';
 import { plansPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261127-famtab';
 import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261127-labels';
-import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, postSlot, postNavItem } from '/staff/home.js?v=20261128-clerktitles';
+import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, postSlot, postNavItem } from '/staff/home.js?v=20261128-runlog';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-tests';
 import { payrollPage, ratesPage, payrollSubmit, payrollClick, payrollPrint, resetPayroll, leavePayroll, sampleStatementHtml } from '/staff/payroll.js?v=20261124-noauto';
@@ -46,7 +46,7 @@ function route() {
   if (h.startsWith('#schedule/publish=')) return { page: 'schedule', publish: h.slice(18).split(',').filter(Boolean) }; // アラート（未公開）から: その授業だけを開いて見せる
   if (h === '#schedule/todo') return { page: 'schedule', open: 'todo' }; // 「ホーム」の対応することから: 予定の画面で一覧を開く
   if (h.startsWith('#clerk/')) return { page: 'clerk', tab: h.slice(7) };
-  if (h.startsWith('#tests/')) return { page: 'tests', id: decodeURIComponent(h.slice(7)) }; // テストの日程: #tests/new・#tests/<ID> // 事務員から: #clerk（お願い）・#clerk/inbox（提出箱）・#clerk/log（日誌）
+  if (h.startsWith('#tests/')) return { page: 'tests', id: decodeURIComponent(h.slice(7)) }; // テストの日程: #tests/new・#tests/<ID> // 事務員から: #clerk（お願い）・#clerk/inbox（提出箱）・#clerk/log（実行記録）
   if (h.startsWith('#student=')) { const [id, tab, sub] = h.slice(9).split('/'); return { page: 'student', id: decodeURIComponent(id), tab: tab || 'summary', sub: sub || '' }; }
   return { page: h.slice(1) || 'home' };
 }
