@@ -89,6 +89,20 @@ test('draft: the clerk creates only missing lines at the agreed rate, never touc
   assert.equal(h.mails().filter(m => m.to === 'aoki@example.invalid').length, 0, '保護者にメールは届かない');
 });
 
+test('draft: a drill line takes the price the family approved last month, not the regular rate of the conditions', async () => {
+  const { h, kid, clerk } = await world();
+  const at = '2026-11-01T00:00:00.000Z';
+  h.db2._sqlite.prepare("insert into planLines (id, studentId, subject, kind, startDate, endDate, count, minutes, fee, status, approvedCount, createdAt, updatedAt) values ('pl_drill', ?, '数学', '演習', '2026-11-01', '2026-11-30', 6, 90, 2500, 'approved', 6, ?, ?)").run(kid.id, at, at);
+  const r = await clerk('mcp/plans/draft', { studentId: kid.id, month: '2026-12', dryRun: true, lines: [{ subject: '数学', kind: '演習', count: 3 }, { subject: '理科・社会', kind: '演習', count: 4 }, { subject: '英語', count: 4 }] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const by = Object.fromEntries(r.lines.map(l => [l.subject, l]));
+  assert.deepEqual([by['数学'].fee, by['数学'].feeFrom], [2500, 'prevPlan'], '同じ科目の演習は前の月に承認された単価');
+  assert.deepEqual([by['理科・社会'].fee, by['理科・社会'].feeFrom], [2500, 'prevPlan'], '科目が違っても同じ種類なら前の承認の単価');
+  assert.deepEqual([by['英語'].fee, by['英語'].feeFrom], [4500, 'condition'], '通常の授業は今までどおり条件書');
+  const half = await clerk('mcp/plans/draft', { studentId: kid.id, month: '2026-12', dryRun: true, lines: [{ subject: '数学', kind: '演習', count: 2, minutes: 60 }] });
+  assert.equal(half.lines[0].fee, 1666, '長さで按分（1円未満は切り捨て）');
+});
+
 test('draft: no agreed rate means no draft; the read key cannot write', async () => {
   const { kid2: kid, read, write } = await world();
   const r = await write('mcp/plans/draft', { studentId: kid.id, month: '2026-12', lines: [{ subject: '英語', count: 4 }], dryRun: true });

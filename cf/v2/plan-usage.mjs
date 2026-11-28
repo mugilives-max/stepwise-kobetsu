@@ -78,10 +78,17 @@ export async function studentUsage(c, s, month, today) {
   };
 }
 
-// 下書きの単価: 特別単価合意書 → 個別受講条件書 → 生徒の基本単価（長さで按分。1円未満は切り捨て）
-async function feeFor(db, s, kind, minutes, month) {
+// 下書きの単価: 特別単価合意書 →（通常以外の種類は）前に承認された計画の同じ種類の単価 → 個別受講条件書 → 生徒の基本単価（長さで按分。1円未満は切り捨て）
+// 条件書の単価は通常の授業のもの。演習などは前の月に保護者が承認した単価を引き継ぐ（2026-11-28 本人「直して」。実祈さんの演習が 11 月は 2,500 円なのに、12 月の下書きで条件書の 4,500 円になっていた）
+async function feeFor(db, s, kind, minutes, month, subject = '') {
   const sp = await agreedSpecialFor(db, s.id, kind, month + '-01');
   if (sp) return { fee: Math.floor(Number(sp.fee) * minutes / Number(sp.minutes)), from: 'special', specialTo: sp.toDate };
+  if (kind !== '通常') {
+    const prev = (await db.prepare("select subject, kind, minutes, fee, startDate from planLines where studentId = ? and parentId = '' and status = 'approved' and startDate < ? order by startDate desc").bind(s.id, month + '-01').all()).results
+      .filter(l => kindOf(l.kind) === kind && Number(l.minutes) > 0 && Number(l.fee) > 0);
+    const hit = prev.find(l => l.subject === subject) || prev[0];
+    if (hit) return { fee: Math.floor(Number(hit.fee) * minutes / Number(hit.minutes)), from: 'prevPlan', fromMonth: String(hit.startDate).slice(0, 7) };
+  }
   const cond = await conditionFor(db, s.id, month);
   if (cond) return { fee: Math.floor(Number(cond.fee) * minutes / Number(cond.minutes)), from: 'condition' };
   const base = base90(s);
@@ -138,7 +145,7 @@ export const planUsageRoutes = {
       seen.add(keyOf(subject, kind));
       if (!Number.isInteger(count) || count < 1 || count > 60) { plan.push({ ...p, action: 'invalid', problem: '回数は 1〜60 回' }); continue; }
       if (!Number.isInteger(minutes) || minutes < 15 || minutes > 300) { plan.push({ ...p, action: 'invalid', problem: '1 回の時間は 15〜300 分' }); continue; }
-      const f = await feeFor(c.db, s, kind, minutes, month);
+      const f = await feeFor(c.db, s, kind, minutes, month, subject);
       if (f.from === 'none') { plan.push({ ...p, action: 'invalid', problem: '単価が決まりません（合意済みの個別受講条件書も基本単価もありません）' }); continue; }
       if (f.from === 'special' && to > f.specialTo) { plan.push({ ...p, fee: f.fee, action: 'invalid', problem: '特別単価の期間が月の終わりまでありません（管理画面で）' }); continue; }
       const hit = existing.find(e => e.subject === subject && kindOf(e.kind) === kind);
