@@ -138,6 +138,7 @@ export function todayPage(ctx, me) {
 }
 
 export async function todayClick(ctx, a, b) {
+  if (a === 'clerk-open') { const id = b.dataset.id; if (clerkOpen.has(id)) clerkOpen.delete(id); else clerkOpen.add(id); ctx.render(); return true; } // 事務員からのお願い: 題を押すと中身
   if (a === 'hwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return true; }
   if (a === 'inbox-dismiss') {
     const r = await ctx.call('inbox/dismiss', { fileId: b.dataset.id });
@@ -154,6 +155,7 @@ export async function todayClick(ctx, a, b) {
 
 // 事務員の日誌（#clerk。代表だけ）: この 14 日にやったこと・代表に聞いたこと。新しい順
 let clerkLog = null;
+const clerkOpen = new Set(); // 開いているお願い（題を押して中身を見ている）
 export function resetClerk() { clerkLog = null; inboxList = null; }
 const KIND_LABEL = { did: 'やったこと', ask: '確認' }, STATUS_LABEL = { open: '未済', done: '済み', dismissed: '見送り' };
 let inboxList = null;
@@ -168,10 +170,11 @@ export function clerkPage(ctx, tab = '') {
   if (clerkTab === 'inbox') return h + inboxTab(ctx);
   if (clerkTab === 'asks') {
     if (!asks.length) return h + '<p class="small" style="margin-top:20px">事務員からのお願いはありません。</p>';
-    // 種類ごとに見出し。1 件ずつ 題・→ おすすめ・経緯（小さく）。行を押すと対象の画面へ、右の ✓ で済み
+    // 種類ごとに見出し。1 件ずつ題だけ（2026-11-28 本人「表示するのはタイトルだけにしてほしい」）。題を押すとその場で開いて、→ おすすめ・経緯・対象の画面へのリンク。右の ✓ で済み
     return h + '<div class="home-a" style="padding-top:8px">' + clerkGroups(asks).map(g => `<section class="ha-sec">${head('cg-' + g.id, g.label, g.items.length)}<div class="ha-box">` + g.items.map(x => {
-      const inner = `<span class="t">${esc(x.title)}</span>${x.recommend ? `<span class="rec">→ ${esc(x.recommend)}</span>` : ''}${x.body ? `<span class="d small" style="white-space:pre-wrap;margin-top:4px">${esc(x.body)}</span>` : ''}`;
-      return `<div class="ha-row">${x.link ? `<a class="b" href="${esc(x.link)}">${inner}</a>` : `<span class="b">${inner}</span>`}<button class="ha-check" data-action="clerk-done" data-id="${esc(x.id)}" aria-label="済みにする"${ctx.dis()}>${CHECK}</button></div>`; }).join('') + '</div></section>').join('') + '</div>';
+      const open = clerkOpen.has(x.id);
+      const more = open ? `<div class="ha-more">${x.recommend ? `<p class="rec">→ ${esc(x.recommend)}</p>` : ''}${x.body ? `<p class="d small" style="white-space:pre-wrap">${esc(x.body)}</p>` : ''}${x.link ? `<a class="ha-go" href="${esc(x.link)}">開く ›</a>` : ''}</div>` : '';
+      return `<div class="ha-row ha-ask${open ? ' open' : ''}"><div class="b"><button type="button" class="ha-title" data-action="clerk-open" data-id="${esc(x.id)}" aria-expanded="${open}"><span class="t">${esc(x.title)}</span></button>${more}</div><button class="ha-check" data-action="clerk-done" data-id="${esc(x.id)}" aria-label="済みにする"${ctx.dis()}>${CHECK}</button></div>`; }).join('') + '</div></section>').join('') + '</div>';
   }
   if (!log.length) return h + '<p class="small" style="margin-top:20px">この 14 日の日誌はありません。</p>';
   const when = v => { const d = new Date(Date.parse(v) + 9 * 3600e3).toISOString(); return mdw(d.slice(0, 10)) + ' ' + d.slice(11, 16); };
