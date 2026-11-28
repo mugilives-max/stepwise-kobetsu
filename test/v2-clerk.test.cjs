@@ -23,7 +23,7 @@ test('clerk key: drafts, fixes, previews and notes pass; mail and parent-visible
   assert.equal(h.rows(`select status from lessons where id = '${id}'`)[0].status, 'held', '下書きで保存');
   await cok('mcp/lessons/fix', { lessonId: id, version: 1, start: '18:00' });
   await cok('mcp/notices/preview', { lessonIds: [id], studentIds: [kid.id] });
-  for (const route of ['mcp/notices/send', 'mcp/lessons/show', 'mcp/lessons/reschedule', 'mcp/lessons/rest', 'mcp/exams/save', 'mcp/contacts/resolve', 'mcp/trials/create', 'schedule/lessons/decide', 'home/today'])
+  for (const route of ['mcp/notices/send', 'mcp/lessons/show', 'mcp/lessons/reschedule', 'mcp/lessons/rest', 'mcp/contacts/resolve', 'mcp/trials/create', 'schedule/lessons/decide', 'home/today'])
     assert.equal((await clerk(route, { lessonIds: [id] })).error.code, 'service', route + ' は事務員の鍵では通さない');
   assert.equal((await h.call('mcp/lessons/get', { clerkKey: 'x'.repeat(40), lessonIds: [id] })).error.code, 'badKey');
   h.env.V2_CLERK_KEY = WKEY;
@@ -75,4 +75,25 @@ test('the write key can also write notes (the owner calls the clerk in a convers
   const r = await h.call('mcp/clerk/notes/write', { serviceWriteKey: WKEY, items: [{ kind: 'did', title: '会話で頼まれて下書きを保存' }] });
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(h.rows("select createdBy from clerkNotes")[0].createdBy, 'service');
+});
+
+test('exam results: the clerk records a waiting test only when the student, the date and the sum all agree; no fixes, no mail', async () => {
+  const { h, auth, kid, clerk, cok } = await world();
+  await h.ok('schedule/events/add', { auth, studentId: kid.id, kind: 'test', date: '2026-10-11', title: '北辰テスト（3年5回）' });
+  const ev = h.rows("select id from sharedEvents where kind = 'test'")[0].id;
+  h.clock = Date.parse('2026-11-28T09:00:00+09:00');
+  const scores = [{ subject: '国語', score: 37 }, { subject: '数学', score: 41 }, { subject: '社会', score: 28 }, { subject: '理科', score: 14 }, { subject: '英語', score: 27 }];
+  const base = { studentId: kid.id, series: '北辰テスト', name: '3年5回', date: '2026-10-11', eventId: ev, totalScore: 147, totalMax: 500, totalDeviation: 39.6, scores };
+  assert.equal((await clerk('mcp/exams/save', { ...base, eventId: '' , dryRun: true })).error.code, 'clerkNeedEvent', '結果待ちのテストに結びつかないものは登録しない');
+  assert.equal((await clerk('mcp/exams/save', { ...base, date: '2026-10-18', dryRun: true })).error.code, 'clerkBadDate', '実施日がテストの予定と違う');
+  assert.equal((await clerk('mcp/exams/save', { ...base, totalScore: 150, dryRun: true })).error.code, 'clerkSumMismatch', '科目の和と合計が合わない');
+  assert.equal((await clerk('mcp/exams/save', { ...base, scores: [...scores.slice(0, 4), { subject: '英語' }], dryRun: true })).error.code, 'clerkNeedScores');
+  assert.equal((await clerk('mcp/exams/save', { ...base, dryRun: true })).dryRun, true);
+  const saved = await cok('mcp/exams/save', { ...base, requestId: 'clerk-exam-0001' });
+  assert.ok(saved.exam.examId);
+  assert.equal(h.rows(`select count(*) n from exams where eventId = '${ev}'`)[0].n, 1);
+  assert.ok(['clerkAlready', 'duplicate'].includes((await clerk('mcp/exams/save', { ...base, requestId: 'clerk-exam-0002' })).error.code), '二度は入れない');
+  const ex = h.rows(`select id, version from exams where eventId = '${ev}'`)[0];
+  assert.equal((await clerk('mcp/exams/save', { studentId: kid.id, examId: ex.id, version: ex.version, scores: [{ subject: '英語', score: 30 }], requestId: 'clerk-exam-0003' })).error.code, 'clerkNoUpdate', '直すのは会話の AI');
+  assert.equal(h.mails().filter(m => m.to === 'aoki@example.invalid').length, 0, 'メールは届かない');
 });

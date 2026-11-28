@@ -189,6 +189,23 @@ async function takeMails(c) {
   return queued.map(q => q.id);
 }
 
+// 事務員（定時）が試験の結果を登録するときの確かめ（docs/CLERK.md 4-5）。読み違いを保護者・生徒のページに出さないため、通らなければ登録せずにお願いへ回す
+// - 新しい登録だけ（登録済みの試験を直すのは会話の AI が本人に確かめてから）
+// - 結果待ちのテスト（その生徒の予定のテストで、まだ結果が結びついていないもの）に結びつける。実施日はそのテストの期間の中
+// - 科目ごとの点数がそろっていて、合計（totalScore）があれば科目の和と合う
+async function clerkExamCheck(c, s, b, old, rows, date) {
+  if (old || b.examId) fail('clerkNoUpdate', '事務員は登録済みの試験を直しません（会話で本人に確かめてから）');
+  const ev = b.eventId ? await c.db.prepare("select * from sharedEvents where id = ? and studentId = ? and kind = 'test'").bind(String(b.eventId), s.id).first() : null;
+  if (!ev) fail('clerkNeedEvent', '事務員が登録するのは結果待ちのテストだけです。eventId（get_pending_tests）を付けてください');
+  if (await c.db.prepare("select 1 from exams where eventId = ? and status = 'recorded'").bind(ev.id).first()) fail('clerkAlready', 'このテストの結果はもう入っています');
+  if (date < ev.date || date > (ev.dateTo || ev.date)) fail('clerkBadDate', `実施日がテストの予定（${ev.date}${ev.dateTo && ev.dateTo !== ev.date ? '〜' + ev.dateTo : ''}）と合いません`);
+  if (!rows.length || rows.some(r => r.score === null)) fail('clerkNeedScores', '科目ごとの点数がそろっていません');
+  if (b.totalScore !== undefined && b.totalScore !== null && b.totalScore !== '') {
+    const sum = rows.reduce((n, r) => n + Number(r.score), 0);
+    if (Math.abs(sum - Number(b.totalScore)) > 0.01) fail('clerkSumMismatch', `科目の和（${sum}）と合計（${b.totalScore}）が合いません`);
+  }
+}
+
 export const mcpWriteRoutes = {
   'mcp/lessons/save': async (c, b) => {
     await requireStaff(c, b, 'manager');
@@ -516,6 +533,7 @@ export const mcpWriteRoutes = {
   },
 
   // 試験の結果（2026-11-04 本人。実祈さんの中間テストをブラウザから入れた）。管理画面の成績と同じ。保護者・生徒のページに出る。メールはない
+  // 定時の事務員も登録できる（2026-11-28 本人「ドライブの中からやはり自動で読み込んで登録してくれるとありがたい」）。ただし clerkExamCheck の確かめが全部通るときだけ
   'mcp/exams/save': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
@@ -533,6 +551,7 @@ export const mcpWriteRoutes = {
       const same = await c.db.prepare("select id, version, date from exams where studentId = ? and series = ? and name = ? and status = 'recorded'").bind(s.id, series, name).first();
       if (same) fail('duplicate', `同じ試験がもうあります（${same.date}）。直すなら examId と version を付けてください（何も登録していません）`, 409, { examId: same.id, version: same.version });
     }
+    if (c.clerk) await clerkExamCheck(c, s, b, old, rows, date);
     const exam = { id: old ? old.id : undefined, version: old ? old.version : undefined, studentId: s.id, series: b.series, name: b.name, date: b.date, grade: b.grade, eventId: b.eventId, totalScore: b.totalScore, totalMax: b.totalMax, totalRank: b.totalRank, totalRankOf: b.totalRankOf, totalDeviation: b.totalDeviation };
     const view = { student: studentLabel(s), exam: { examId: old ? old.id : '', series: series || old?.series, name: name || old?.name, date: date || old?.date }, scores: rows, mails: 0 };
     if (b.dryRun === true) return { dryRun: true, ...view, note: '保存すると保護者・生徒のページに出ます。メールはありません' };
