@@ -182,6 +182,9 @@ export async function uploadFile(rawFile, note, start) {
   } catch { return { ok: false, error: { message: '通信できませんでした。電波の良いところでもう一度お試しください' } }; }
 }
 // 開く: link() で開く鍵（5分）をもらい、先に開いておいた新しいタブ（win）に出す。タブが開けなければこの画面で開く
+// LINE などのアプリの中のブラウザは、新しいタブ（window.open）を黙って開かない。そのときは同じタブで開く（戻るで保護者ページへ。2026-11-29 本人「請求書を開くを押したけど何も表示されない」）
+export const inAppBrowser = () => typeof navigator !== 'undefined' && /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(navigator.userAgent || '');
+export const newTab = () => inAppBrowser() ? null : window.open('', '_blank');
 export async function openFile(link, win) {
   const r = await link();
   if (!r.ok) { if (win) win.close(); return r; }
