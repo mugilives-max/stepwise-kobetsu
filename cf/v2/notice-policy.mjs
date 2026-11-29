@@ -13,7 +13,7 @@ export async function currentNotice(db, item, now = Date.now()) {
     const who=await db.prepare('select email,status from '+table+' where id = ?').bind(ch.subjectId).first();
     return !!who && who.status!=='stopped' && who.email===ch.email;
   }
-  const tables = {plan:'planLines',condition:'conditions',special:'specials',invoice:'invoices',fee:'cancellationFees',schedule:'lessons',lesson:'lessons',invoiceVoid:'invoices'};
+  const tables = {plan:'planLines',condition:'conditions',special:'specials',invoice:'invoices',fee:'cancellationFees',schedule:'lessons',lesson:'lessons',invoiceVoid:'invoices',remind:'lessons'};
   const table = tables[n.type]; if (!table) return false;
   for (const t of n.targets || []) {
     const r = await db.prepare('select * from '+table+' where id = ?').bind(t.id).first();
@@ -31,6 +31,7 @@ export async function currentNotice(db, item, now = Date.now()) {
       if (r.status !== 'proposed' || Number(n.type==='plan'?r.version:r.no) !== Number(t.version)) return false;
     } else if (n.type === 'invoice' && !['confirmed','reported'].includes(r.status)) return false;
     else if (n.type === 'invoiceVoid' && r.status !== 'void') return false;
+    else if (n.type === 'remind' && (r.status !== 'decided' || Date.parse(r.date+'T'+r.start+':00+09:00') <= now)) return false; // 前日の知らせ（line-remind.mjs）
     else if (t.version && Number(r.version) !== Number(t.version)) return false;
   }
   return true;

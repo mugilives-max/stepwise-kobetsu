@@ -407,13 +407,13 @@ export async function billingClick(ctx, a, b) {
     r = await ctx.call('billing/plans/delete', { id: b.dataset.id, version: Number(b.dataset.version) }); msg = '消しました'; if (r.ok) { plans = null; lineOpen = ''; }
   } else if (a === 'bl-confirm-many') {
     const many = bill.families.filter(f => f.preview && f.preview.canConfirm), held = many.reduce((n, f) => n + (f.preview.held || []).length, 0);
-    if (!confirm(`${many.length}件の契約者の${monthLabel(billMonth)}分の請求を確定しますか？\n${many.map(f => `・${f.name} ${yen(f.preview.total)}`).join('\n')}${held ? `\n確かめること ${held}件は外して次の月へ回します。` : ''}\n支払期限は ${many[0].preview.dueDate || ''}。\nそれぞれの保護者に、授業料のお知らせのメールが 1 通ずつ届きます（${many.length}通）。`)) return true;
+    if (!confirm(`${many.length}件の契約者の${monthLabel(billMonth)}分の請求を確定しますか？\n${many.map(f => `・${f.name} ${yen(f.preview.total)}${f.notifyVia ? '（' + f.notifyVia + '）' : ''}`).join('\n')}${held ? `\n確かめること ${held}件は外して次の月へ回します。` : ''}\n支払期限は ${many[0].preview.dueDate || ''}。\nそれぞれの保護者に、授業料のお知らせが 1 通ずつ届きます（${(n => [n < many.length ? `メール ${many.length - n}通` : '', n ? `LINE ${n}通` : ''].filter(Boolean).join('・'))(many.filter(f => f.notifyVia).length)}）。`)) return true;
     if (!confirm('どの契約者も、通常の支払期限までに無理なく支払える期間があることを確認しましたか？')) return true;
     r = await ctx.call('billing/confirmMany', { month: billMonth, dueReviewed: true, families: many.map(f => ({ familyId: f.familyId, expectedTotal: f.preview.total })) });
     msg = r.ok ? `${r.confirmed.length}件を確定しました${r.skipped.length ? `。確定しなかった ${r.skipped.length}件：${r.skipped.map(x => `${(many.find(f => f.familyId === x.familyId) || {}).name || ''}（${x.message}）`).join('、')}` : ''}` : '';
     if (r.ok) { bill = null; detail = null; fees = null; }
   } else if (a === 'bl-confirm') {
-    if (!confirm('この内容で請求を確定しますか？ 保護者ページに出て、メールでお知らせします。')) return true;
+    if (!confirm(`この内容で請求を確定しますか？ 保護者ページに出て、${((bill && bill.families || []).find(f => f.familyId === openFamily) || {}).notifyVia || 'メール'}でお知らせします。`)) return true;
     const dueDate=prompt(`支払期限は ${b.dataset.due} です（授業の月の翌月末日。確定が遅れて期限まで14日ないときは、確定の日から14日後）。\n保護者とこれより後の期日を合意したときだけ YYYY-MM-DD で入力してください。そのままなら空欄。`);
     if(dueDate===null)return true;
     const dueNote=dueDate ? prompt('支払期限について保護者と合意した日時・方法を入力してください') : '';

@@ -21,9 +21,12 @@ import { todayJst, addDays, familyNotice, staffNotice } from './schedule.mjs';
 import { validMonth, monthEnd, shiftMonth, lineCap, lessonAmount, lineMatches, studentBilling, estimateFor, assignLines, parseParts, PART_LABEL, base90 } from './plan-calc.mjs';
 import { partsOf } from '../../assets/v2/plan-view.js';
 import { agreedByLesson, feeOutsidePlan } from './lesson-plan.mjs';
+import { lineRecipients, lineLabel } from './line-send.mjs';
 
 const validDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !isNaN(Date.parse(d + 'T00:00:00Z'));
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
+// 請求のお知らせが LINE で届く家族（確定の確認の一言に出す。docs/LINE.md 段 3）
+const lineVia = async (c, familyId) => { const l = await lineRecipients(c, familyId); return l.length ? { notifyVia: lineLabel(l) } : {}; };
 const yen = n => Number(n || 0).toLocaleString('ja-JP') + '円';
 const md = d => d.slice(5).replace('-', '/');
 const sameVersion = (row, b) => { if (Number(b.version) !== Number(row.version)) fail('conflict', 'ほかの操作で変わりました。画面を更新してください', 409); };
@@ -518,7 +521,7 @@ export const billingRoutes = {
       if (inv) { rows.push({ familyId: f.id, name: f.contractor, invoice: invoiceView(inv) }); continue; }
       const p = await monthPreview(c, f.id, month);
       const asks = (await c.db.prepare("select count(*) n, max(remindedAt) last from planLines where status = 'proposed' and studentId in (select id from students where familyId = ?)").bind(f.id).first());
-      if (p.students.length || p.issues.length) rows.push({ familyId: f.id, name: f.contractor, preview: { total: p.total, issues: p.issues, held: p.held, pendingCount: p.pendingCount, canConfirm: p.canConfirm, auto: p.auto, normalDue: p.normalDue, dueDate: p.dueDate, cancelFees: p.students.reduce((n, s) => n + s.items.filter(i => i.kind === 'cancelFee').length, 0) }, proposedPlans: asks.n, remindedAt: asks.last || '' });
+      if (p.students.length || p.issues.length) rows.push({ familyId: f.id, name: f.contractor, preview: { total: p.total, issues: p.issues, held: p.held, pendingCount: p.pendingCount, canConfirm: p.canConfirm, auto: p.auto, normalDue: p.normalDue, dueDate: p.dueDate, cancelFees: p.students.reduce((n, s) => n + s.items.filter(i => i.kind === 'cancelFee').length, 0) }, proposedPlans: asks.n, remindedAt: asks.last || '', ...(await lineVia(c, f.id)) });
     }
     const voided = (await c.db.prepare(`select v.*, ${CONTRACTOR('f')} name from invoices v join families f on f.id = v.familyId where v.month = ? and v.status = 'void' order by v.voidedAt`).bind(month).all()).results;
     return { month, families: rows, voided: voided.map(v => ({ ...invoiceView(v), name: v.name })) };

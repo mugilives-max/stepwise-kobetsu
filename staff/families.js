@@ -2,7 +2,7 @@
 // ctx は app.js から渡す共通の道具（call / say / render / run / esc / busy / notice）。
 // 一覧はすっきり、直す・足す・生徒ごとの操作は押すと下から出る画面で（famSheet = { mode, id }）。
 import { sheet, rowButton, rowLink } from '/staff/ui.js?v=20261124-noauto';
-import { familyBillingPart } from '/staff/billing.js?v=20261127-famtab'; // app.js と同じ URL（同じ部品の状態を使う）
+import { familyBillingPart } from '/staff/billing.js?v=20261129-line3'; // app.js と同じ URL（同じ部品の状態を使う）
 import { gradeOptions } from '/assets/v2/grade-options.js?v=20261114-newformat';
 import { subjectFields, readSubjects } from '/assets/v2/subject-options.js?v=20261026-subjects';
 const STATUS = { invited: ['warn', '招待前・登録待ち'], active: ['', '利用中'], stopped: ['gray', '停止'] };
