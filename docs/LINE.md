@@ -80,6 +80,7 @@
 | `LINE_CHANNEL_ACCESS_TOKEN` | 秘密 | チャネルアクセストークン（長期）。「Messaging API 設定」で発行 |
 | `LINE_OA_ID` | vars | 公式アカウントの ID（`@500fulcf`）。友だち追加のリンクに使う |
 | `LINE_FAMILY_OPEN` | vars | `1` で保護者ページに「LINE でお知らせを受け取る」を出す。それまではテスト用の家族（testOnly）にだけ出る |
+| `LINE_FAMILY_OPEN_IDS` | vars | 全体に開く前に先に案内する家族の ID（カンマ区切り）。その家族の保護者ページにだけ出る（2026-11-29 から 1 家族） |
 
 秘密は本人が入れる（AI は値を見ない・書かない）：
 

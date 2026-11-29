@@ -88,6 +88,12 @@ test('closed: until LINE_FAMILY_OPEN, families do not see it (test families do),
   assert.equal((await h.call('family/line/code', { auth: fauth })).error.code, 'lineClosed');
   h.db2._sqlite.prepare('update families set testOnly = 1 where id = ?').run(fam.id);
   assert.equal((await h.ok('family/line', { auth: fauth })).open, true, 'テスト用の家族には見せる（代表が試せる）');
+  h.db2._sqlite.prepare('update families set testOnly = 0 where id = ?').run(fam.id);
+  h.env.LINE_FAMILY_OPEN_IDS = 'fa_other, ' + fam.id;
+  assert.equal((await h.ok('family/line', { auth: fauth })).open, true, '先に案内する家族には見せる');
+  assert.match((await h.ok('family/line/code', { auth: fauth })).code, /^\d{6}$/);
+  h.env.LINE_FAMILY_OPEN_IDS = 'fa_other';
+  assert.equal((await h.ok('family/line', { auth: fauth })).open, false, 'ほかの家族の ID では開かない');
 });
 
 // 段 2（docs/LINE.md）：日程の確認のお願いは、LINE でつながった保護者に LINE で送り、メールは止める

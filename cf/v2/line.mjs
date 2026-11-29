@@ -20,7 +20,9 @@ const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
 
 export const lineReady = env => !!(env.LINE_CHANNEL_SECRET && env.LINE_CHANNEL_ACCESS_TOKEN);
 const addUrl = env => env.LINE_OA_ID ? 'https://line.me/R/ti/p/' + encodeURIComponent(String(env.LINE_OA_ID)) : '';
-const openFor = (env, fam) => lineReady(env) && (String(env.LINE_FAMILY_OPEN || '') === '1' || Number(fam.testOnly) === 1);
+// LINE_FAMILY_OPEN_IDS: 全体に開く前に、先に案内する家族（家族 ID をカンマ区切り。2026-11-29 本人「明日できれば…保護者に公式 LINE の連絡先を渡して」）
+const openIds = env => String(env.LINE_FAMILY_OPEN_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
+const openFor = (env, fam) => lineReady(env) && (String(env.LINE_FAMILY_OPEN || '') === '1' || Number(fam.testOnly) === 1 || (!!fam.id && openIds(env).includes(String(fam.id))));
 
 export async function lineSignatureOk(secret, raw, signature) {
   if (!secret || !signature) return false;
@@ -157,7 +159,7 @@ export const lineRoutes = {
   'admin/line/list': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const rows = (await c.db.prepare(`select l.*, ${CONTRACTOR('f')} familyName from lineContacts l left join families f on f.id = l.familyId where l.status in ('linked', 'pending') order by l.status, familyName, l.linkedAt`).all()).results;
-    return { ready: lineReady(c.env), open: String(c.env.LINE_FAMILY_OPEN || '') === '1', oaId: String(c.env.LINE_OA_ID || ''), contacts: rows.map(r => ({ ...contactView(r), familyId: r.familyId, familyName: r.familyName || '' })) };
+    return { ready: lineReady(c.env), open: String(c.env.LINE_FAMILY_OPEN || '') === '1', openIds: openIds(c.env), oaId: String(c.env.LINE_OA_ID || ''), contacts: rows.map(r => ({ ...contactView(r), familyId: r.familyId, familyName: r.familyName || '' })) };
   },
   // 代表の確認の一言に出す届け先（家族・生徒・計画の行・キャンセル料・請求・授業のどれかから家族を引く）。LINE でつながっていなければ notifyVia は空（メール）
   'admin/line/via': async (c, b) => {
