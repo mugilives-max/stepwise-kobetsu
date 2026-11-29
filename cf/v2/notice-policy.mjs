@@ -4,7 +4,9 @@ import { stillLinked } from './line-send.mjs';
 export async function currentNotice(db, item, now = Date.now()) {
   if (item.testOnly || item.held) return false;
   const n = item.notice;
-  if (!n) return true; // Legacy records are retained; never bulk-replay old sent records.
+  if (!n) return true;
+  // 個別のトークへの返事（line-inbox.mjs）: ブロックされていなければ送る
+  if (n.type === 'lineReply') { const r = await db.prepare("select status from lineContacts where lineId = ?").bind((item.to||[])[0]||'').first(); return !!r && r.status !== 'left'; } // Legacy records are retained; never bulk-replay old sent records.
   if (n.type === 'challenge') {
     const ch=await db.prepare("select * from authChallenges where id = ? and usedAt = '' and expiresAt > ?").bind(n.id,iso(now)).first();
     if(!ch || ch.email!==item.to)return false;

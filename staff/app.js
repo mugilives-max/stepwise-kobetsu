@@ -11,7 +11,7 @@ import { schedulePage, scheduleSubmit, scheduleClick, resetSchedule, schedulePic
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261124-noauto';
 import { plansPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261129-line3';
 import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261129-line2';
-import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, postSlot, postNavItem } from '/staff/home.js?v=20261129-remind';
+import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, lineInboxPage, resetLineInbox, postSlot, postNavItem } from '/staff/home.js?v=20261129-inbox';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-tests';
 import { payrollPage, ratesPage, payrollSubmit, payrollClick, payrollPrint, resetPayroll, leavePayroll, sampleStatementHtml } from '/staff/payroll.js?v=20261124-noauto';
@@ -29,7 +29,7 @@ let lastPage = '';
 let me = null, busy = false, notice = null, staffList = null, shownLink = null, bootstrap = null, staffOpen = '';
 
 // 上の帯に出す画面の名前（本文には大見出しを置かない）
-const PAGE_TITLE = { remind: '明日の知らせ', prep: 'テスト前', tests: 'テストの日程', clerk: '事務員から', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '室長業務', settings: '設定', plans: '受講計画書', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
+const PAGE_TITLE = { line: 'LINE の連絡', remind: '明日の知らせ', prep: 'テスト前', tests: 'テストの日程', clerk: '事務員から', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '室長業務', settings: '設定', plans: '受講計画書', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
 const legacyToken = () => { try { return localStorage.getItem('sw_admt') || ''; } catch { return ''; } };
 function route() {
   const h = location.hash;
@@ -81,7 +81,7 @@ function tabOf(page) {
   const m = me && me.roles.includes('manager');
   if (['family', 'families'].includes(page)) return m ? 'families' : 'students';
   if (['student', 'gradesOf', 'grades'].includes(page)) return 'students';
-  if (['records', 'record', 'clerk', 'prep', 'remind'].includes(page)) return 'home';
+  if (['records', 'record', 'clerk', 'prep', 'remind', 'line'].includes(page)) return 'home';
   if (['plans', 'billing', 'tests'].includes(page)) return 'monthly';
   if (page === 'payroll') return m ? 'monthly' : 'payroll';
   if (me && me.employmentAccess === false && ['bank', 'employment', 'work'].includes(page)) return 'employment'; // 入職の手続き中は、手続きの画面が入口（振込先・勤務の日はその下）
@@ -267,6 +267,7 @@ function render() {
   else if (r.page === 'monthly' && me.roles.includes('manager')) h = monthlyPage(ctx);
   else if (r.page === 'clerk' && me.roles.includes('manager')) h = clerkPage(ctx, r.tab);
   else if (r.page === 'tests' && me.roles.includes('manager')) h = testsPage(ctx, r.id || '');
+  else if (r.page === 'line' && me.roles.includes('manager')) h = lineInboxPage(ctx); // LINE の連絡（公式 LINE の個別のトーク）
   else if (r.page === 'remind' && me.roles.includes('manager')) h = remindPage(ctx); // 明日の知らせ（ホームの「明日の知らせ」から。公式 LINE）
   else if (r.page === 'prep' && me.roles.includes('manager')) h = prepPage(ctx); // テスト前の生徒（ホームの「テスト前」から）
   else if (r.page === 'settings') h = settingsPage(ctx, me);
@@ -392,7 +393,7 @@ window.addEventListener('hashchange', () => {
   }
   lastHash = hash; staffOpen = '';
   if (pg === 'home') resetToday();
-  if (pg === 'clerk') resetClerk(); if (pg === 'tests') resetTests(); if (pg === 'prep') resetPrep(); if (pg === 'remind') resetRemind();
+  if (pg === 'clerk') resetClerk(); if (pg === 'tests') resetTests(); if (pg === 'prep') resetPrep(); if (pg === 'remind') resetRemind(); if (pg === 'line') resetLineInbox();
   if (pg === 'monthly') resetMonthly();
   if ((pg === 'student' && lastPage !== 'student') || pg === 'students') resetStudents();
   lastPage = pg;

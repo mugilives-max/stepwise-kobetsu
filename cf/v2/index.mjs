@@ -31,6 +31,7 @@ import { serviceActor, serviceWriteActor, serviceClerkActor, SERVICE_READS, CLER
 import { clerkRoutes } from './clerk.mjs';
 import { lineRoutes, handleLineWebhook } from './line.mjs';
 import { lineRemindRoutes } from './line-remind.mjs';
+import { lineInboxRoutes } from './line-inbox.mjs';
 import { backupRoutes, backupToR2, backupAlerts } from './backup.mjs';
 import { trialRoutes } from './trial.mjs';
 import { enrollmentRoutes } from './enrollment.mjs';
@@ -48,8 +49,8 @@ import { agreementDocumentRoutes } from './agreement-documents.mjs';
 import { contractRoutes } from './contracts.mjs';
 import { tentativeCalendarRoutes, syncTentativeCalendar } from './tentative-calendar.mjs';
 
-const ROUTES = { ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...inboxRoutes, ...testSessionRoutes, ...testPrepRoutes, ...lineRoutes, ...lineRemindRoutes };
-const MCP_WRITES = new Set([...SERVICE_WRITES, 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/clerk/notes/answer', 'mcp/inbox/list', 'mcp/inbox/upload', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save', 'mcp/tests/prep']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の実行記録も。本人が会話で呼んだとき）
+const ROUTES = { ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...inboxRoutes, ...testSessionRoutes, ...testPrepRoutes, ...lineRoutes, ...lineRemindRoutes, ...lineInboxRoutes };
+const MCP_WRITES = new Set([...SERVICE_WRITES, 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/clerk/notes/answer', 'mcp/inbox/list', 'mcp/inbox/upload', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save', 'mcp/tests/prep', 'mcp/line/messages/list', 'mcp/line/messages/draft']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の実行記録も。本人が会話で呼んだとき）
 const MAX_BODY = 200000;
 // 授業を作る・動かす・段階を変える道（調整中の写しをその場で直す。下の handleV2）
 const LESSON_WRITES = /^(schedule\/lessons\/|mcp\/lessons\/|mcp\/notices\/send$|family\/lessons\/|student\/lessons\/|schedule\/events\/|mcp\/events\/|family\/events\/|student\/events\/|tests\/sessions\/|mcp\/tests\/)/; // 生徒のテストも写す（tentative-calendar.mjs）

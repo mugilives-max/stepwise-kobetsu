@@ -1192,6 +1192,7 @@ body.page-home { background: #f6f3ec; }
 .ha-ans small { display: block; font-weight: 400; color: var(--ha-muted); }
 .ha-done { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--ha-muted); }
 .rm-row { align-items: flex-start; }
+.ln-reply { width: 100%; margin-top: 8px; font: inherit; font-size: 14px; }
 .rm-text { white-space: pre-wrap; font: inherit; font-size: 13px; color: var(--ha-muted); margin: 6px 0 0; }
 .ha-acts { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .ha-talk { font-size: 14px; font-weight: 700; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--ha-ai); background: #fbf9f4; color: var(--ha-ai); }

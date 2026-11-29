@@ -44,10 +44,10 @@ test('linking: follow gets the greeting, a 6-digit code from the family page lin
   assert.equal(sent.length, 0, '友だち追加には返さない（公式アカウントのあいさつメッセージが出る）');
   const { code } = await h.ok('family/line/code', { auth: fauth });
   assert.match(code, /^\d{6}$/);
-  // 番号でない文には返事をしない
-  const before = sent.length;
-  assert.deepEqual((await hook([{ type: 'message', replyToken: 'r2', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: 'よろしくお願いします' } }])).handled, ['skip']);
-  assert.equal(sent.length, before);
+  // 番号でない文には返事をしない（個別のトークの文は残す。段 4）
+  const replies = () => sent.filter(x => x.url.includes('/message/')).length, before = replies();
+  assert.deepEqual((await hook([{ type: 'message', replyToken: 'r2', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: 'よろしくお願いします' } }])).handled, ['stored']);
+  assert.equal(replies(), before, '返事はしない（名前を読むだけ）');
   // 違う番号
   assert.deepEqual((await hook([{ type: 'message', replyToken: 'r3', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: '000000' === code ? '111111' : '000000' } }])).handled, ['badCode']);
   // 全角でも通る
@@ -189,4 +189,53 @@ test('stage 3: invoice notices go by LINE to the linked parent only (not to the 
   await familyNotice(c, kid.id, '個別受講条件書の控え', '控えです', 'contracts', null);
   assert.deepEqual(c.effects.map(e => [e.kind, e.kind === 'line' ? e.to.join() : '']), [['line', 'U1'], ['mail', '']]);
   assert.match(c.effects[0].text, /^【ステップワイズ】9月分の授業料のお知らせ\n合計 8,000円[\s\S]*#money$/);
+});
+
+// 段 4（docs/LINE.md）：個別のトークの文だけ残し、AI が下書き、代表が見て送る。グループの会話は残さない
+test('stage 4: one-to-one messages are kept (group talk is not), the AI drafts, and the owner sends the reply', async () => {
+  const { h, auth, fauth, sent, hook } = await world();
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  const msg = (src, text, id) => ({ type: 'message', replyToken: 'r' + id, timestamp: h.clock, source: src, message: { type: 'text', id, text } });
+  // まだ結びついていない方（体験の相談）
+  assert.deepEqual((await hook([msg({ type: 'user', userId: 'U1' }, '体験授業について聞きたいです', 'm1')])).handled, ['stored']);
+  // 同じ知らせが二度届いても 1 行
+  await hook([msg({ type: 'user', userId: 'U1' }, '体験授業について聞きたいです', 'm1')]);
+  // グループの会話は残さない
+  assert.deepEqual((await hook([msg({ type: 'group', groupId: 'C1', userId: 'U9' }, '明日よろしくね', 'm2')])).handled, ['skip']);
+  // スタンプも「届いた」ことは残す
+  await hook([{ type: 'message', replyToken: 'r3', timestamp: h.clock, source: { type: 'user', userId: 'U1' }, message: { type: 'sticker', id: 'm3' } }]);
+  let list = await h.ok('admin/line/messages', { auth });
+  assert.deepEqual(list.open.map(m => [m.from, m.who, m.text]), [['青木 花子', 'inquiry', '体験授業について聞きたいです'], ['青木 花子', 'inquiry', '［スタンプ］']]);
+  assert.equal(h.rows('select count(*) n from lineMessages')[0].n, 2);
+  assert.equal((await h.ok('home/today', { auth })).todo.find(x => x.key === 'lineInbox').count, 2);
+  // 結びついたあとの文は家族つき
+  const { code } = await h.ok('family/line/code', { auth: fauth });
+  await hook([msg({ type: 'user', userId: 'U1' }, code, 'm4')]);
+  await hook([msg({ type: 'user', userId: 'U1' }, '明日は 10 分遅れます', 'm5')]);
+  list = await h.ok('admin/line/messages', { auth });
+  const last = list.open.at(-1);
+  assert.deepEqual([list.open.length, last.who, last.family], [3, 'family', '青木 花子']);
+  // 会話の AI が下書き（送らない）
+  const pushes = () => sent.filter(x => x.url.endsWith('/message/push')).length;
+  const p0 = pushes();
+  await h.ok('mcp/line/messages/draft', { auth, id: last.id, draft: '承知しました。お気をつけてお越しください。' });
+  assert.equal(pushes(), p0);
+  list = await h.ok('admin/line/messages', { auth });
+  assert.deepEqual([list.open.at(-1).status, list.open.at(-1).draft], ['drafted', '承知しました。お気をつけてお越しください。']);
+  // 代表が送る：確認値が古いと止まる。送ると同じ人の前の文も済む
+  assert.equal((await h.call('admin/line/messages/reply', { auth, id: last.id, text: 'x', confirm: 'old' })).error.code, 'stale');
+  const r = await h.ok('admin/line/messages/reply', { auth, id: last.id, text: '承知しました。お気をつけてお越しください。', confirm: list.open.at(-1).confirm });
+  assert.equal(pushes(), p0 + 1);
+  assert.deepEqual(sent.filter(x => x.url.endsWith('/message/push')).at(-1).body, { to: 'U1', messages: [{ type: 'text', text: '承知しました。お気をつけてお越しください。' }] });
+  assert.equal(h.rows('select status from effects where id = ?', r.effectId)[0].status, 'sent');
+  list = await h.ok('admin/line/messages', { auth });
+  assert.equal(list.open.length, 0);
+  assert.equal(list.recent[0].replyText, '承知しました。お気をつけてお越しください。');
+  assert.equal((await h.call('admin/line/messages/reply', { auth, id: last.id, text: 'もう一度', confirm: list.recent[0].confirm })).error.code, 'already');
+  // チャットで返したものは「済み」
+  await hook([msg({ type: 'user', userId: 'U1' }, 'ありがとうございます', 'm6')]);
+  const m6 = (await h.ok('admin/line/messages', { auth })).open[0];
+  await h.ok('admin/line/messages/done', { auth, id: m6.id });
+  assert.equal((await h.ok('admin/line/messages', { auth })).open.length, 0);
+  assert.equal(pushes(), p0 + 1);
 });

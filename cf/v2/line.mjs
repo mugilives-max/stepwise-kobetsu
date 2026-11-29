@@ -11,6 +11,7 @@
 import { fail, audit, newId, iso, CONTRACTOR } from './util.mjs';
 import { requireFamily } from './family.mjs';
 import { requireStaff } from './staff.mjs';
+import { storeMessage } from './line-inbox.mjs';
 
 const CODE_MINUTES = 30;
 const enc = new TextEncoder();
@@ -73,9 +74,16 @@ async function onEvent(c, ev) {
     await audit(c, 'lineLeft', lineId.slice(0, 8), { kind });
     return ev.type;
   }
-  if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return 'skip';
-  const code = codeOf(ev.message.text);
-  if (!code) return 'skip'; // 番号でない文には返事をしない（代表が公式アカウントのチャットで読む）
+  if (ev.type !== 'message' || !ev.message) return 'skip';
+  const code = ev.message.type === 'text' ? codeOf(ev.message.text) : '';
+  // 番号でない文には返事をしない。個別のトークの文だけ残し（段 4。line-inbox.mjs）、代表が Stepwise か公式アカウントのチャットで読む。グループの会話は残さない
+  if (!code) {
+    if (kind !== 'user') return 'skip';
+    const who = await contactFor(c, kind, lineId);
+    if (!who.displayName) { const n = await profileName(c.env, kind, lineId); if (n) { await c.db.prepare('update lineContacts set displayName = ?, updatedAt = ? where id = ?').bind(n, now, who.id).run(); who.displayName = n; } } // 体験の相談の方も、誰からか分かるように
+    await storeMessage(c, who, ev);
+    return 'stored';
+  }
   // グループでは、1 人の userId ではなくグループを家族と結びつける
   const row = await contactFor(c, kind, lineId);
   const hit = await c.db.prepare('select * from lineLinkCodes where code = ?').bind(code).first();
