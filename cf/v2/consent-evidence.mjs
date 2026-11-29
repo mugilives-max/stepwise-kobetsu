@@ -23,5 +23,6 @@ export const COPY_PLACE = '同意した書面の控えは、保護者ページ�
 export const COPY_ATTACHED = '同意した書面の控えを、このメールに添付しています。保護者ページの「契約」でもいつでも開けます。';
 export async function copyMail(db, fileId) {
   const on = ((await db.prepare("select value from settings where key = 'mailAttachments'").first()) || {}).value === 'on';
-  return { extra: fileId ? { attachFiles: [fileId] } : {}, place: on && fileId ? COPY_ATTACHED : COPY_PLACE };
+  // alsoLine: 控えは LINE でつながった保護者には LINE にも送る（メールは残す。docs/LINE.md 9 章）
+  return { extra: { alsoLine: true, ...(fileId ? { attachFiles: [fileId] } : {}) }, place: on && fileId ? COPY_ATTACHED : COPY_PLACE };
 }

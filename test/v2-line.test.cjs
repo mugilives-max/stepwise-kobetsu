@@ -177,7 +177,7 @@ test('stage 3: tomorrow reminder goes to the family group (preferred over the pa
 });
 
 test('stage 3: invoice notices go by LINE to the linked parent only (not to the group); schedule-unrelated notices stay mail', async () => {
-  const { h, fam, fauth, hook } = await world();
+  const { h, auth, fam, fauth, hook } = await world();
   const kid = h.rows('select id from students where familyId = ?', fam.id)[0];
   for (const [src, tok] of [[{ type: 'user', userId: 'U1' }, 'a'], [{ type: 'group', groupId: 'C1', userId: 'U1' }, 'b']]) {
     const { code } = await h.ok('family/line/code', { auth: fauth });
@@ -189,6 +189,19 @@ test('stage 3: invoice notices go by LINE to the linked parent only (not to the 
   await familyNotice(c, kid.id, '個別受講条件書の控え', '控えです', 'contracts', null);
   assert.deepEqual(c.effects.map(e => [e.kind, e.kind === 'line' ? e.to.join() : '']), [['line', 'U1'], ['mail', '']]);
   assert.match(c.effects[0].text, /^【ステップワイズ】9月分の授業料のお知らせ\n合計 8,000円[\s\S]*#money$/);
+  // 事務の連絡を公式 LINE に寄せる（2026-11-29）: 日程の変更・キャンセル・計画書・条件書・特別単価・キャンセル料・請求の取消しも LINE。控えは LINE とメールの両方
+  const d = { db: h.db2, env: h.env, effects: [], now: h.clock };
+  for (const type of ['lesson', 'plan', 'condition', 'special', 'fee', 'invoiceVoid']) await familyNotice(d, kid.id, type, '本文', 'money', { type, targets: [{ id: 'x' }] });
+  assert.deepEqual(d.effects.map(e => e.kind), ['line', 'line', 'line', 'line', 'line', 'line']);
+  const { copyMail } = await import('../cf/v2/consent-evidence.mjs');
+  const m = await copyMail(h.db2, '');
+  d.effects = [];
+  await familyNotice(d, kid.id, '個別受講条件書の控え', '控えです', 'contracts', null, m.extra);
+  assert.deepEqual(d.effects.map(e => [e.kind, e.notice]), [['line', null], ['mail', null]]);
+  assert.equal('alsoLine' in d.effects[1], false, 'メールの控えに印を持ち込まない');
+  // 代表の確認の一言に出す届け先
+  assert.equal((await h.ok('admin/line/via', { auth, kind: 'student', id: kid.id })).notifyVia, 'LINE（青木 花子）');
+  assert.equal((await h.ok('admin/families/get', { auth, id: fam.id })).family.notifyVia, 'LINE（青木 花子）');
 });
 
 // 段 4（docs/LINE.md）：個別のトークの文だけ残し、AI が下書き、代表が見て送る。グループの会話は残さない

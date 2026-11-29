@@ -13,6 +13,9 @@
 // 計画は補助（AGENTS.md）。ここは数えて見せるだけで、授業を止めたり、計画に自動で行を足したりしない。保護者に送るのは管理画面。承諾の記録は 3（会話の AI が本人の「はい」で）。
 import { fail, iso, audit, sha256Hex } from './util.mjs';
 import { requireStaff } from './staff.mjs';
+import { lineRecipients, lineLabel } from './line-send.mjs';
+// 控えは LINE でつながった保護者には LINE にも届く（docs/LINE.md 9 章）。届け先を下見に出す
+const lineAlso = async (c, familyId) => { const l = await lineRecipients(c, familyId); return l.length ? lineLabel(l) + 'にも同じ控え' : ''; };
 import { validMonth, monthEnd, shiftMonth, lineCap, base90 } from './plan-calc.mjs';
 import { agreedSpecialFor } from './specials.mjs';
 import { billingRoutes, checkConsent, planCopyText, planCopyGroupText, PLAN_COPY_SUBJECT } from './billing.mjs';
@@ -216,7 +219,7 @@ export const planUsageRoutes = {
       lines: after.map(l => ({ id: l.id, version: l.version, subject: l.subject, kind: kindOf(l.kind), startDate: l.startDate, endDate: l.endDate, status: l.status, becomes: 'approved', count: Number(l.count), approvedCount: l.approvedCount, minutes: Number(l.minutes), fee: Number(l.fee), amount: l.approvedCount * Number(l.fee) })),
       total: after.reduce((n, l) => n + l.approvedCount * Number(l.fee), 0),
       mail: { mails: willSend ? 1 : 0, to: maskEmail(s.familyEmail), willSend, reason, subject: '【ステップワイズ】' + PLAN_COPY_SUBJECT,
-        body: rows.length > 1 ? planCopyGroupText(fullName(s), after, place) : planCopyText(fullName(s), after[0], place), attachment: '承認した受講計画書の書面（保護者ページの「契約」にも置く）' },
+        body: rows.length > 1 ? planCopyGroupText(fullName(s), after, place) : planCopyText(fullName(s), after[0], place), attachment: '承認した受講計画書の書面（保護者ページの「契約」にも置く）' , line: await lineAlso(c, s.familyId) },
     };
     const confirm = sha256Hex(JSON.stringify(preview)).slice(0, 32);
     if (b.dryRun === true) return { dryRun: true, ...preview, confirm,
