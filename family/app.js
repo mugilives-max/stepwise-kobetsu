@@ -21,6 +21,8 @@ if (location.hash.startsWith('#preview=')) { try { sessionStorage.setItem(PV_KEY
 const LL_KEY = 'sw2_family_linelink';
 const takeLink = () => { if (!location.hash.startsWith('#line-link=')) return false; try { sessionStorage.setItem(LL_KEY, decodeURIComponent(location.hash.slice(11))); } catch {} history.replaceState(null, '', location.pathname + '#account'); return true; };
 takeLink(); // 開いたままのタブでリンクを開いたときは hashchange でも受け取る
+// つないだ結果は、それだけを主題にした画面で出す（2026-11-29 本人「接続完了したのが分かりづらい…Thanksページみたいなイメージで…まだ手続きが必要なのかと思っちゃった」）
+let linkView = null; // 'working' | { ok, name, msg }
 const pendingLink = () => { try { return sessionStorage.getItem(LL_KEY) || ''; } catch { return ''; } };
 const previewToken = (() => { try { return sessionStorage.getItem(PV_KEY) || ''; } catch { return ''; } })();
 const store = previewToken ? { get: () => previewToken, set: () => {} } : session('sw2_family');
@@ -388,7 +390,7 @@ function render() {
   // メールのリンク（#money?kind=plan など）は、用事の画面で開く
   const r = route(), kind0 = targetParts(r.target || '').kind, page0 = pageOf(r.page.split('/')[0]), sub = r.page.split('/')[1];
   const page = page0 === 'money' && kind0 === 'plan' ? 'plan' : page0 === 'money' && ['condition', 'special'].includes(kind0) ? 'agree' : page0;
-  const tabs = me && page !== 'enroll'; // 入塾のお申込みの間は手続きだけ
+  const tabs = me && page !== 'enroll' && !linkView; // 入塾のお申込みの間・LINE をつないだ結果の画面は、それだけ
   // PC では左のメニュー（2026-11-27 本人「保護者と生徒の画面も左のメニューにして」）。いちばん上に名前と畳むボタン、アカウントはいちばん下（PC だけ。スマホは右上）
   const acctOn = page === 'account';
   nav.innerHTML = tabs ? sideHead('保護者ページ') + TABS.map(([k, l]) => `<a href="#${k}" class="${page === k ? 'on' : ''}"${page === k ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg><span>${l}</span></a>`).join('')
@@ -400,9 +402,10 @@ function render() {
   if (r.page === 'invite') h = invitePage(r.token);
   else if (r.page === 'reset') h = `<h1>新しいパスワード</h1>${noticeHtml()}${newPasswordForm('reset', 'パスワードを変える')}${helpLinks}`;
   else if (!me) h = r.page === 'forgot' ? `<h1>パスワードの再設定</h1>${noticeHtml()}<form class="stack" data-form="forgot"><label>メールアドレス<input type="email" name="email" required></label><button class="primary"${dis()}>再設定のメールを送る</button></form><p><a href="#">ログインに戻る</a></p>` : loginPage();
+  else if (linkView) h = linkDonePage();
   else h = page === 'schedule' ? schedulePage() : page === 'confirm' ? confirmToSchedule() : page === 'learning' ? learningPage(sub || (r.page === 'grades' ? 'grades' : '')) : page === 'money' ? moneyPage() : page === 'plan' ? planPage() : page === 'agree' ? agreePage() : page === 'contracts' ? contractsPage() : page === 'account' ? accountPage() : page === 'enroll' ? enrollPage(ectx()) : homePage();
-  app.className = !me ? 'narrow' : '';
-  renderBar(me ? page : '');
+  app.className = !me || linkView ? 'narrow' : '';
+  renderBar(me && !linkView ? page : '');
   keepSheet(app, () => { app.innerHTML = previewBar() + h + sheetHtml(); });
   if (me && page === 'schedule' && cal) cal.afterRender(render);
   const box = app.querySelector('.bsheet');
@@ -418,10 +421,19 @@ function signedIn(r) {
 async function claimLine() {
   const t = pendingLink(); if (!t || !me || previewToken) return;
   try { sessionStorage.removeItem(LL_KEY); } catch {}
+  linkView = 'working'; render();
   const r = await call('family/line/claim', { token: t }, store.get());
   line = null;
-  say(r.ok ? `LINE「${r.displayName || ''}」とつながりました。塾からのお知らせが、この LINE に届きます。` : r.error.message, r.ok ? 'ok' : 'error');
+  linkView = r.ok ? { ok: true, name: r.displayName || '' } : { ok: false, msg: r.error.message };
   render();
+}
+const MARK = { ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', ng: '<path d="M12 7v6"/><path d="M12 16.5v.5"/>' };
+function linkDonePage() {
+  if (linkView === 'working') return '<div class="ll-done"><p class="muted">LINE とつないでいます…</p></div>';
+  const v = linkView, mark = k => `<div class="ll-mark ${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${MARK[k]}</svg></div>`;
+  return v.ok
+    ? `<div class="ll-done" role="status">${mark('ok')}<h1>LINE とつながりました</h1><p>塾からのお知らせが、LINE${v.name ? '「' + esc(v.name) + '」' : ''}に届くようになりました。手続きはこれで終わりです。</p><p class="muted">この画面は閉じて大丈夫です。</p><p><a href="#home">保護者ページを見る</a></p></div>`
+    : `<div class="ll-done" role="alert">${mark('ng')}<h1>LINE とつなげませんでした</h1><p>${esc(v.msg)}</p><p><a href="#home">保護者ページを見る</a></p></div>`;
 }
 const closeSheet = () => { sheetState = null; };
 // 下から出る画面の入力は、描き直す前に読んでおく（描き直すと入力欄が作り直される）
@@ -561,6 +573,7 @@ wireSheets(app);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || !sched || sched.error || route().page !== 'home' || document.querySelector('.bsheet, .panel.open') || app.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return; render(); });
 window.addEventListener('hashchange', () => {
   if (takeLink()) { say(''); closeSheet(); render(); if (me) claimLine(); return; }
+  if (linkView && linkView !== 'working') linkView = null; // ほかの画面へ移ったら結果の画面を閉じる
   if(route().page==='money' || targetParts(route().target||'').refs.length){ money=null; contracts=null; }
   say(''); closeSheet(); appliedTarget='';openedTarget='';
   moveView(app, 'tab', render); // 入れ替え（assets/v2/motion.js。スタッフの画面と同じ時間と曲線）
