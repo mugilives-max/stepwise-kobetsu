@@ -85,6 +85,7 @@ Claude / Codex 共通。塾のホームページと管理システム。画面�
 | UI・UX の方針 | [UI_UX_REVIEW.md](docs/UI_UX_REVIEW.md) |
 | 保護者・生徒のログイン | [PARENT_AUTH.md](docs/PARENT_AUTH.md) |
 | メール（誰に・いつ・何を送るか、止め方）の追加・変更 | [EMAIL_NOTIFICATIONS.md](docs/EMAIL_NOTIFICATIONS.md) |
+| 塾の公式 LINE（結びつけ・送る型・鍵） | [LINE.md](docs/LINE.md) |
 | MCP の接続・ツール・停止 | [MCP_OPERATIONS.md](docs/MCP_OPERATIONS.md) |
 | 事務員（AI）が定時・呼ばれたときにすること・しないこと・置き場 | [CLERK.md](docs/CLERK.md) |
 | 塾の資料（成績票・学校の書類など）の置き場・入口・担当・名前の付け方 | [MATERIALS.md](docs/MATERIALS.md) |

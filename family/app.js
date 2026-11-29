@@ -28,6 +28,7 @@ let wkOff = 0; // ホームの「今週の授業」の週（0 が今週）
 let sheetState = null; // 下から出る画面: { kind: 'lesson', id, pick, note } | { kind: 'event' } | { kind: 'invoice', id } | { kind: 'fee', id, note } | { kind: 'inquiry', month, note }
 const planCounts = {}; // 承認の画面で変えた回数 { [lineId]: n }
 let contracts = null;
+let line = null, lineCode = null; // 塾の公式 LINE（cf/v2/line.mjs、docs/LINE.md）: 結びついている LINE と、出した番号
 const consentNames = {};
 let termsChecked = false; // 規約の「同意します」の印（描き直しても消えないように）
 const condChecked = {}; // 個別受講条件書の「同意します」の印（条件の id ごと）
@@ -335,10 +336,24 @@ function contractsPage() {
   return h + '<p><button data-action="contracts-open">前の版も見る</button></p>' + contractArchive(contracts);
 }
 
+// LINE でお知らせを受け取る（段 1。2026-11-29）: 番号を出し、公式 LINE のトーク（かその家族のグループ）に送ってもらって結びつける。塾が始めるまで（LINE_FAMILY_OPEN）は出さない
+function lineSection() {
+  if (!line) { line = { loading: true }; call('family/line', {}, store.get()).then(r => { line = r.ok ? r : { open: false }; render(); }); }
+  if (line.loading || !line.open) return '';
+  const KIND = { user: 'LINE', group: 'グループ LINE' };
+  let h = '<h2>LINE でお知らせを受け取る</h2>';
+  if (line.contacts.length) h += '<div class="choices">' + line.contacts.map(c => `<div class="choice" style="justify-content:space-between"><span>${KIND[c.kind] || ''}：${esc(c.displayName || '名前なし')}</span><button class="small-btn" data-action="line-unlink" data-id="${esc(c.id)}"${dis()}>外す</button></div>`).join('') + '</div>';
+  if (lineCode) {
+    const until = new Date(Date.parse(lineCode.expiresAt) + 9 * 3600e3).toISOString().slice(11, 16);
+    h += `<ol class="small"><li>${lineCode.addUrl ? `<a href="${esc(lineCode.addUrl)}" target="_blank" rel="noopener">ステップワイズの公式 LINE を友だち追加する</a>` : '公式 LINE を友だち追加する'}</li><li>トークに、この番号を送る（${until} まで）<p class="serif" style="font-size:28px;letter-spacing:.2em;margin:6px 0">${esc(lineCode.code)}</p></li></ol><p class="small muted">ご家族のグループ LINE で受け取るときは、公式 LINE をそのグループに招いて、番号をグループに送ってください。</p>`;
+  } else h += `<p class="small">${line.contacts.length ? 'ほかの LINE やグループでも受け取るとき：' : '授業のお知らせなどを LINE でお送りします。'}</p><p><button data-action="line-code"${dis()}>番号を出す</button></p>`;
+  return h;
+}
+
 function accountPage() {
   if (previewToken) return `<p class="muted">プレビューでは使えません。</p>`;
   need('sched');
-  return `<p>${esc(me.name)}（${esc(me.email)}）</p>${noticeHtml()}${kids().length ? `<h2>生徒さん本人からのお休みの連絡</h2><div class="choices">${kids().map(k => `<label class="choice"><input type="checkbox" data-contact="${esc(k.id)}"${k.studentContact ? ' checked' : ''}${dis()}><span>${esc(k.name)}さん本人から受け付ける</span></label>`).join('')}</div>` : ''}<h2>パスワードを変える</h2><form class="stack" data-form="password"><input type="email" value="${esc(me.email)}" autocomplete="username" hidden>
+  return `<p>${esc(me.name)}（${esc(me.email)}）</p>${noticeHtml()}${kids().length ? `<h2>生徒さん本人からのお休みの連絡</h2><div class="choices">${kids().map(k => `<label class="choice"><input type="checkbox" data-contact="${esc(k.id)}"${k.studentContact ? ' checked' : ''}${dis()}><span>${esc(k.name)}さん本人から受け付ける</span></label>`).join('')}</div>` : ''}${lineSection()}<h2>パスワードを変える</h2><form class="stack" data-form="password"><input type="email" value="${esc(me.email)}" autocomplete="username" hidden>
     <label>今のパスワード<input type="password" name="current" autocomplete="current-password" required></label><label>新しいパスワード（12文字以上）<input type="password" name="next" autocomplete="new-password" minlength="12" required></label>
     <label>もう一度<input type="password" name="confirm" autocomplete="new-password" minlength="12" required></label><button class="primary"${dis()}>変える</button></form><h2>ログアウト</h2><p><button data-action="logout"${dis()}>この端末からログアウト</button></p>`;
 }
@@ -389,7 +404,7 @@ function render() {
   if (box && notice && notice.k === 'error') box.querySelector('.bsheet-body').insertAdjacentHTML('afterbegin', noticeHtml()); // 下から出る画面の中でも見えるように
 }
 function signedIn(r) {
-  store.set(r.auth); me = r.me; resetEnroll(); sched = null; calData = {}; cal = null; learning = null; money = null; contracts = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; grades = null; say('');
+  store.set(r.auth); me = r.me; resetEnroll(); sched = null; calData = {}; cal = null; learning = null; money = null; contracts = null; line = lineCode = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; grades = null; say('');
   let next = ''; try { next = sessionStorage.getItem(NEXT_KEY) || ''; sessionStorage.removeItem(NEXT_KEY); } catch {}
   location.hash = '#' + (safeFamilyTarget(r.returnTo) || safeFamilyTarget(next) || 'home');
 }
@@ -519,7 +534,9 @@ app.addEventListener('click', ev => {
     else if (a === 'inv-report') { if (!confirm('振り込んだことを先生に知らせますか？')) return; r = await call('family/invoices/report', { id: b.dataset.id, version: Number(b.dataset.version) }, store.get()); if (r.ok) { closeSheet(); money = null; return say('振込のご連絡を受け付けました。ありがとうございます', 'ok'); } }
     else if (a === 'send-relief') { const s = sheetState; const reason = (s.note || '').trim(); if (!reason) return say('事情を書いてください', 'error'); r = await call('family/fees/relief', { id: b.dataset.id, version: Number(b.dataset.version), reason }, store.get()); if (r.ok) { closeSheet(); money = null; return say('申請を受け付けました', 'ok'); } }
     else if (a === 'del-event') { r = await call('family/events/delete', { id: b.dataset.id }, store.get()); if (r.ok) { sched = null; calData = {}; return say('消しました', 'ok'); } }
-    else if (a === 'logout') { await call('family/logout', {}, store.get()); store.set(''); me = null; money = contracts = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; resetEnroll(); location.hash = ''; return say('ログアウトしました', 'ok'); }
+    else if (a === 'line-code') { r = await call('family/line/code', {}, store.get()); if (r.ok) { lineCode = r; return render(); } }
+    else if (a === 'line-unlink') { if (!confirm('この LINE でのお知らせをやめますか？')) return; r = await call('family/line/unlink', { id: b.dataset.id }, store.get()); if (r.ok) { line = null; lineCode = null; return say('LINE でのお知らせをやめました', 'ok'); } }
+    else if (a === 'logout') { await call('family/logout', {}, store.get()); store.set(''); me = null; money = contracts = null; line = lineCode = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; resetEnroll(); location.hash = ''; return say('ログアウトしました', 'ok'); }
     if (r) failed(r);
   });
 });
