@@ -138,7 +138,7 @@ export async function familyNotice(c, studentId, subject, text, page = 'money', 
   const { alsoLine, lineOnly, ...mailExtra } = extra; extra = mailExtra;
   const line = (notice && LINE_TYPES.has(notice.type)) || alsoLine ? await lineRecipients(c, s.familyId) : [];
   if (line.length) {
-    c.effects.push({ kind: 'line', to: line.map(x => x.lineId), names: line.map(x => x.displayName), familyId: s.familyId, text: '【ステップワイズ】' + subject + '\n' + text + '\n\n確認する：\n' + FAMILY_URL + (page ? '#' + page : ''), notice: alsoLine ? null : notice, audience: 'family', held: !(await isLive(c)) });
+    c.effects.push({ kind: 'line', to: line.map(x => x.lineId), names: line.map(x => x.displayName), familyId: s.familyId, text: '【ステップワイズ】' + subject + '\n\n' + text + '\n\n▼ 確認する\n' + FAMILY_URL + (page ? '#' + page : ''), notice: alsoLine ? null : notice, audience: 'family', held: !(await isLive(c)) });
     if (!alsoLine) return true;
   }
   if (lineOnly) return false;

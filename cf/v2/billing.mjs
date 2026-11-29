@@ -29,7 +29,7 @@ const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 const lineVia = async (c, familyId) => { const l = await lineRecipients(c, familyId); return l.length ? { notifyVia: lineLabel(l) } : {}; };
 const yen = n => Number(n || 0).toLocaleString('ja-JP') + '円';
 // 入金確認のお知らせ（LINE だけ）。領収書は保護者ページのお支払いから開ける（billing-doc.mjs）
-export const receiptText = v => `${Number(String(v.month).slice(5, 7))}月分の授業料（${yen(v.total)}）の入金を確認しました。ありがとうございました。\n領収書は保護者ページの「お支払い」から開けます（印刷すると PDF に保存できます）。`;
+export const receiptText = v => `${Number(String(v.month).slice(5, 7))}月分の授業料（${yen(v.total)}）の入金を確認しました。ありがとうございました。\n\n領収書は、保護者ページの「お支払い」から開けます（印刷すると PDF に保存できます）。`;
 const md = d => d.slice(5).replace('-', '/');
 const sameVersion = (row, b) => { if (Number(b.version) !== Number(row.version)) fail('conflict', 'ほかの操作で変わりました。画面を更新してください', 409); };
 const DAY = 86400e3;
@@ -213,7 +213,7 @@ export async function confirmInvoice(c, familyId, month, by, expectedTotal, due 
   await storeInvoiceDoc(c, id); // 請求書の書面（保護者ページから開ける）
   const [y, m] = month.split('-');
   const first = p.students[0];
-  if (first) await familyNotice(c, first.studentId, `${Number(m)}月分の授業料のお知らせ`, `${y}年${Number(m)}月分の授業料が確定しました。\n合計 ${yen(p.total)}\n支払期限：${invoiceDueText({month,dueDate,dueNote})}\n下のリンクで請求内容・振込先をご確認ください。お振込み後は「振り込みました」でお知らせください。`, familyTarget('money',{kind:'invoice',refs:id+'.1'}),{type:'invoice',targets:[{id}]});
+  if (first) await familyNotice(c, first.studentId, `${Number(m)}月分の授業料のお知らせ`, `${y}年${Number(m)}月分の授業料が確定しました。\n\n合計：${yen(p.total)}\n支払期限：${invoiceDueText({month,dueDate,dueNote})}\n\n請求の内容と振込先は、下のリンクからご確認ください。\nお振込みのあとは「振り込みました」を押してお知らせください。`, familyTarget('money',{kind:'invoice',refs:id+'.1'}),{type:'invoice',targets:[{id}]});
   await audit(c, 'invoiceConfirm', id, { familyId, month, total: p.total, by });
   return { invoice: invoiceView(await db.prepare('select * from invoices where id = ?').bind(id).first()) };
 }

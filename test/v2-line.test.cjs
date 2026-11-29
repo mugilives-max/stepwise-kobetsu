@@ -194,7 +194,7 @@ test('stage 3: invoice notices go by LINE to the linked parent only (not to the 
   await familyNotice(c, kid.id, '9月分の授業料のお知らせ', '合計 8,000円', 'money', { type: 'invoice', targets: [{ id: 'inv1' }] });
   await familyNotice(c, kid.id, '個別受講条件書の控え', '控えです', 'contracts', null);
   assert.deepEqual(c.effects.map(e => [e.kind, e.kind === 'line' ? e.to.join() : '']), [['line', 'U1'], ['mail', '']]);
-  assert.match(c.effects[0].text, /^【ステップワイズ】9月分の授業料のお知らせ\n合計 8,000円[\s\S]*#money$/);
+  assert.match(c.effects[0].text, /^【ステップワイズ】9月分の授業料のお知らせ\n\n合計 8,000円\n\n▼ 確認する\n[\s\S]*#money$/);
   // 事務の連絡を公式 LINE に寄せる（2026-11-29）: 日程の変更・キャンセル・計画書・条件書・特別単価・キャンセル料・請求の取消しも LINE。控えは LINE とメールの両方
   const d = { db: h.db2, env: h.env, effects: [], now: h.clock };
   for (const type of ['lesson', 'plan', 'condition', 'special', 'fee', 'invoiceVoid']) await familyNotice(d, kid.id, type, '本文', 'money', { type, targets: [{ id: 'x' }] });
@@ -307,7 +307,7 @@ test('recording a payment sends the receipt notice by LINE only to linked parent
   await h.ok('billing/paid', { auth, id: 'inv_t1', version: ver(), paidOn: '2026-10-02' });
   assert.equal(h.mails().length, mails);
   assert.equal(pushes(), p1 + 1);
-  assert.match(sent.filter(x => x.url.endsWith('/message/push')).at(-1).body.messages[0].text, /^【ステップワイズ】入金確認のお知らせ\n9月分の授業料（8,000円）の入金を確認しました。[\s\S]*領収書は保護者ページの「お支払い」から開けます/);
+  assert.match(sent.filter(x => x.url.endsWith('/message/push')).at(-1).body.messages[0].text, /^【ステップワイズ】入金確認のお知らせ\n\n9月分の授業料（8,000円）の入金を確認しました。[\s\S]*領収書は、保護者ページの「お支払い」から開けます/);
 });
 
 // 代表がつなぐ（2026-11-29 本人「保護者ページで番号を出すのは…保護者の手間」）：保護者は友だち追加するだけ。名前を見て契約者の画面からつなぐ
