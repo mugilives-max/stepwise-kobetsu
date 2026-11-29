@@ -281,7 +281,11 @@ export function invoiceRows(invoices, { none = 'まだ請求はありません�
   return '<div class="group">' + invoices.map(v => { const [label, cls] = INV[v.status] || [v.status, ''];
     return `<button type="button" class="irow" data-action="invoice" data-id="${esc(v.id)}"><span class="b"><b>${v.month.slice(0, 4)}年${monthLabel(v.month)}分</b><small><span class="tag ${cls}">${label}</span>${v.status === 'paid' && v.paidOn ? ` ${md(v.paidOn)}` : ''}</small></span><span class="amt">${yen(v.total)}</span><span class="go">›</span></button>`; }).join('') + '</div>';
 }
-export function invoiceSheet(v, { multi, busy = false }) {
+// 1 件の請求の中身。下から出る画面ではなく 1 枚のページで出す（2026-11-29 本人「10月分の授業料単体のページもあったほうがいい（下からせせり出るやつ単体じゃなくて）」）
+export const invoiceTitle = v => `${v.month.slice(0, 4)}年${monthLabel(v.month)}分の授業料`;
+export function invoicePage(v, opts) { return `<div class="inv-page"><h2>${invoiceTitle(v)}</h2>${invoiceBody(v, opts)}</div>`; }
+export function invoiceSheet(v, opts) { return sheet(esc, invoiceTitle(v), invoiceBody(v, opts), 'close-sheet'); }
+function invoiceBody(v, { multi, busy = false }) {
   const [label, cls] = INV[v.status] || [v.status, ''], by = {};
   for (const i of v.items) (by[i.studentName] = by[i.studentName] || []).push(i);
   let body = `<div class="inv-total"><span class="tag ${cls}">${label}</span><strong>${yen(v.total)}</strong></div>`;
@@ -291,7 +295,7 @@ export function invoiceSheet(v, { multi, busy = false }) {
   if (v.invoiceDocId || v.receiptDocId) body += `<div class="row" style="margin:8px 0">${v.invoiceDocId ? `<button type="button" class="btn" data-action="gr-open" data-id="${esc(v.invoiceDocId)}">${picon('file')} 請求書を開く</button>` : ''}${v.receiptDocId ? `<button type="button" class="btn" data-action="gr-open" data-id="${esc(v.receiptDocId)}">${picon('file')} 領収書を開く</button>` : ''}</div>`;
   if (v.status === 'confirmed') body += `<button class="primary wide" data-action="inv-report" data-id="${esc(v.id)}" data-version="${v.version}"${busy ? ' disabled' : ''}>振り込みました</button>`;
   else if (v.status === 'paid' && v.paidOn) body += `<p class="small muted">入金確認 ${esc(v.paidOn)}</p>`;
-  return sheet(esc, `${v.month.slice(0, 4)}年${monthLabel(v.month)}分の授業料`, body, 'close-sheet');
+  return body;
 }
 
 // ---- キャンセル料 ----

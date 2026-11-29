@@ -1319,3 +1319,6 @@ body.focus .post-slot { display: none; }
 .ll-mark svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .ll-mark.ok { background: var(--ok-soft); color: var(--ok); }
 .ll-mark.ng { background: var(--danger-soft); color: var(--danger); }
+/* 1 件の請求のページ（portal-ui.js の invoicePage） */
+.inv-page h2 { margin: 12px 0 8px; }
+.inv-page .inv-total { margin: 8px 0 12px; }
