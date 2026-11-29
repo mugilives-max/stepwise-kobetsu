@@ -196,7 +196,7 @@ export const planUsageRoutes = {
       if (!['draft', 'proposed'].includes(l.status)) fail('badStatus', l.status === 'approved' ? `もう承認されています（${l.subject}）` : `この計画は承諾を記録できません（${l.subject}・${l.status}）`, 409);
       rows.push(l);
     }
-    rows.sort((x, y) => x.startDate.localeCompare(y.startDate) || x.subject.localeCompare(y.subject) || kindOf(x.kind).localeCompare(kindOf(y.kind)));
+    rows.sort((x, y) => x.startDate.localeCompare(y.startDate) || x.subject.localeCompare(y.subject, 'ja') || kindOf(x.kind).localeCompare(kindOf(y.kind), 'ja'));
     if (rows.some(l => l.startDate !== rows[0].startDate || l.endDate !== rows[0].endDate)) fail('mixedLines', '同じ期間の行だけをまとめて記録できます（期間ごとに分けてください）');
     if (b.approvedCount !== undefined && rows.length > 1) fail('countOne', '回数を変えて承認するときは 1 行ずつ記録してください');
     const shared = { consenterName: b.consenterName, consentedAt: b.consentedAt, via: b.via, note: b.note, proposedAt: b.proposedAt, approvedCount: b.approvedCount };
