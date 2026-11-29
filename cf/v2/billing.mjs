@@ -28,6 +28,8 @@ const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 // 請求のお知らせが LINE で届く家族（確定の確認の一言に出す。docs/LINE.md 段 3）
 const lineVia = async (c, familyId) => { const l = await lineRecipients(c, familyId); return l.length ? { notifyVia: lineLabel(l) } : {}; };
 const yen = n => Number(n || 0).toLocaleString('ja-JP') + '円';
+// 入金確認のお知らせ（LINE だけ）。領収書は保護者ページのお支払いから開ける（billing-doc.mjs）
+export const receiptText = v => `${Number(String(v.month).slice(5, 7))}月分の授業料（${yen(v.total)}）の入金を確認しました。ありがとうございました。\n領収書は保護者ページの「お支払い」から開けます（印刷すると PDF に保存できます）。`;
 const md = d => d.slice(5).replace('-', '/');
 const sameVersion = (row, b) => { if (Number(b.version) !== Number(row.version)) fail('conflict', 'ほかの操作で変わりました。画面を更新してください', 409); };
 const DAY = 86400e3;
@@ -599,6 +601,9 @@ export const billingRoutes = {
     if (!validDate(paidOn) || paidOn > todayJst(c.now)) fail('badDate', '入金日を確かめてください');
     await c.db.prepare("update invoices set status = 'paid', paidOn = ?, paidMethod = ?, updatedAt = ?, version = version + 1 where id = ?").bind(paidOn, method, now, v.id).run();
     await storeReceiptDoc(c, v.id); // 領収書の書面
+    // 入金確認と領収書の場所を LINE で（つながっている家族だけ。メールは送らない。docs/LINE.md 10 章）
+    const st = await c.db.prepare('select id from students where familyId = ? order by createdAt limit 1').bind(v.familyId).first();
+    if (st) await familyNotice(c, st.id, '入金確認のお知らせ', receiptText(v), familyTarget('money', { kind: 'invoice', refs: v.id + '.' + (v.version + 1) }), { type: 'receipt', targets: [{ id: v.id }] }, { lineOnly: true });
     await audit(c, 'invoicePaid', v.id, { paidOn, method });
     return {};
   },

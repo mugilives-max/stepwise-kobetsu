@@ -345,6 +345,8 @@ export async function billingSubmit(ctx, kind, el) {
     const bankFields = Object.fromEntries(BANK_FIELDS.map(([k]) => [k, v[k] || '']));
     r = await ctx.call('admin/billing/settings/set', { bankFields, note: v.note }); msg = '請求書の設定を保存しました'; if (r.ok) billSettings = null;
   } else if (kind === 'bl-paid') {
+    const via = await viaFor(ctx, { kind: 'invoice', id }); // LINE でつながっていれば、入金確認が LINE で届く（つながっていなければ何も届かない）
+    if (via !== 'メール' && !confirm(`入金を記録すると、保護者に入金確認のお知らせ（領収書の場所つき）が${via}で届きます。記録しますか？`)) return true;
     r = await ctx.call('billing/paid', { id, version, paidOn: v.paidOn, method: v.method }); msg = '入金を記録しました'; if (r.ok) { bill = null; detail = null; }
   } else if (kind === 'bl-unpaid') {
     r = await ctx.call('billing/paid', { id, version, undo: true, reason: v.reason }); msg = '入金の記録を戻しました'; if (r.ok) { bill = null; detail = null; }

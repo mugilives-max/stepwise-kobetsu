@@ -41,12 +41,13 @@ export function remindPage(ctx) {
   if (remindData.loading) return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
   if (remindData.error) return `<p class="notice error">${esc(remindData.error)}</p>`;
   const fams = remindData.families || [];
-  if (!fams.length) return `<div class="home-a"><p class="muted">${esc(remindData.day)}の確定した授業はありません。</p></div>`;
+  if (!fams.length) return `<div class="home-a"><p class="muted">${esc(remindData.day)}の確定した授業・面談はありません。</p></div>`;
+  const who = f => esc([...f.students, ...(f.meetingCount ? ['面談' + (f.students.length ? '' : '（' + f.familyLabel + '）')] : [])].join('・')); // 面談だけの家族は契約者の名前
   const line = fams.filter(f => f.via), none = fams.filter(f => !f.via);
-  const row = f => `<div class="ha-row rm-row"><span class="b"><span class="t">${esc(f.students.join('・'))}${f.sent ? '<small class="ha-done">送りました</small>' : ''}</span><span class="d">${esc(f.to)}</span><pre class="rm-text">${esc(f.text)}</pre></span>`
+  const row = f => `<div class="ha-row rm-row"><span class="b"><span class="t">${who(f)}${f.sent ? '<small class="ha-done">送りました</small>' : ''}</span><span class="d">${esc(f.to)}</span><pre class="rm-text">${esc(f.text)}</pre></span>`
     + (f.sent ? '' : `<span class="row" style="flex:none"><button type="button" class="small-btn primary" data-action="remind-send" data-id="${esc(f.familyId)}"${ctx.dis()}>送る</button></span>`) + '</div>';
-  let h = line.length ? `<section class="ha-sec" aria-labelledby="rm-line">${head('rm-line', `${esc(remindData.day)}の授業の知らせ`, 0, `<span class="c">${line.length}家族</span>`)}<div class="ha-box">${line.map(row).join('')}</div></section>` : '';
-  if (none.length) h += `<section class="ha-sec" aria-labelledby="rm-none">${head('rm-none', 'LINE なし', 0, `<span class="c">${none.length}家族</span>`)}<div class="ha-box">${none.map(f => `<div class="ha-row"><span class="b"><span class="t">${esc(f.students.join('・'))}</span><span class="d">公式 LINE がつながっていません</span></span></div>`).join('')}</div></section>`;
+  let h = line.length ? `<section class="ha-sec" aria-labelledby="rm-line">${head('rm-line', `${esc(remindData.day)}の知らせ`, 0, `<span class="c">${line.length}家族</span>`)}<div class="ha-box">${line.map(row).join('')}</div></section>` : '';
+  if (none.length) h += `<section class="ha-sec" aria-labelledby="rm-none">${head('rm-none', 'LINE なし', 0, `<span class="c">${none.length}家族</span>`)}<div class="ha-box">${none.map(f => `<div class="ha-row"><span class="b"><span class="t">${who(f)}</span><span class="d">公式 LINE がつながっていません</span></span></div>`).join('')}</div></section>`;
   return `<div class="home-a">${h}</div>`;
 }
 // LINE の連絡（#line。公式 LINE の個別のトーク。docs/LINE.md 段 4、cf/v2/line-inbox.mjs）: 人ごとに、届いた文と返事の欄（AI の下書きが入る）。「送る」か「済み」
