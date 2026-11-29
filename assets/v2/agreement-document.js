@@ -15,7 +15,10 @@ export function agreementDocumentButtons(lines,{label='印刷・PDF保存',bare=
   }).join('');
 }
 // Reserve a tab synchronously from the click; keep unsaved inputs in the source page.
+// LINE などのアプリの中のブラウザは新しいタブを黙って開かないので、同じタブで開く（戻るで元の画面へ）
+const inApp=()=>/\bLine\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(navigator.userAgent||'');
 export function openAgreementDocument(request,onError) {
+  if(inApp()){Promise.resolve().then(request).then(r=>{if(!r.ok)throw new Error(r.error?.message||'書面を開けませんでした');location.href=URL.createObjectURL(new Blob([r.html],{type:'text/html'}));}).catch(e=>onError(e.message||'通信できませんでした。もう一度お試しください。'));return;}
   const win=window.open('','_blank');
   if(!win){onError('書面のタブを開けませんでした。ポップアップを許可して、もう一度お試しください。');return;}
   win.opener=null;
