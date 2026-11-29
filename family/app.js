@@ -1,5 +1,5 @@
 import { automaticDeadline } from '/assets/v2/notice-view.js?v=20261027-principles';
-import { safeFamilyTarget, targetParts, targetPurpose } from '/assets/v2/family-target.js?v=20261027-ease7';
+import { safeFamilyTarget, targetParts, targetPurpose, familyTarget } from '/assets/v2/family-target.js?v=20261027-ease7';
 import { openAgreementDocument } from '/assets/v2/agreement-document.js?v=20261027-r15';
 import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enrollClick, enrollInput, enrollChange, resetEnroll } from '/family/enroll.js?v=20261114-newformat';
 // 保護者の画面（作り直し v2）。入口は ホーム・予定・学習・お支払い（docs/UX_STRUCTURE.md 4）。子どもが2人以上なら上で切り替える。
@@ -12,7 +12,7 @@ import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nex
 import { gradesView, gradesClickShared, uploadFile, openFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261103-shortbars2';
 import { EVENT_KIND, endOf } from '/assets/v2/schedule-view.js?v=20261028-r16b';
-import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, planAckCard, planHistory, inquirySheet, invoiceRows, invoiceSheet, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261124-bill';
+import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261129-invpage';
 
 // スタッフのプレビュー（#preview=pv2.…）: 本物のログイン（sw2_family）には触れず、このタブだけで使う。書き込みはサーバーが断る
 const PV_KEY = 'sw2_family_preview';
@@ -271,7 +271,6 @@ function moneySelection() {
     invoices=[];fees=[];
   } else if(t.kind==='invoice') {
     invoices=money.invoices.filter(match);plans=[];fees=[];
-    if(invoices.length && openedTarget!==route().target){openedTarget=route().target;sheetState={kind:'invoice',id:invoices[0].id};}
     if(!invoices.length)header+='<p>この請求は表示できません。</p>';
   } else if(t.kind==='fee') {
     fees=money.fees.filter(match);plans=[];invoices=[];
@@ -325,6 +324,9 @@ function moneyPage() {
   if (need('money')) return loading;
   const multi = new Set(money.fees.map(f => f.studentId)).size > 1;
   const selected = moneySelection();
+  // 1 件の請求（お知らせのリンク・一覧から）は 1 枚のページで
+  const tk = targetParts(route().target || '').kind;
+  if (tk === 'invoice' && selected.invoices.length === 1) { const v = selected.invoices[0]; return noticeHtml() + selected.header + invoicePage(v, { multi: multiKids() || new Set(v.items.map(i => i.studentName)).size > 1, busy }); }
   let h = noticeHtml() + selected.header;
   // 確定前の月は「見込み」を確定した請求の上に（点検の 1）。請求のリンクから来たときは出さない
   const est = targetParts(route().target || '').kind ? [] : (money.estimates || []);
@@ -371,7 +373,6 @@ function sheetHtml() {
   if (s.kind === 'lesson') { const l = findLesson(s.id); return l ? lessonSheet(l, s, { names: multiKids() ? names() : {}, canAgree: !previewToken, busy }) : ''; }
   if (s.kind === 'event') return eventSheet(kid ? kids().filter(x => x.id === kid) : kids());
   if (s.kind === 'estimate') { const e = money && (money.estimates || []).find(x => x.month === s.month); return e ? estimateSheet(e, { multi: e.students.length > 1 || multiKids() }) : ''; }
-  if (s.kind === 'invoice') { const v = money && money.invoices && money.invoices.find(x => x.id === s.id); return v ? invoiceSheet(v, { multi: multiKids() || new Set(v.items.map(i => i.studentName)).size > 1, busy }) : ''; }
   if (s.kind === 'fee') { const f = money && money.fees && money.fees.find(x => x.id === s.id); return f ? feeSheet(f, { busy, note: s.note }) : ''; }
   if (s.kind === 'inquiry') return inquirySheet(s.month, s.note, busy);
   return '';
@@ -511,7 +512,7 @@ app.addEventListener('click', ev => {
   if (a === 'pick') { captureSheetInputs(); sheetState.pick = b.dataset.c; return render(); }
   if (a === 'close-sheet') { closeSheet(); return render(); }
   if (a === 'add-event') { sheetState = { kind: 'event' }; return render(); }
-  if (a === 'invoice') { sheetState = { kind: 'invoice', id: b.dataset.id }; return render(); }
+  if (a === 'invoice') { const v = money && money.invoices.find(x => x.id === b.dataset.id); if (v) location.hash = '#' + familyTarget('money', { kind: 'invoice', refs: v.id + '.' + v.version }); return; } // 1 枚のページへ
   if (a === 'estimate') { sheetState = { kind: 'estimate', month: b.dataset.month }; return render(); }
   if (a === 'fee') { sheetState = { kind: 'fee', id: b.dataset.id, note: '' }; return render(); }
   if (a === 'plan-inquiry') { sheetState = { kind: 'inquiry', month: b.dataset.month, refs:JSON.parse(b.dataset.refs||'[]'), note: '' }; return render(); }
@@ -558,7 +559,7 @@ app.addEventListener('click', ev => {
     } else if (a === 'special-agree') { const id = b.dataset.id; if (!specialChecked[id]) return say('内容を確かめて「承認します」に印を付けてください', 'error'); if (!(consentNames[id] || me.guardianName || '').trim()) return say('承認する保護者の氏名を入れてください', 'error'); r = await call('family/specials/agree', { id, agree: true, consenterName: consentNames[id] || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; delete specialChecked[id]; return say('特別単価を承認いただきました。ありがとうございます', 'ok'); }
     } else if (a === 'cond-agree') { const id = b.dataset.id; if (!condChecked[id]) return say('内容を確かめて「同意します」に印を付けてください', 'error'); if (!(consentNames[id] || me.guardianName || '').trim()) return say('同意する保護者の氏名を入れてください', 'error'); r = await call('family/conditions/agree', { id, agree: true, consenterName: consentNames[id] || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; delete condChecked[id]; return say('個別受講条件書に同意いただきました。ありがとうございます', 'ok'); }
     } else if (a === 'terms-accept') { if (!termsChecked) return say('全文を読んで「同意します」に印を付けてください', 'error'); if (!(consentNames.terms || me.guardianName || '').trim()) return say('同意する保護者の氏名を入れてください', 'error'); r = await call('family/terms/accept', { version: b.dataset.version, agree: true, consenterName: consentNames.terms || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; termsChecked = false; return say('共通規約に同意いただきました。ありがとうございます', 'ok'); } }
-    else if (a === 'inv-report') { if (!confirm('振り込んだことを先生に知らせますか？')) return; r = await call('family/invoices/report', { id: b.dataset.id, version: Number(b.dataset.version) }, store.get()); if (r.ok) { closeSheet(); money = null; return say('振込のご連絡を受け付けました。ありがとうございます', 'ok'); } }
+    else if (a === 'inv-report') { if (!confirm('振り込んだことを先生に知らせますか？')) return; r = await call('family/invoices/report', { id: b.dataset.id, version: Number(b.dataset.version) }, store.get()); if (r.ok) { closeSheet(); money = null; openedTarget = ''; return say('振込のご連絡を受け付けました。ありがとうございます', 'ok'); } }
     else if (a === 'send-relief') { const s = sheetState; const reason = (s.note || '').trim(); if (!reason) return say('事情を書いてください', 'error'); r = await call('family/fees/relief', { id: b.dataset.id, version: Number(b.dataset.version), reason }, store.get()); if (r.ok) { closeSheet(); money = null; return say('申請を受け付けました', 'ok'); } }
     else if (a === 'del-event') { r = await call('family/events/delete', { id: b.dataset.id }, store.get()); if (r.ok) { sched = null; calData = {}; return say('消しました', 'ok'); } }
     else if (a === 'line-code') { r = await call('family/line/code', {}, store.get()); if (r.ok) { lineCode = r; return render(); } }
