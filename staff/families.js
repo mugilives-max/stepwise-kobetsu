@@ -2,7 +2,7 @@
 // ctx は app.js から渡す共通の道具（call / say / render / run / esc / busy / notice）。
 // 一覧はすっきり、直す・足す・生徒ごとの操作は押すと下から出る画面で（famSheet = { mode, id }）。
 import { sheet, rowButton, rowLink } from '/staff/ui.js?v=20261124-noauto';
-import { familyBillingPart } from '/staff/billing.js?v=20261129-line3'; // app.js と同じ URL（同じ部品の状態を使う）
+import { familyBillingPart } from '/staff/billing.js?v=20261129-line9'; // app.js と同じ URL（同じ部品の状態を使う）
 import { gradeOptions } from '/assets/v2/grade-options.js?v=20261114-newformat';
 import { subjectFields, readSubjects } from '/assets/v2/subject-options.js?v=20261026-subjects';
 const STATUS = { invited: ['warn', '招待前・登録待ち'], active: ['', '利用中'], stopped: ['gray', '停止'] };
@@ -213,7 +213,7 @@ function familySheet(ctx, f) {
   const cd = s.condition || { latest: null, agreed: null, needs: false }, base = cd.latest || null;
   if (m === 'cond') { // 条件を決めてお知らせ（新しい版）。前の版か生徒の登録から初期値
     const v = { minutes: base ? base.minutes : 90, fee: base ? base.fee : (Number(s.baseFee90 || 0) || Number(s.baseRate30 || 0) * 3), deliveryMode: base ? base.deliveryMode : (s.deliveryMode || 'in_person'), groupSize: base ? base.groupSize : '', studentContact: base ? base.studentContact : true, subjects: base ? base.subjects : (s.subjects || ''), note: base ? base.note : '', fromMonth: nextMonth() };
-    return sheet(esc, s.name + ' の個別受講条件書' + (base ? `（第${base.no + 1}版）` : ''), `<p class="small muted" style="margin-top:0">お知らせすると保護者にメールが届き、同意まで、この契約者は新しい計画を承認できません。</p>
+    return sheet(esc, s.name + ' の個別受講条件書' + (base ? `（第${base.no + 1}版）` : ''), `<p class="small muted" style="margin-top:0">お知らせすると保護者に${esc(detail && detail.notifyVia || 'メール')}でお知らせが届き、同意まで、この契約者は新しい計画を承認できません。</p>
       <form class="stack" data-form="cond-propose" data-id="${esc(s.id)}">
       <div class="row"><label style="flex:1">基本の授業時間（分）<input type="number" name="minutes" min="15" max="300" step="5" required value="${v.minutes}"></label><label style="flex:1">1回の授業料（税込・円）<input type="number" name="fee" min="0" max="100000" step="10" required value="${v.fee}"></label></div>
       <div class="row"><label style="flex:1">実施形態<select name="deliveryMode">${Object.entries(COND_MODE).map(([k, l]) => `<option value="${k}"${k === v.deliveryMode ? ' selected' : ''}>${l}</option>`).join('')}</select></label><label style="flex:1">適用開始月<input type="month" name="fromMonth" required value="${esc(v.fromMonth)}"></label></div>
@@ -302,11 +302,11 @@ export async function familiesSubmit(ctx, kind, el) {
     r = await ctx.call('admin/specials/propose', { studentId: el.dataset.id, replaceId: el.dataset.replace || undefined, title: v.title, purpose: v.purpose, content: v.content, reason: v.reason, prep: v.prep, minutes: Number(v.minutes), fee: Number(v.fee), fromDate: v.fromDate, toDate: v.toDate, note: v.note });
     if (r.ok) { famSheet = null; detail = null; list = null; ctx.say(`特別単価「${r.special.title}」を保護者に提案しました`, 'ok'); return true; }
   } else if (kind === 'special-record') {
-    if (!confirm(`承諾を記録すると、${detail.email} に控えのメールが届きます。記録しますか？`)) return true;
+    if (!confirm(`承諾を記録すると、${detail.notifyVia ? detail.notifyVia + 'と ' : ''}${detail.email} に控えが届きます。記録しますか？`)) return true;
     r = await ctx.call('admin/specials/record', { id: el.dataset.id, consentedAt: v.consentedAt + '+09:00', consenterName: v.consenterName, via: v.via, note: v.note });
     if (r.ok) { famSheet = null; detail = null; list = null; ctx.say('特別単価の承諾を記録しました', 'ok'); return true; }
   } else if (kind === 'cond-record') {
-    if (!confirm(`承諾を記録すると、${detail.email} に控えのメールが届きます。記録しますか？`)) return true;
+    if (!confirm(`承諾を記録すると、${detail.notifyVia ? detail.notifyVia + 'と ' : ''}${detail.email} に控えが届きます。記録しますか？`)) return true;
     r = await ctx.call('admin/conditions/record', { id: el.dataset.id, consentedAt: v.consentedAt + '+09:00', consenterName: v.consenterName, via: v.via, note: v.note });
     if (r.ok) { famSheet = null; detail = null; list = null; ctx.say('条件の承諾を記録しました', 'ok'); return true; }
   } else if (kind === 'stu-create') {

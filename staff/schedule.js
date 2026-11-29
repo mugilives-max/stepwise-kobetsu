@@ -520,7 +520,7 @@ export async function scheduleSubmit(ctx, kind, el) {
   if (kind === 'sch-update') {
     const body = { id: el.dataset.id, version: Number(el.dataset.version), date: v.date, start: v.start, minutes: Number(v.minutes), subject: v.subject, kind: v.kind, deliveryMode: v.deliveryMode, staffId: v.staffId, note: v.note, lateStart: v.lateStart === 'on', receivedAt: v.receivedAt || '' };
     const was = (el.dataset.mailIfMoved || '').split('|'); // 確定した授業の日時が変わるときだけメールが届く
-    if (was.length === 3 && (v.date !== was[0] || v.start !== was[1] || Number(v.minutes) !== Number(was[2])) && !confirm('確定した授業の日時が変わるので、保護者にお知らせのメールが届きます。保存しますか？')) return true;
+    if (was.length === 3 && (v.date !== was[0] || v.start !== was[1] || Number(v.minutes) !== Number(was[2])) && !confirm(`確定した授業の日時が変わるので、保護者にお知らせが${((data.students || []).find(x => x.id === (lessonById(el.dataset.id) || {}).studentId) || {}).notifyVia || 'メール'}で届きます。保存しますか？`)) return true;
     let r = await ctx.call('schedule/lessons/update', body);
     const saved = x => x.ok && x.fee ? `保存しました（開始を遅らせた分の取消料 ${yen(x.fee.amount)}）` : x.ok && x.backToAdjusting ? '保存しました（調整中に戻しました）' : '保存しました';
     if ((await after(ctx, r, saved(r))) === 'force') { r = await ctx.call('schedule/lessons/update', { ...body, force: true }); await after(ctx, r, saved(r)); }

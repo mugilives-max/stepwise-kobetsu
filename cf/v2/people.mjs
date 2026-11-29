@@ -1,4 +1,5 @@
 // 家族・生徒の管理（教室管理者）と、保護者・生徒から見た自分の情報。家族が根っこ（生徒は必ず家族に属する）。
+import { lineRecipients, lineLabel } from './line-send.mjs';
 import { fail, newId, normEmail, validEmail, iso, audit, CONTRACTOR } from './util.mjs';
 import { isPreviewToken, previewSubject } from './preview.mjs';
 import { studentConditions } from './conditions.mjs';
@@ -82,7 +83,8 @@ export const peopleRoutes = {
     const studs = (await c.db.prepare('select * from students where familyId = ? order by createdAt').bind(f.id).all()).results;
     const renewals = await familyRenewals(c.db, f.id); // 契約の更新（生徒ごとの最後の案内）
     const students = []; for (const s of studs) students.push({ ...studentAdminView(s), condition: await studentConditions(c.db, s.id), specials: await studentSpecials(c.db, s.id), renewal: renewals[s.id] || null }); // 個別指導条件・特別単価の状態も
-    return { terms: await currentTerms(c.db), family: { ...familyAdminView(f), students } };
+    const line = await lineRecipients(c, f.id); // お知らせが LINE で届くか（確認の一言に出す。docs/LINE.md）
+    return { terms: await currentTerms(c.db), family: { ...familyAdminView(f), students, ...(line.length ? { notifyVia: lineLabel(line) } : {}) } };
   },
   'admin/families/create': async (c, b) => {
     await requireStaff(c, b, 'manager');

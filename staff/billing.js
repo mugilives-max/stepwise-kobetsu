@@ -8,6 +8,8 @@ import { formOf, partsOf, planSets, subjectGroups, planTotals, formsText, amount
 let plans = null, planMonth = '', editing = '', consentFor = '', addFor = '', lineOpen = '', feeOpen = '', studentOpen = '';
 const unpicked = new Set(); // お知らせから外した下書き（チェックを外したもの）
 export function billingPick(id, on) { if (on) unpicked.delete(id); else unpicked.add(id); }
+const viaFor = async (ctx, q) => { const r = await ctx.call('admin/line/via', q); return r.ok && r.notifyVia ? r.notifyVia : 'メール'; }; // お知らせの届け先（LINE でつながっていれば LINE（名前）。docs/LINE.md）
+const copyVia = v => v === 'メール' ? 'メール' : v + 'とメールの両方'; // 承諾の控えは LINE とメールの両方
 let bill = null, billMonth = '', openFamily = '', detail = null, fees = null, billSettings = null;
 let historyRows = null;
 let previewKey = ''; // 受講計画書全体のプレビュー（生徒 × 期間 × 状態のまとまり）。開くだけで何も保存・送信しない
@@ -328,15 +330,15 @@ export async function billingSubmit(ctx, kind, el) {
     r = await ctx.call('billing/plans/save', { id, version: id ? version : undefined, studentId: el.dataset.student, subject: v.subject, kind: v.kind, count: num(v.count), minutes: num(v.minutes), fee: num(v.fee), startDate: v.startDate, endDate: v.endDate, parentId: v.parentId, comment: v.comment, parts: partsFrom(v) });
     msg = '下書きにしました'; if (r.ok) { editing = addFor = lineOpen = ''; plans = null; }
   } else if (kind === 'pl-consent') {
-    if (!confirm('承認として記録すると、保護者に控えのメールが届きます。記録しますか？')) return true;
+    if (!confirm(`承認として記録すると、保護者に控えが${copyVia(await viaFor(ctx, { kind: 'plan', id }))}で届きます。記録しますか？`)) return true;
     r = await ctx.call('billing/plans/consent', { id, version, consentedAt: v.consentedAt + '+09:00', consenterName: v.consenterName, via: v.via, approvedCount: num(v.approvedCount), note: v.note });
     msg = '承認として記録しました'; if (r.ok) { consentFor = lineOpen = ''; plans = null; }
   } else if (kind === 'fee-decide') {
-    if (!confirm('この内容を決めると、保護者にお知らせのメールが届きます。決めますか？')) return true;
+    if (!confirm(`この内容を決めると、保護者にお知らせが${await viaFor(ctx, { kind: 'fee', id })}で届きます。決めますか？`)) return true;
     r = await ctx.call('billing/fees/decide', { id, version, decision: v.decision, amount: num(v.amount), note: v.note });
     msg = 'キャンセル料を決めました'; if (r.ok) { fees = null; bill = null; feeOpen = ''; }
   } else if (kind === 'fee-relief') {
-    if (!confirm('この内容で回答すると、保護者にお知らせのメールが届きます。回答しますか？')) return true;
+    if (!confirm(`この内容で回答すると、保護者にお知らせが${await viaFor(ctx, { kind: 'fee', id })}で届きます。回答しますか？`)) return true;
     r = await ctx.call('billing/fees/relief', { id, version, result: v.result, amount: num(v.amount), response: v.response });
     msg = '申請に回答しました'; if (r.ok) { fees = null; bill = null; feeOpen = ''; }
   } else if (kind === 'bl-settings') {
@@ -347,7 +349,7 @@ export async function billingSubmit(ctx, kind, el) {
   } else if (kind === 'bl-unpaid') {
     r = await ctx.call('billing/paid', { id, version, undo: true, reason: v.reason }); msg = '入金の記録を戻しました'; if (r.ok) { bill = null; detail = null; }
   } else if (kind === 'bl-void') {
-    if (!confirm('この請求を取り消しますか？ 授業とキャンセル料は請求前に戻り、保護者にお知らせのメールが届きます。')) return true;
+    if (!confirm(`この請求を取り消しますか？ 授業とキャンセル料は請求前に戻り、保護者にお知らせが${await viaFor(ctx, { kind: 'invoice', id })}で届きます。`)) return true;
     r = await ctx.call('billing/void', { id, version, reason: v.reason }); msg = '請求を取り消しました。直してから、もう一度確定してください'; if (r.ok) { bill = null; detail = null; fees = null; }
   } else return false;
   if (r.ok) ctx.say(msg, 'ok'); else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
@@ -397,10 +399,10 @@ export async function billingClick(ctx, a, b) {
   } else if (a === 'pl-send') {
     const ids = String(b.dataset.ids || '').split(',').filter(Boolean);
     if (!ids.length) { ctx.say('お知らせする受講計画書にチェックを付けてください', 'error'); return true; }
-    if (!confirm(`この契約者に、チェックした ${ids.length}件の受講計画書をお知らせしますか？ 保護者ページに出て、承認をお願いするメールが 1 通届きます。`)) return true;
+    if (!confirm(`この契約者に、チェックした ${ids.length}件の受講計画書をお知らせしますか？ 保護者ページに出て、承認をお願いするお知らせが${await viaFor(ctx, { familyId: b.dataset.family })}で 1 通届きます。`)) return true;
     r = await ctx.call('billing/plans/send', { familyId: b.dataset.family, ids }); msg = r.ok ? `${r.sent}件をお知らせしました` : ''; if (r.ok) { plans = null; ids.forEach(x => unpicked.delete(x)); }
   } else if (a === 'pl-remind') {
-    if (!confirm('この契約者に、承認待ちの受講計画書の「承認のお願い」をメールで送りますか？')) return true;
+    if (!confirm(`この契約者に、承認待ちの受講計画書の「承認のお願い」を${await viaFor(ctx, { familyId: b.dataset.family })}で送りますか？`)) return true;
     r = await ctx.call('billing/plans/remind', { familyId: b.dataset.family }); msg = r.ok ? `承認のお願いを送りました（${r.reminded}件）` : ''; if (r.ok) { plans = null; bill = null; }
   } else if (a === 'pl-delete') {
     if (!confirm('この受講計画書を消しますか？')) return true;

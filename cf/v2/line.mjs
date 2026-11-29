@@ -12,6 +12,7 @@ import { fail, audit, newId, iso, CONTRACTOR } from './util.mjs';
 import { requireFamily } from './family.mjs';
 import { requireStaff } from './staff.mjs';
 import { storeMessage } from './line-inbox.mjs';
+import { lineRecipients, lineLabel } from './line-send.mjs';
 
 const CODE_MINUTES = 30;
 const enc = new TextEncoder();
@@ -157,6 +158,19 @@ export const lineRoutes = {
     await requireStaff(c, b, 'manager');
     const rows = (await c.db.prepare(`select l.*, ${CONTRACTOR('f')} familyName from lineContacts l left join families f on f.id = l.familyId where l.status in ('linked', 'pending') order by l.status, familyName, l.linkedAt`).all()).results;
     return { ready: lineReady(c.env), open: String(c.env.LINE_FAMILY_OPEN || '') === '1', oaId: String(c.env.LINE_OA_ID || ''), contacts: rows.map(r => ({ ...contactView(r), familyId: r.familyId, familyName: r.familyName || '' })) };
+  },
+  // 代表の確認の一言に出す届け先（家族・生徒・計画の行・キャンセル料・請求・授業のどれかから家族を引く）。LINE でつながっていなければ notifyVia は空（メール）
+  'admin/line/via': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const id = String(b.id || ''), q = {
+      plan: 'select s.familyId f from planLines p join students s on s.id = p.studentId where p.id = ?',
+      fee: 'select s.familyId f from cancellationFees x join students s on s.id = x.studentId where x.id = ?',
+      invoice: 'select familyId f from invoices where id = ?',
+      lesson: 'select s.familyId f from lessons l join students s on s.id = l.studentId where l.id = ?',
+      student: 'select familyId f from students where id = ?' }[String(b.kind || '')];
+    const familyId = b.familyId ? String(b.familyId) : q ? ((await c.db.prepare(q).bind(id).first()) || {}).f || '' : '';
+    const l = await lineRecipients(c, familyId);
+    return { notifyVia: l.length ? lineLabel(l) : '' };
   },
   'admin/line/unlink': async (c, b) => {
     await requireStaff(c, b, 'manager');
