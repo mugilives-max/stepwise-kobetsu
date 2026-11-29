@@ -138,3 +138,55 @@ test('stage 2: the LINE retry key is stable per delivery and shaped like a UUID'
   assert.notEqual(retryKey('delivery_a'), retryKey('delivery_b'));
   assert.match(retryKey('delivery_a'), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
+
+// 段 3（docs/LINE.md）：明日の授業の知らせ。グループがあればグループへ、家族ごとに見て押す。二度は送らない
+test('stage 3: tomorrow reminder goes to the family group (preferred over the parent), once, after the owner checks it', async () => {
+  const { h, auth, fam, fauth, sent, hook } = await world();
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  const kid = h.rows('select id from students where familyId = ?', fam.id)[0];
+  const me = (await h.ok('staff/me', { auth })).me;
+  await h.ok('schedule/lessons/create', { auth, studentId: kid.id, date: '2026-10-03', start: '17:00', minutes: 60, subject: '数学', deliveryMode: 'in_person', staffId: me.id, send: 'decide', force: true });
+  // LINE なし
+  let list = await h.ok('line/remind/list', { auth });
+  assert.deepEqual([list.day, list.families.length, list.families[0].via], ['明日', 1, '']);
+  assert.equal((await h.call('line/remind/send', { auth, familyId: fam.id, confirm: list.families[0].confirm })).error.code, 'noLine');
+  // 保護者とグループの両方がつながる → グループへ
+  for (const [src, tok] of [[{ type: 'user', userId: 'U1' }, 'a'], [{ type: 'group', groupId: 'C1', userId: 'U1' }, 'b']]) {
+    const { code } = await h.ok('family/line/code', { auth: fauth });
+    await hook([{ type: 'message', replyToken: tok, source: src, message: { type: 'text', text: code } }]);
+  }
+  const home = await h.ok('home/today', { auth });
+  assert.equal(home.todo.find(x => x.key === 'remind').count, 1);
+  list = await h.ok('line/remind/list', { auth });
+  const f = list.families[0];
+  assert.deepEqual([f.via, f.to, f.sent], ['group', 'グループ LINE（青木さんと塾）', false]);
+  assert.match(f.text, /^【ステップワイズ】明日（10\/3\(土\)）の授業のお知らせです。[\s\S]*青木 一郎さん\n・10\/3\(土\) 17:00〜18:00 数学/);
+  assert.equal((await h.call('line/remind/send', { auth, familyId: fam.id, confirm: 'x'.repeat(32) })).error.code, 'stale');
+  const before = sent.length;
+  const r = await h.ok('line/remind/send', { auth, familyId: fam.id, confirm: f.confirm });
+  assert.equal(r.to, 'グループ LINE（青木さんと塾）');
+  const push = sent.slice(before).filter(x => x.url.endsWith('/message/push'));
+  assert.deepEqual(push.map(x => x.body.to), ['C1']);
+  assert.equal(h.rows("select status from effects where id = ?", r.effectId)[0].status, 'sent');
+  list = await h.ok('line/remind/list', { auth });
+  assert.equal(list.families[0].sent, true);
+  assert.equal((await h.call('line/remind/send', { auth, familyId: fam.id, confirm: list.families[0].confirm })).error.code, 'already');
+  assert.equal((await h.ok('home/today', { auth })).todo.some(x => x.key === 'remind'), false);
+  // 明後日の授業は送れない
+  assert.equal((await h.call('line/remind/list', { auth, date: '2026-10-04' })).error.code, 'badDate');
+});
+
+test('stage 3: invoice notices go by LINE to the linked parent only (not to the group); schedule-unrelated notices stay mail', async () => {
+  const { h, fam, fauth, hook } = await world();
+  const kid = h.rows('select id from students where familyId = ?', fam.id)[0];
+  for (const [src, tok] of [[{ type: 'user', userId: 'U1' }, 'a'], [{ type: 'group', groupId: 'C1', userId: 'U1' }, 'b']]) {
+    const { code } = await h.ok('family/line/code', { auth: fauth });
+    await hook([{ type: 'message', replyToken: tok, source: src, message: { type: 'text', text: code } }]);
+  }
+  const { familyNotice } = await import('../cf/v2/schedule.mjs');
+  const c = { db: h.db2, env: h.env, effects: [], now: h.clock };
+  await familyNotice(c, kid.id, '9月分の授業料のお知らせ', '合計 8,000円', 'money', { type: 'invoice', targets: [{ id: 'inv1' }] });
+  await familyNotice(c, kid.id, '個別受講条件書の控え', '控えです', 'contracts', null);
+  assert.deepEqual(c.effects.map(e => [e.kind, e.kind === 'line' ? e.to.join() : '']), [['line', 'U1'], ['mail', '']]);
+  assert.match(c.effects[0].text, /^【ステップワイズ】9月分の授業料のお知らせ\n合計 8,000円[\s\S]*#money$/);
+});

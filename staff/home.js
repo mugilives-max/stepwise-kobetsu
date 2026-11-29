@@ -32,6 +32,23 @@ export function prepPage(ctx) {
   const sec = (id, title, list) => list.length ? `<section class="ha-sec" aria-labelledby="${id}">${head(id, title, 0, `<span class="c">${list.length}人</span>`)}<div class="ha-box">${list.map(row).join('')}</div></section>` : '';
   return `<div class="home-a">${sec('pp-now', '対策の時期（14 日以内）', near)}${sec('pp-soon', 'そろそろ（3 週間以内）', soon)}</div>`;
 }
+// 明日の知らせ（#remind。公式 LINE。docs/LINE.md 段 3、cf/v2/line-remind.mjs）: 明日の確定した授業を家族ごとに。届け先と本文を見て、家族ごとに「送る」
+let remindData = null;
+export function resetRemind() { remindData = null; }
+export function remindPage(ctx) {
+  const { esc } = ctx;
+  if (!remindData) { remindData = { loading: true }; ctx.call('line/remind/list', {}).then(r => { remindData = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
+  if (remindData.loading) return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
+  if (remindData.error) return `<p class="notice error">${esc(remindData.error)}</p>`;
+  const fams = remindData.families || [];
+  if (!fams.length) return `<div class="home-a"><p class="muted">${esc(remindData.day)}の確定した授業はありません。</p></div>`;
+  const line = fams.filter(f => f.via), none = fams.filter(f => !f.via);
+  const row = f => `<div class="ha-row rm-row"><span class="b"><span class="t">${esc(f.students.join('・'))}${f.sent ? '<small class="ha-done">送りました</small>' : ''}</span><span class="d">${esc(f.to)}</span><pre class="rm-text">${esc(f.text)}</pre></span>`
+    + (f.sent ? '' : `<span class="row" style="flex:none"><button type="button" class="small-btn primary" data-action="remind-send" data-id="${esc(f.familyId)}"${ctx.dis()}>送る</button></span>`) + '</div>';
+  let h = line.length ? `<section class="ha-sec" aria-labelledby="rm-line">${head('rm-line', `${esc(remindData.day)}の授業の知らせ`, 0, `<span class="c">${line.length}家族</span>`)}<div class="ha-box">${line.map(row).join('')}</div></section>` : '';
+  if (none.length) h += `<section class="ha-sec" aria-labelledby="rm-none">${head('rm-none', 'LINE なし', 0, `<span class="c">${none.length}家族</span>`)}<div class="ha-box">${none.map(f => `<div class="ha-row"><span class="b"><span class="t">${esc(f.students.join('・'))}</span><span class="d">公式 LINE がつながっていません</span></span></div>`).join('')}</div></section>`;
+  return `<div class="home-a">${h}</div>`;
+}
 export function resetToday() { today = null; wkWeeks = {}; }
 // 前後の週も先に読んでおく（2026-11-27 本人「週を動かしたときに一瞬読み取りの時間がある。気持ち悪い」）。描き直すのは今見ている週が届いたときだけ
 function homeWeek(ctx, day) {
@@ -140,6 +157,13 @@ export function todayPage(ctx, me) {
 export async function todayClick(ctx, a, b) {
   if (a === 'clerk-open') { const id = b.dataset.id; if (clerkOpen.has(id)) clerkOpen.delete(id); else clerkOpen.add(id); ctx.render(); return true; } // 事務員からのお願い: 題を押すと中身
   if (a === 'hwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return true; }
+  if (a === 'remind-send') {
+    const f = remindData && remindData.families ? remindData.families.find(x => x.familyId === b.dataset.id) : null; if (!f) return true;
+    if (!confirm(`${f.to} に、この知らせを送りますか？\n\n${f.text}`)) return true;
+    const r = await ctx.call('line/remind/send', { date: remindData.date, familyId: f.familyId, confirm: f.confirm });
+    if (r.ok) { ctx.say(`${f.to} に送りました`, 'ok'); remindData = null; today = null; } else if (!ctx.handleAuth(r)) { ctx.say(r.error.message, 'error'); remindData = null; }
+    ctx.render(); return true;
+  }
   if (a === 'inbox-dismiss') {
     const r = await ctx.call('inbox/dismiss', { fileId: b.dataset.id });
     if (r.ok) { inboxList = null; today = null; ctx.render(); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');

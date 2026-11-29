@@ -6,20 +6,28 @@
 import { sha256Hex } from './util.mjs';
 
 export const lineReady = env => !!(env.LINE_CHANNEL_SECRET && env.LINE_CHANNEL_ACCESS_TOKEN);
-// LINE で送る型（段 3 で増やす）
-export const LINE_TYPES = new Set(['schedule']);
+// LINE で送る型。保護者 1 人ずつへ（金額の知らせはグループに送らない。11/28 の決まり）。段 3 で請求のお知らせを足した
+export const LINE_TYPES = new Set(['schedule', 'invoice']);
 
 // その家族の、LINE でつながった保護者（グループは含めない）
 export async function lineRecipients(c, familyId) {
   if (!lineReady(c.env || {}) || !familyId) return [];
   return (await c.db.prepare("select lineId, displayName from lineContacts where familyId = ? and kind = 'user' and status = 'linked' order by linkedAt").bind(familyId).all()).results;
 }
+// 前日の知らせの届け先：その家族のグループ LINE があればグループ（保護者に見えることに意味がある連絡。11/28 の決まり）、なければ保護者 1 人ずつ
+export async function remindRecipients(c, familyId) {
+  if (!lineReady(c.env || {}) || !familyId) return { kind: '', list: [] };
+  const rows = (await c.db.prepare("select kind, lineId, displayName from lineContacts where familyId = ? and status = 'linked' order by linkedAt").bind(familyId).all()).results;
+  const groups = rows.filter(r => r.kind === 'group');
+  return groups.length ? { kind: 'group', list: groups } : { kind: 'user', list: rows.filter(r => r.kind === 'user') };
+}
+export const remindLabel = r => r.list.length ? (r.kind === 'group' ? 'グループ LINE（' : 'LINE（') + r.list.map(x => x.displayName || '名前なし').join('・') + '）' : '';
 export const lineLabel = list => 'LINE（' + list.map(x => x.displayName || '名前なし').join('・') + '）';
 
 // 送る直前にも、まだ同じ家族とつながっているかを確かめる（外した・ブロックされたら送らない）
 export async function stillLinked(db, familyId, ids) {
   if (!Array.isArray(ids) || !ids.length) return false;
-  const rows = (await db.prepare(`select lineId from lineContacts where familyId = ? and kind = 'user' and status = 'linked' and lineId in (${ids.map(() => '?').join(', ')})`).bind(familyId, ...ids).all()).results;
+  const rows = (await db.prepare(`select lineId from lineContacts where familyId = ? and status = 'linked' and lineId in (${ids.map(() => '?').join(', ')})`).bind(familyId, ...ids).all()).results;
   return rows.length === ids.length;
 }
 
