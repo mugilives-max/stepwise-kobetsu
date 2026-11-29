@@ -23,6 +23,9 @@ const takeLink = () => { if (!location.hash.startsWith('#line-link=')) return fa
 takeLink(); // 開いたままのタブでリンクを開いたときは hashchange でも受け取る
 // つないだ結果は、それだけを主題にした画面で出す（2026-11-29 本人「接続完了したのが分かりづらい…Thanksページみたいなイメージで…まだ手続きが必要なのかと思っちゃった」）
 let linkView = null; // 'working' | { ok, name, msg }
+// 保護者が送った・届けたことも、それだけの画面で「済んだ」と分かるように（2026-11-29 本人「ここもThanksページっぽい、連絡が完了したって分かりやすいページが必要かも」）
+let doneView = null; // { title, lines: [], href, label }
+const showDone = v => { doneView = v; try { window.scrollTo(0, 0); } catch {} };
 const pendingLink = () => { try { return sessionStorage.getItem(LL_KEY) || ''; } catch { return ''; } };
 const previewToken = (() => { try { return sessionStorage.getItem(PV_KEY) || ''; } catch { return ''; } })();
 const store = previewToken ? { get: () => previewToken, set: () => {} } : session('sw2_family');
@@ -391,7 +394,7 @@ function render() {
   // メールのリンク（#money?kind=plan など）は、用事の画面で開く
   const r = route(), kind0 = targetParts(r.target || '').kind, page0 = pageOf(r.page.split('/')[0]), sub = r.page.split('/')[1];
   const page = page0 === 'money' && kind0 === 'plan' ? 'plan' : page0 === 'money' && ['condition', 'special'].includes(kind0) ? 'agree' : page0;
-  const tabs = me && page !== 'enroll' && !linkView; // 入塾のお申込みの間・LINE をつないだ結果の画面は、それだけ
+  const tabs = me && page !== 'enroll' && !linkView && !doneView; // 入塾のお申込みの間・LINE をつないだ結果の画面は、それだけ
   // PC では左のメニュー（2026-11-27 本人「保護者と生徒の画面も左のメニューにして」）。いちばん上に名前と畳むボタン、アカウントはいちばん下（PC だけ。スマホは右上）
   const acctOn = page === 'account';
   nav.innerHTML = tabs ? sideHead('保護者ページ') + TABS.map(([k, l]) => `<a href="#${k}" class="${page === k ? 'on' : ''}"${page === k ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg><span>${l}</span></a>`).join('')
@@ -404,9 +407,10 @@ function render() {
   else if (r.page === 'reset') h = `<h1>新しいパスワード</h1>${noticeHtml()}${newPasswordForm('reset', 'パスワードを変える')}${helpLinks}`;
   else if (!me) h = r.page === 'forgot' ? `<h1>パスワードの再設定</h1>${noticeHtml()}<form class="stack" data-form="forgot"><label>メールアドレス<input type="email" name="email" required></label><button class="primary"${dis()}>再設定のメールを送る</button></form><p><a href="#">ログインに戻る</a></p>` : loginPage();
   else if (linkView) h = linkDonePage();
+  else if (doneView) h = donePage(doneView);
   else h = page === 'schedule' ? schedulePage() : page === 'confirm' ? confirmToSchedule() : page === 'learning' ? learningPage(sub || (r.page === 'grades' ? 'grades' : '')) : page === 'money' ? moneyPage() : page === 'plan' ? planPage() : page === 'agree' ? agreePage() : page === 'contracts' ? contractsPage() : page === 'account' ? accountPage() : page === 'enroll' ? enrollPage(ectx()) : homePage();
-  app.className = !me || linkView ? 'narrow' : '';
-  renderBar(me && !linkView ? page : '');
+  app.className = !me || linkView || doneView ? 'narrow' : '';
+  renderBar(me && !linkView && !doneView ? page : '');
   keepSheet(app, () => { app.innerHTML = previewBar() + h + sheetHtml(); });
   if (me && page === 'schedule' && cal) cal.afterRender(render);
   const box = app.querySelector('.bsheet');
@@ -429,6 +433,9 @@ async function claimLine() {
   render();
 }
 const MARK = { ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', ng: '<path d="M12 7v6"/><path d="M12 16.5v.5"/>' };
+function donePage(v) {
+  return `<div class="ll-done" role="status"><div class="ll-mark ok"><svg viewBox="0 0 24 24" aria-hidden="true">${MARK.ok}</svg></div><h1>${esc(v.title)}</h1>${v.lines.map(t => `<p>${esc(t)}</p>`).join('')}<p class="muted">この画面は閉じて大丈夫です。</p><p><a href="${esc(v.href)}">${esc(v.label)}</a></p></div>`;
+}
 function linkDonePage() {
   if (linkView === 'working') return '<div class="ll-done"><p class="muted">LINE とつないでいます…</p></div>';
   const v = linkView, mark = k => `<div class="ll-mark ${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${MARK[k]}</svg></div>`;
@@ -559,8 +566,8 @@ app.addEventListener('click', ev => {
     } else if (a === 'special-agree') { const id = b.dataset.id; if (!specialChecked[id]) return say('内容を確かめて「承認します」に印を付けてください', 'error'); if (!(consentNames[id] || me.guardianName || '').trim()) return say('承認する保護者の氏名を入れてください', 'error'); r = await call('family/specials/agree', { id, agree: true, consenterName: consentNames[id] || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; delete specialChecked[id]; return say('特別単価を承認いただきました。ありがとうございます', 'ok'); }
     } else if (a === 'cond-agree') { const id = b.dataset.id; if (!condChecked[id]) return say('内容を確かめて「同意します」に印を付けてください', 'error'); if (!(consentNames[id] || me.guardianName || '').trim()) return say('同意する保護者の氏名を入れてください', 'error'); r = await call('family/conditions/agree', { id, agree: true, consenterName: consentNames[id] || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; delete condChecked[id]; return say('個別受講条件書に同意いただきました。ありがとうございます', 'ok'); }
     } else if (a === 'terms-accept') { if (!termsChecked) return say('全文を読んで「同意します」に印を付けてください', 'error'); if (!(consentNames.terms || me.guardianName || '').trim()) return say('同意する保護者の氏名を入れてください', 'error'); r = await call('family/terms/accept', { version: b.dataset.version, agree: true, consenterName: consentNames.terms || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; termsChecked = false; return say('共通規約に同意いただきました。ありがとうございます', 'ok'); } }
-    else if (a === 'inv-report') { if (!confirm('振り込んだことを先生に知らせますか？')) return; r = await call('family/invoices/report', { id: b.dataset.id, version: Number(b.dataset.version) }, store.get()); if (r.ok) { closeSheet(); money = null; openedTarget = ''; return say('振込のご連絡を受け付けました。ありがとうございます', 'ok'); } }
-    else if (a === 'send-relief') { const s = sheetState; const reason = (s.note || '').trim(); if (!reason) return say('事情を書いてください', 'error'); r = await call('family/fees/relief', { id: b.dataset.id, version: Number(b.dataset.version), reason }, store.get()); if (r.ok) { closeSheet(); money = null; return say('申請を受け付けました', 'ok'); } }
+    else if (a === 'inv-report') { if (!confirm('振り込んだことを先生に知らせますか？')) return; r = await call('family/invoices/report', { id: b.dataset.id, version: Number(b.dataset.version) }, store.get()); if (r.ok) { closeSheet(); money = null; openedTarget = ''; showDone({ title: '振込のご連絡を受け付けました', lines: ['ありがとうございます。塾で入金を確認すると、お支払いが「入金済み」になり、領収書を開けるようになります。'], href: '#money', label: 'お支払いを見る' }); return; } }
+    else if (a === 'send-relief') { const s = sheetState; const reason = (s.note || '').trim(); if (!reason) return say('事情を書いてください', 'error'); r = await call('family/fees/relief', { id: b.dataset.id, version: Number(b.dataset.version), reason }, store.get()); if (r.ok) { closeSheet(); money = null; showDone({ title: '申請を受け付けました', lines: ['塾で確認して、お返事をこのページ（お支払い）でお知らせします。'], href: '#money', label: 'お支払いを見る' }); return; } }
     else if (a === 'del-event') { r = await call('family/events/delete', { id: b.dataset.id }, store.get()); if (r.ok) { sched = null; calData = {}; return say('消しました', 'ok'); } }
     else if (a === 'line-code') { r = await call('family/line/code', {}, store.get()); if (r.ok) { lineCode = r; return render(); } }
     else if (a === 'line-unlink') { if (!confirm('この LINE でのお知らせをやめますか？')) return; r = await call('family/line/unlink', { id: b.dataset.id }, store.get()); if (r.ok) { line = null; lineCode = null; return say('LINE でのお知らせをやめました', 'ok'); } }
@@ -575,6 +582,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('hashchange', () => {
   if (takeLink()) { say(''); closeSheet(); render(); if (me) claimLine(); return; }
   if (linkView && linkView !== 'working') linkView = null; // ほかの画面へ移ったら結果の画面を閉じる
+  doneView = null;
   if(route().page==='money' || targetParts(route().target||'').refs.length){ money=null; contracts=null; }
   say(''); closeSheet(); appliedTarget='';openedTarget='';
   moveView(app, 'tab', render); // 入れ替え（assets/v2/motion.js。スタッフの画面と同じ時間と曲線）
