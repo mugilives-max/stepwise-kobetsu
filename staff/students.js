@@ -8,7 +8,7 @@ import { ICON, sheet, rowButton } from '/staff/ui.js?v=20261124-noauto';
 import { gradeOptions } from '/assets/v2/grade-options.js?v=20261114-newformat';
 import { subjectFields, readSubjects } from '/assets/v2/subject-options.js?v=20261026-subjects';
 import { renewalBox } from '/staff/families.js?v=20261129-line';
-import { schedulePage } from '/staff/schedule.js?v=20261127-profile'; // app.js と同じ URL（同じ部品の状態を使う）
+import { schedulePage } from '/staff/schedule.js?v=20261129-line2'; // app.js と同じ URL（同じ部品の状態を使う）
 
 let list = null, query = '', hub = null, hubFor = '', noteEdit = false;
 let profEdit = false, goalEdit = '', mrEdit = ''; // 生徒のことの文章を書いている・志望校の行（id か 'new'）・面談の記録の行（記録 id・'m:'+面談 id・'new'）
@@ -531,7 +531,7 @@ export async function studentsClick(ctx, a, b) {
   if (a === 'wk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return true; }
   if (a === 'sp-ask') {
     const ids = String(b.dataset.ids || '').split(',').filter(Boolean); if (!ids.length || !hub) return true;
-    if (!confirm(`${ids.length}件の授業の承認を、保護者にメールでお願いしますか？`)) return true;
+    if (!confirm(`${ids.length}件の授業の承認を、保護者に${hub.student.notifyVia || 'メール'}でお願いしますか？`)) return true;
     let r = await ctx.call('schedule/lessons/ask', { studentId: hub.student.id, lessonIds: ids });
     if (!r.ok && r.error && r.error.needForce && confirm(r.error.message)) r = await ctx.call('schedule/lessons/ask', { studentId: hub.student.id, lessonIds: ids, force: true });
     if (r.ok) { spKey = ''; ctx.say(`${r.asked}件の承認をお願いしました`, 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');

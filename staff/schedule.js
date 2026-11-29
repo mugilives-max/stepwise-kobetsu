@@ -494,7 +494,7 @@ async function stageMove(ctx, how, sid, ids, rest) {
   const st = data.students.find(x => x.id === sid) || {}, trial = !!st.trial;
   const ask = trial ? `${st.name || ''}さんの体験の授業 ${ids.length}件を確定にして、Google カレンダーに入れますか？（メールは送りません）`
     : how === 'show' ? `${st.name || ''}さんの授業 ${ids.length}件を調整中として、保護者・生徒のページに出しますか？（メールは送りません）`
-    : `${st.name || ''}さんの授業 ${ids.length}件の承認を、保護者にメールでお願いしますか？`;
+    : `${st.name || ''}さんの授業 ${ids.length}件の承認を、保護者に${st.notifyVia || 'メール'}でお願いしますか？`;
   if (!confirm(ask + (rest ? `\n印を外した ${rest}件はそのまま残ります。` : ''))) return true;
   let r = await ctx.call(how === 'show' ? 'schedule/lessons/show' : 'schedule/lessons/ask', { studentId: sid, lessonIds: ids });
   if (!r.ok && r.error && r.error.needForce && confirm(r.error.message)) r = await ctx.call('schedule/lessons/ask', { studentId: sid, lessonIds: ids, force: true });
@@ -508,7 +508,7 @@ export async function scheduleSubmit(ctx, kind, el) {
   const v = values(el);
   if (kind === 'sch-create') {
     const body = { studentId: v.studentId, date: v.date, start: v.start, minutes: Number(v.minutes), subject: v.subject, kind: v.kind, deliveryMode: v.deliveryMode, staffId: v.staffId, repeat: v.send === 'done' ? 1 : Number(v.repeat), send: v.send || 'hold', hold: v.send === 'hold', done: v.send === 'done' };
-    if (v.send === 'ask' && !confirm('保護者に日程の承認のお願いをメールで送ります。よろしいですか？')) return true;
+    if (v.send === 'ask' && !confirm(`保護者に日程の承認のお願いを${((data && data.students || []).find(x => x.id === v.studentId) || {}).notifyVia || 'メール'}で送ります。よろしいですか？`)) return true;
     let r = await ctx.call('schedule/lessons/create', body);
     if ((await after(ctx, r, '')) === 'force') r = await ctx.call('schedule/lessons/create', { ...body, force: true });
     if (r.ok) {

@@ -22,6 +22,7 @@ import { ratePct } from '../../assets/v2/cancel-rate.js';
 import { isPreviewToken, previewSubject } from './preview.mjs';
 import { extrasFor } from './plan-extra.mjs';
 import { dropTentative } from './tentative-calendar.mjs';
+import { LINE_TYPES, lineRecipients, lineLabel } from './line-send.mjs';
 
 const CAL_PREFIX = '【塾】';
 const ACTIVE = ['held', 'proposed', 'decided', 'done'];
@@ -129,8 +130,15 @@ export async function calendarEffect(c, kind, lesson, studentName) {
 // page: 保護者ページの開く画面（例 'confirm' → …/family/#confirm。ログインしていなければ、ログインのあとその画面へ）
 export const FAMILY_URL = 'https://www.stepwise-education.jp/family/';
 export async function familyNotice(c, studentId, subject, text, page = 'money', notice = null, extra = {}) {
-  const s = await c.db.prepare('select f.email, f.testOnly, f.status from students s join families f on f.id = s.familyId where s.id = ?').bind(studentId).first();
-  if (!s || !s.email || s.status !== 'active') return false;
+  const s = await c.db.prepare('select f.id familyId, f.email, f.testOnly, f.status from students s join families f on f.id = s.familyId where s.id = ?').bind(studentId).first();
+  if (!s || s.status !== 'active') return false;
+  // LINE でつながった保護者がいれば、その型は LINE で送り、メールは止める（docs/LINE.md 段 2。cf/v2/line-send.mjs）
+  const line = notice && LINE_TYPES.has(notice.type) ? await lineRecipients(c, s.familyId) : [];
+  if (line.length) {
+    c.effects.push({ kind: 'line', to: line.map(x => x.lineId), names: line.map(x => x.displayName), familyId: s.familyId, text: '【ステップワイズ】' + subject + '\n' + text + '\n\n確認する：\n' + FAMILY_URL + (page ? '#' + page : ''), notice, audience: 'family', held: !(await isLive(c)) });
+    return true;
+  }
+  if (!s.email) return false;
   c.effects.push({ kind: 'mail', to: s.email, name: 'ステップワイズ個別指導', subject: '【ステップワイズ】' + subject, body: text + (text.includes('保護者ページ') ? '' : '\n保護者ページでご確認ください。') + '\n\n確認する：\n' + FAMILY_URL + (page ? '#' + page : '') + '\n\nご不明な点・変更のご希望は、いつものLINEまたは mugilives@gmail.com へご連絡ください。', replyTo: 'mugilives@gmail.com', notice, testOnly: !!s.testOnly, audience: 'family', held: !(await isLive(c)) , ...extra});
   return true;
 }
@@ -497,6 +505,9 @@ export const scheduleRoutes = {
     const requests = ids.length ? (await c.db.prepare("select r.* from lessonRequests r join lessons l on l.id = r.lessonId where l.date between ? and ? and r.status <> 'withdrawn'").bind(from, to).all()).results.filter(r => shownIds.has(r.lessonId)) : [];
     const openRequests = manager ? (await c.db.prepare("select r.*, l.date, l.start, l.subject, l.status lessonStatus from lessonRequests r join lessons l on l.id = r.lessonId where r.status = 'open' order by r.receivedAt").all()).results : [];
     const nameOf = Object.fromEntries(students.map(s => [s.id, fullName(s)]));
+    // 確認のお願いが LINE で届く家族（代表の確認の一言に出す。docs/LINE.md 段 2）
+    const lineBy = {};
+    if (manager) for (const f of [...new Set(students.map(s => s.familyId))]) { const l = await lineRecipients(c, f); if (l.length) lineBy[f] = l; }
     const events = (await c.db.prepare('select * from sharedEvents where dateTo >= ? and date <= ? order by date').bind(from, to).all()).results.filter(e => !allowed || allowed.includes(e.studentId));
     const offs = (await c.db.prepare('select * from staffUnavailability where date between ? and ? order by date, start').bind(from, to).all()).results.filter(o => manager || !o.staffId || o.staffId === me.id);
     const meetings = manager ? (await c.db.prepare(`select m.*, ${CONTRACTOR('f')} familyName, f.guardianName, r.id recordId, r.body recordBody, r.version recordVersion from meetings m left join families f on f.id = m.familyId left join meetingRecords r on r.meetingId = m.id where m.date between ? and ? and m.status <> 'cancelled' order by m.date, m.start`).bind(from, to).all()).results : [];
@@ -526,7 +537,7 @@ export const scheduleRoutes = {
       unavailability: offs.map(o => ({ id: o.id, staffId: o.staffId, date: o.date, start: o.start, end: o.end, note: o.note })),
       // 誰との面談か（2026-10-27 本人「カレンダーで、誰の面談か書かれていない」）: 書いた相手 → 生徒 → 保護者の氏名 → 家族の表示名
       meetings: meetings.map(m => ({ id: m.id, familyId: m.familyId, withName: m.withName || '', withLabel: m.withName || (m.studentId && nameOf[m.studentId]) || m.guardianName || m.familyName || '', studentId: m.studentId, staffId: m.staffId, date: m.date, start: m.start, minutes: m.minutes, deliveryMode: m.deliveryMode, title: m.title, meetUrl: m.meetUrl, status: m.status, version: m.version, record: m.recordId ? { id: m.recordId, body: m.recordBody, version: m.recordVersion } : null })),
-      students: students.filter(s => s.status !== 'left').map(s => ({ id: s.id, name: fullName(s), familyId: s.familyId, grade: s.grade || '', deliveryMode: s.deliveryMode, trial: !!s.trial })),
+      students: students.filter(s => s.status !== 'left').map(s => ({ id: s.id, name: fullName(s), familyId: s.familyId, grade: s.grade || '', deliveryMode: s.deliveryMode, trial: !!s.trial, ...(lineBy[s.familyId] ? { notifyVia: lineLabel(lineBy[s.familyId]) } : {}) })),
       staff: staff.map(s => ({ id: s.id, name: s.name, teacher: rolesOf(s).includes('teacher') })),
       kinds: kinds.length ? kinds : ['通常'], live: await isLive(c), cancelRuleFrom: await cancelRuleFrom(c.db), rateMonths: await rateMonths(c.db),
     };

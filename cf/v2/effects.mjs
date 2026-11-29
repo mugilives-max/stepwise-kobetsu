@@ -2,6 +2,7 @@
 import { newId } from './util.mjs';
 import { currentNotice, scheduleDelivery } from './notice-policy.mjs';
 import { mailAttachment } from './files.mjs';
+import { pushLine } from './line-send.mjs';
 const skipReason = e => e.testOnly ? 'テスト用のため送らない' : e.held ? 'まだ切り替え前のため送らない' : '';
 // カレンダーの送信で Apps Script が「ロックのタイムアウト」を返したとき（2026-10-27・10-29 の 2 件）。設定を読むところで止まり、予定は作っていない。
 // 結果不明のまま放っておかず、未送信として自動で送り直す（2026-10-29 本人「この送れなかったやつをそのまま放置されるシステムどうにかならないかな」）
@@ -14,7 +15,46 @@ export async function recordEffects(db,items,now) {
     .bind(at,e.kind,JSON.stringify(e),skipReason(e)?'dismissed':'pending',skipReason(e),newId('delivery'))));
   return rows.map((r,i)=>({id:Number(r.meta?.last_row_id)||0,item:items[i]})).filter(x=>!skipReason(x.item));
 }
+// 公式 LINE で送る控え（kind line。docs/LINE.md 段 2）は Apps Script を通さず、ここで LINE に送る
 export async function deliverEffects(env,db,queued,fetcher=fetch,now=Date.now()) {
+  const lines=queued.filter(q=>q.item.kind==='line'), rest=queued.filter(q=>q.item.kind!=='line');
+  const a=await deliverRelay(env,db,rest,fetcher,now);
+  if(!lines.length) return a;
+  const b=await deliverLine(env,db,lines,fetcher,now);
+  return {...a,sent:(a.sent||0)+b.sent,failed:(a.failed||0)+b.failed,unknown:(a.unknown||0)+b.unknown,dismissed:(a.dismissed||0)+b.dismissed,blocked:(a.blocked||0)+b.blocked,error:a.error||b.error};
+}
+// 日程の確認のお願いで、同じお願いが止められている（hold）か
+async function scheduleHeld(db,item){
+  if(item.notice?.type!=='schedule') return false;
+  for(const t of item.notice.targets||[]) if(await db.prepare("select 1 from lessons where id = ? and askedAt = ? and noticeState = 'hold'").bind(t.id,t.askedAt).first()) return true;
+  return false;
+}
+async function claim(db,q,now){
+  const key=newId('delivery');
+  const r=await db.prepare("update effects set deliveryState = 'sending', deliveryKey = case when deliveryKey = '' then ? else deliveryKey end, attempts = attempts + 1, attemptAt = ? where id = ? and status in ('pending','failed') and deliveryState not in ('unknown','sending') and error <> '送っている途中'")
+    .bind(key,new Date(now).toISOString(),q.id).run();
+  if(!r.meta?.changes) return null;
+  return (await db.prepare('select deliveryKey from effects where id = ?').bind(q.id).first()).deliveryKey;
+}
+async function deliverLine(env,db,queued,fetcher,now){
+  let sent=0,failed=0,unknown=0,dismissed=0,blocked=0,error='';
+  for(const q of queued){
+    if(await scheduleHeld(db,q.item)){blocked++;continue;}
+    if(!(await currentNotice(db,q.item,now))){
+      await db.prepare("update effects set status = 'dismissed', error = '対象が変更・完了・取消し済み、または LINE のつながりが外れた' where id = ? and status in ('pending','failed') and deliveryState not in ('unknown','sending')").bind(q.id).run();
+      dismissed++;continue;
+    }
+    const key=await claim(db,q,now); if(!key) continue;
+    const {state,error:err}=await pushLine(env,q.item,key,fetcher), at=new Date(now).toISOString();
+    await db.prepare("update effects set status = ?, deliveryState = ?, error = ?, sentAt = ? where id = ? and deliveryState = 'sending'")
+      .bind(state==='sent'?'sent':'failed',state,String(err||'').slice(0,300),state==='sent'?at:'',q.id).run();
+    await scheduleDelivery(db,q.item,state,at);
+    if(state==='sent')sent++;else if(state==='unknown')unknown++;else failed++;
+    if(err)error=err;
+  }
+  return {sent,failed,unknown,dismissed,blocked,error};
+}
+async function deliverRelay(env,db,queued,fetcher,now) {
   if (!queued.length) return {sent:0,failed:0,unknown:0};
   if (!env.GAS_URL || !env.SYNC_KEY) {
     for (const q of queued) await scheduleDelivery(db,q.item,'hold',new Date(now).toISOString());
