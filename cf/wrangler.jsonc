@@ -22,7 +22,9 @@
     // MCP からの書き込み（/v2/mcp/…）の範囲。"all" で全生徒、それ以外はテスト用の生徒だけ。2026-10-13 本人の承認で all（【テスト】の生徒で本番の一回りを確かめたあと）
     "V2_SERVICE_WRITE_SCOPE": "all",
     // 塾の公式 LINE の ID（友だち追加のリンク。docs/LINE.md 4 章）。保護者に見せるのは LINE_FAMILY_OPEN = "1" にしてから
-    "LINE_OA_ID": "@500fulcf"
+    "LINE_OA_ID": "@500fulcf",
+    // 全体に開く前に先に案内する家族（家族 ID をカンマ区切り。docs/LINE.md 4 章）。2026-11-29 から 1 家族
+    "LINE_FAMILY_OPEN_IDS": "fa_4c9cff03cbc544a2bc97725a9dc143fc"
   },
   "d1_databases": [
     {
