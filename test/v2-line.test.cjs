@@ -41,7 +41,7 @@ test('linking: follow gets the greeting, a 6-digit code from the family page lin
   const page = await h.ok('family/line', { auth: fauth });
   assert.deepEqual([page.open, page.contacts.length, page.addUrl], [true, 0, 'https://line.me/R/ti/p/%40000test']);
   await hook([{ type: 'follow', replyToken: 'r1', source: { type: 'user', userId: 'U1' } }]);
-  assert.equal(sent.length, 0, '友だち追加には返さない（公式アカウントのあいさつメッセージが出る）');
+  assert.equal(sent.filter(x => x.url.includes('/message/')).length, 0, '友だち追加には返さない（公式アカウントのあいさつメッセージが出る）。名前だけ読む');
   const { code } = await h.ok('family/line/code', { auth: fauth });
   assert.match(code, /^\d{6}$/);
   // 番号でない文には返事をしない（個別のトークの文は残す。段 4）
@@ -308,4 +308,29 @@ test('recording a payment sends the receipt notice by LINE only to linked parent
   assert.equal(h.mails().length, mails);
   assert.equal(pushes(), p1 + 1);
   assert.match(sent.filter(x => x.url.endsWith('/message/push')).at(-1).body.messages[0].text, /^【ステップワイズ】入金確認のお知らせ\n9月分の授業料（8,000円）の入金を確認しました。[\s\S]*領収書は保護者ページの「お支払い」から開けます/);
+});
+
+// 代表がつなぐ（2026-11-29 本人「保護者ページで番号を出すのは…保護者の手間」）：保護者は友だち追加するだけ。名前を見て契約者の画面からつなぐ
+test('the owner links a followed LINE to a family by name; the parent only adds the friend', async () => {
+  const { h, auth, fam, sent, hook } = await world({ open: false });
+  h.db2._sqlite.prepare('update families set testOnly = 0 where id = ?').run(fam.id);
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  await hook([{ type: 'follow', replyToken: 'r1', source: { type: 'user', userId: 'U7' } }]);
+  let list = await h.ok('admin/line/list', { auth });
+  const c = list.contacts.find(x => x.status === 'pending');
+  assert.deepEqual([c.kind, c.displayName, c.familyId], ['user', '青木 花子', ''], '友だち追加のときに名前を読んでおく');
+  assert.equal((await h.call('admin/line/link', { auth, contactId: c.id, familyId: 'fa_none' })).error.code, 'notFound');
+  const before = sent.length;
+  const r = await h.ok('admin/line/link', { auth, contactId: c.id, familyId: fam.id });
+  assert.equal(r.notified, true);
+  const push = sent.slice(before).filter(x => x.url.endsWith('/message/push'));
+  assert.deepEqual(push.map(x => x.body.to), ['U7']);
+  assert.match(push[0].body.messages[0].text, /受け取れるようになりました/);
+  assert.equal((await h.ok('admin/line/via', { auth, familyId: fam.id })).notifyVia, 'LINE（青木 花子）');
+  assert.equal((await h.call('admin/line/link', { auth, contactId: c.id, familyId: fam.id })).error.code, 'badStatus', '二度はつながない');
+  // ブロックされた LINE はつながない
+  await hook([{ type: 'follow', replyToken: 'r2', source: { type: 'user', userId: 'U8' } }]);
+  const c2 = (await h.ok('admin/line/list', { auth })).contacts.find(x => x.status === 'pending');
+  await hook([{ type: 'unfollow', source: { type: 'user', userId: 'U8' } }]);
+  assert.equal((await h.call('admin/line/link', { auth, contactId: c2.id, familyId: fam.id })).error.code, 'badStatus');
 });
