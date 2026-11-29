@@ -20,6 +20,7 @@ if (process.env.V2_SERVICE_KEY) h.env.V2_SERVICE_KEY = process.env.V2_SERVICE_KE
 if (process.env.V2_SERVICE_WRITE_KEY) h.env.V2_SERVICE_WRITE_KEY = process.env.V2_SERVICE_WRITE_KEY; // MCP の書き込みの鍵を試すとき（mcp/ の道だけ）
 if (process.env.V2_CLERK_KEY) h.env.V2_CLERK_KEY = process.env.V2_CLERK_KEY; // 事務員の鍵を試すとき（docs/CLERK.md 6 章）
 if (process.env.V2_SERVICE_WRITE_SCOPE) h.env.V2_SERVICE_WRITE_SCOPE = process.env.V2_SERVICE_WRITE_SCOPE;
+for (const k of ['LINE_CHANNEL_SECRET', 'LINE_CHANNEL_ACCESS_TOKEN', 'LINE_OA_ID', 'LINE_FAMILY_OPEN']) if (process.env[k]) h.env[k] = process.env[k]; // 公式 LINE を試すとき（docs/LINE.md。LINE の API には届かない値で）
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   h.clock = Date.now();
@@ -27,6 +28,7 @@ const server = http.createServer(async (req, res) => {
     const chunks = []; for await (const c of req) chunks.push(c);
     const body = Buffer.concat(chunks);
     let out;
+    if (url.pathname === '/v2/line/webhook') { out = await h.raw('POST', 'line/webhook', body, { 'x-line-signature': req.headers['x-line-signature'] || '' }); res.writeHead(out.status, { 'content-type': 'application/json' }); return res.end(Buffer.from(await out.arrayBuffer())); } // 公式 LINE の受け口は署名を生の中身で確かめる
     if (req.method === 'POST' && (req.headers['content-type'] || '').includes('json') || (req.method === 'POST' && body.length && body[0] === 0x7b)) {
       let b = {}; try { b = JSON.parse(body.toString('utf8') || '{}'); } catch {}
       const r = await h.call(url.pathname.slice(4), b);

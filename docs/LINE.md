@@ -1,0 +1,58 @@
+# 塾の公式 LINE
+
+保護者への連絡を、塾の公式 LINE から Stepwise が送るための設計と手順。方針の正本は Kura の課題「公式 LINE で連絡を送る」（issues/stepwise-official-line。2026-11-28 本人「推奨どおり」で決まった）。ここには Stepwise の側のことだけを書く。
+
+## 1. 決まっていること（2026-11-28）
+
+- 公式アカウントは無料のプラン（コミュニケーションプラン、月 200 通）で作る。
+- 送り先は家族ごとに選ぶ。ふつうは保護者 1 人ずつ。授業の前日の知らせのように保護者に見えることに意味がある連絡は、その家族のグループ LINE に公式アカウントを招いて送る。金額の知らせはグループに入れた家族でも保護者 1 人ずつ。
+- 最初に送る型は日程の連絡（了承のリンクつき）。
+- LINE でつながった家族にはメールを止める。つながっていない家族にはメールを残す。
+- 友だち追加のお願いは、先に話す家族への規約の説明（12 月）のあと、全家族に同じ文で出す。
+- 人に届く操作は、押す前に誰に何が届くかを見せる（AGENTS.md「メールの大原則」と同じ）。
+
+## 2. 段
+
+| 段 | 中身 | 状態 |
+|---|---|---|
+| 0 用意 | 公式アカウントと Messaging API のチャネルを作る。鍵を Worker の秘密に入れる | 本人（Kura の手順書 #115） |
+| 1 つなぐ | 受け口（Webhook）と、家族と LINE の結びつけ。代表の画面に結びついた LINE を出す | 2026-11-29 に作った（この文書の 3〜5 章） |
+| 2 押して送る | 日程の連絡を LINE で。代表の画面で誰に何が届くかを見てから押す。つながった家族はメールを止める | まだ |
+| 3 型を増やす | 授業の前日の知らせ（グループへ）、請求のお知らせ | まだ |
+| 4 自動にする | 5 回事故なく送れた型だけ、本人が決めたら自動に。保護者の返事は AI が読み、返事の下書きを作る | まだ |
+
+## 3. 結びつけ（段 1、`cf/v2/line.mjs`・`0046_line.sql`）
+
+1. 保護者ページの「アカウント」→「LINE でお知らせを受け取る」で「番号を出す」を押す。6 けたの番号が出る（30 分・1 回だけ。出し直すと前の番号は消える）。
+2. 保護者が公式 LINE を友だち追加し（リンクは画面に出る）、トークにその番号を送る。全角の数字でも通る。
+3. Stepwise が番号を確かめ、その LINE（userId）を家族と結びつけ、Reply API で「受け取れるようになりました」と返す（Reply API は通数に数えない）。
+4. グループで受け取る家族は、本人がそのグループに公式アカウントを招き、保護者ページの番号をグループに送る。グループ（groupId）が家族と結びつく（グループの中の 1 人ではない）。
+
+- 番号でない文には返事をしない。保護者からの連絡は、代表が LINE Official Account Manager のチャットで読む（応答設定でチャットを入れ、自動の応答メッセージは切る）。
+- ブロック・グループからの退出は `left`、保護者か代表が外すと `unlinked`。もう一度番号を送れば結びつけ直せる。
+- 表 `lineContacts`（kind user / group・lineId・familyId・displayName・status）、`lineLinkCodes`（番号・期限・使った日）。
+- 道：`line/webhook`（署名 `X-Line-Signature` を `LINE_CHANNEL_SECRET` の HMAC-SHA256 で確かめる。違えば 401、鍵が無ければ 503）・`family/line`・`family/line/code`・`family/line/unlink`・`admin/line/list`・`admin/line/unlink`。
+- 画面：保護者ページの「アカウント」（`family/app.js` の `lineSection`）、代表の契約者の画面の「LINE」の行（`staff/families.js` の `lineRow`。鍵が入るまでは出ない）。
+
+## 4. 設定（Worker `stepwise-api`）
+
+| 名前 | 種類 | 中身 |
+|---|---|---|
+| `LINE_CHANNEL_SECRET` | 秘密（`wrangler secret put`） | チャネルシークレット。LINE Developers のチャネルの「チャネル基本設定」 |
+| `LINE_CHANNEL_ACCESS_TOKEN` | 秘密 | チャネルアクセストークン（長期）。「Messaging API 設定」で発行 |
+| `LINE_OA_ID` | vars | 公式アカウントの ID（`@` で始まる）。友だち追加のリンクに使う |
+| `LINE_FAMILY_OPEN` | vars | `1` で保護者ページに「LINE でお知らせを受け取る」を出す。それまではテスト用の家族（testOnly）にだけ出る |
+
+秘密は本人が入れる（AI は値を見ない・書かない）：
+
+```powershell
+npx wrangler secret put LINE_CHANNEL_SECRET --config cf/wrangler.jsonc
+npx wrangler secret put LINE_CHANNEL_ACCESS_TOKEN --config cf/wrangler.jsonc
+```
+
+Webhook の URL は `https://stepwise-api.stepwise-edu.workers.dev/v2/line/webhook`。LINE Developers の「Messaging API 設定」で入れ、「Webhook の利用」を入れて「検証」を押す（events が空の知らせに 200 を返す）。
+
+## 5. 試し方
+
+- 手元：`LINE_CHANNEL_SECRET` などを環境変数に入れて `node scripts/dev-v2-preview.mjs --live`（LINE の API には届かない値で）。署名つきの知らせを `http://localhost:8790/v2/line/webhook` に送る。テストは `test/v2-line.test.cjs`。
+- 本番：秘密を入れたら、テスト用の家族（testOnly）で番号を出し、本人の LINE で友だち追加して番号を送る。代表の画面にその家族の LINE が出れば段 1 は終わり。

@@ -1,0 +1,160 @@
+// 塾の公式 LINE（docs/LINE.md。0046_line.sql）。2026-11-29 本人「公式ラインの方の構築に取り掛かっていきたい」
+// 段 1「つなぐ」: 友だち追加した保護者・公式アカウントを招いたグループと、Stepwise の家族を結びつける。送るのは段 2 から（ここでは結びつけの返事だけ）
+//  line/webhook        … LINE からの知らせ（署名 X-Line-Signature を LINE_CHANNEL_SECRET で確かめる）。follow・unfollow・join・leave・message
+//                         番号（6 けた）が届いたら家族と結びつけ、Reply API（通数に数えない）で返事をする。ほかの文には返事をしない（代表が LINE Official Account Manager のチャットで読む）
+//  family/line         … 保護者ページ（アカウント）。結びついている LINE と、友だち追加のリンク
+//  family/line/code    … 結びつけの番号を出す（30 分・1 回だけ）
+//  family/line/unlink  … 保護者が外す
+//  admin/line/list・admin/line/unlink … 代表（契約者の画面）
+// 秘密: LINE_CHANNEL_SECRET・LINE_CHANNEL_ACCESS_TOKEN（wrangler secret。本人が入れる）。LINE_OA_ID（@ で始まる ID）。
+// 保護者に見せるのは LINE_FAMILY_OPEN = '1' のときだけ（友だち追加のお願いは 12 月の規約の説明のあと。issues/stepwise-official-line）。テスト用の家族にはいつでも見せる
+import { fail, audit, newId, iso, CONTRACTOR } from './util.mjs';
+import { requireFamily } from './family.mjs';
+import { requireStaff } from './staff.mjs';
+
+const CODE_MINUTES = 30;
+const enc = new TextEncoder();
+const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+
+export const lineReady = env => !!(env.LINE_CHANNEL_SECRET && env.LINE_CHANNEL_ACCESS_TOKEN);
+const addUrl = env => env.LINE_OA_ID ? 'https://line.me/R/ti/p/' + encodeURIComponent(String(env.LINE_OA_ID)) : '';
+const openFor = (env, fam) => lineReady(env) && (String(env.LINE_FAMILY_OPEN || '') === '1' || Number(fam.testOnly) === 1);
+
+export async function lineSignatureOk(secret, raw, signature) {
+  if (!secret || !signature) return false;
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = b64(await crypto.subtle.sign('HMAC', key, raw));
+  if (mac.length !== signature.length) return false;
+  let d = 0; for (let i = 0; i < mac.length; i++) d |= mac.charCodeAt(i) ^ signature.charCodeAt(i);
+  return d === 0;
+}
+
+// 全角の数字・空白・ハイフンを外して 6 けたなら番号
+export const codeOf = text => { const s = String(text || '').replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/[\s\-ー－]/g, ''); return /^\d{6}$/.test(s) ? s : ''; };
+
+async function lineApi(env, path, body, fetcher = fetch) {
+  try {
+    const r = await fetcher('https://api.line.me/v2/bot/' + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + env.LINE_CHANNEL_ACCESS_TOKEN, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return r.ok ? (body ? {} : await r.json()) : null;
+  } catch { return null; }
+}
+const reply = (env, token, text) => token ? lineApi(env, 'message/reply', { replyToken: token, messages: [{ type: 'text', text }] }) : null;
+async function profileName(env, kind, id) {
+  const p = await lineApi(env, kind === 'group' ? `group/${encodeURIComponent(id)}/summary` : `profile/${encodeURIComponent(id)}`);
+  return p ? String(p.groupName || p.displayName || '').slice(0, 80) : '';
+}
+
+async function contactFor(c, kind, lineId) {
+  let row = await c.db.prepare('select * from lineContacts where lineId = ?').bind(lineId).first();
+  if (!row) {
+    const now = iso(c.now), id = newId('lc');
+    await c.db.prepare("insert into lineContacts (id, kind, lineId, status, createdAt, updatedAt) values (?, ?, ?, 'pending', ?, ?)").bind(id, kind, lineId, now, now).run();
+    row = await c.db.prepare('select * from lineContacts where id = ?').bind(id).first();
+  }
+  return row;
+}
+
+const GREET_USER = '友だち追加ありがとうございます。ステップワイズです。\n保護者ページの「アカウント」→「LINE でお知らせを受け取る」に出る 6 けたの番号を、このトークに送ってください。この LINE でお知らせを受け取れるようになります。';
+const GREET_GROUP = 'ステップワイズです。このグループで塾からのお知らせを受け取るには、保護者ページの「アカウント」→「LINE でお知らせを受け取る」に出る 6 けたの番号を、このグループに送ってください。';
+
+async function onEvent(c, ev) {
+  const src = ev.source || {}, kind = src.type === 'group' ? 'group' : src.type === 'user' ? 'user' : '';
+  const lineId = kind === 'group' ? src.groupId : src.userId;
+  if (!kind || !lineId) return 'skip';
+  const now = iso(c.now);
+  if (ev.type === 'follow' || ev.type === 'join') {
+    const row = await contactFor(c, kind, lineId);
+    if (row.status === 'left') await c.db.prepare("update lineContacts set status = case when familyId <> '' then 'unlinked' else 'pending' end, updatedAt = ? where id = ?").bind(now, row.id).run();
+    await reply(c.env, ev.replyToken, kind === 'group' ? GREET_GROUP : GREET_USER);
+    return ev.type;
+  }
+  if (ev.type === 'unfollow' || ev.type === 'leave') {
+    await c.db.prepare("update lineContacts set status = 'left', updatedAt = ? where lineId = ?").bind(now, lineId).run();
+    await audit(c, 'lineLeft', lineId.slice(0, 8), { kind });
+    return ev.type;
+  }
+  if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return 'skip';
+  const code = codeOf(ev.message.text);
+  if (!code) return 'skip'; // 番号でない文には返事をしない（代表が公式アカウントのチャットで読む）
+  // グループでは、1 人の userId ではなくグループを家族と結びつける
+  const row = await contactFor(c, kind, lineId);
+  const hit = await c.db.prepare('select * from lineLinkCodes where code = ?').bind(code).first();
+  if (!hit || hit.usedAt || hit.expiresAt < now) {
+    await reply(c.env, ev.replyToken, '番号が見つからないか、期限（30 分）が切れています。保護者ページでもう一度番号を出して、送り直してください。');
+    return 'badCode';
+  }
+  const fam = await c.db.prepare('select id from families where id = ?').bind(hit.familyId).first();
+  if (!fam) return 'badCode';
+  const name = row.displayName || await profileName(c.env, kind, lineId);
+  await c.db.prepare("update lineContacts set familyId = ?, status = 'linked', linkedAt = ?, displayName = ?, updatedAt = ? where id = ?").bind(fam.id, now, name, now, row.id).run();
+  await c.db.prepare('update lineLinkCodes set usedAt = ?, usedBy = ? where code = ?').bind(now, row.id, code).run();
+  c.actor = { kind: 'line', id: row.id };
+  await audit(c, 'lineLinked', fam.id, { kind, contact: row.id });
+  await reply(c.env, ev.replyToken, kind === 'group'
+    ? 'このグループで、塾からのお知らせ（授業の前日のお知らせなど）を受け取れるようになりました。金額のお知らせは保護者の方 1 人ずつにお送りします。'
+    : 'この LINE で、塾からのお知らせを受け取れるようになりました。やめるときは保護者ページの「アカウント」から外せます。');
+  return 'linked';
+}
+
+// LINE からの知らせ（index.mjs が JSON の道より先に呼ぶ）
+export async function handleLineWebhook(request, env, ctx) {
+  const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+  if (request.method !== 'POST') return json(405, { ok: false });
+  if (!lineReady(env) || !env.DB2) return json(503, { ok: false, error: 'line not configured' });
+  const raw = await request.arrayBuffer();
+  if (raw.byteLength > 1_000_000) return json(413, { ok: false });
+  if (!await lineSignatureOk(env.LINE_CHANNEL_SECRET, raw, request.headers.get('x-line-signature') || '')) return json(401, { ok: false });
+  let body; try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { return json(400, { ok: false }); }
+  const c = { env, db: env.DB2, now: Date.now(), effects: [], actor: { kind: 'line', id: 'webhook' }, userAgent: 'line' };
+  const out = [];
+  for (const ev of Array.isArray(body.events) ? body.events.slice(0, 50) : []) {
+    try { out.push(await onEvent(c, ev)); } catch (e) { console.error('line event', e && e.stack || e); out.push('error'); }
+  }
+  return json(200, { ok: true, handled: out }); // LINE の「検証」ボタン（events が空）にも 200
+}
+
+const contactView = r => ({ id: r.id, kind: r.kind, displayName: r.displayName, status: r.status, linkedAt: r.linkedAt });
+
+export const lineRoutes = {
+  'family/line': async (c, b) => {
+    const me = await requireFamily(c, b);
+    const fam = await c.db.prepare('select id, testOnly from families where id = ?').bind(me.id).first();
+    const open = openFor(c.env, fam || {});
+    const rows = open ? (await c.db.prepare("select * from lineContacts where familyId = ? and status = 'linked' order by linkedAt").bind(me.id).all()).results : [];
+    return { open, addUrl: open ? addUrl(c.env) : '', oaId: open ? String(c.env.LINE_OA_ID || '') : '', contacts: rows.map(contactView) };
+  },
+  'family/line/code': async (c, b) => {
+    const me = await requireFamily(c, b);
+    const fam = await c.db.prepare('select id, testOnly from families where id = ?').bind(me.id).first();
+    if (!openFor(c.env, fam || {})) fail('lineClosed', 'LINE でのお知らせは、まだ始まっていません');
+    const now = iso(c.now), expiresAt = iso(c.now + CODE_MINUTES * 60e3);
+    await c.db.prepare('delete from lineLinkCodes where familyId = ? and usedAt = ?').bind(me.id, '').run(); // 前に出した使っていない番号は消す
+    let code = '';
+    for (let i = 0; i < 20 && !code; i++) {
+      const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000, v = String(n).padStart(6, '0');
+      if (!await c.db.prepare('select 1 from lineLinkCodes where code = ?').bind(v).first()) code = v;
+    }
+    if (!code) fail('server', '番号を出せませんでした。もう一度お試しください', 500);
+    await c.db.prepare('insert into lineLinkCodes (code, familyId, expiresAt, createdAt) values (?, ?, ?, ?)').bind(code, me.id, expiresAt, now).run();
+    return { code, expiresAt, addUrl: addUrl(c.env), oaId: String(c.env.LINE_OA_ID || '') };
+  },
+  'family/line/unlink': async (c, b) => {
+    const me = await requireFamily(c, b);
+    const r = await c.db.prepare("update lineContacts set status = 'unlinked', updatedAt = ? where id = ? and familyId = ? and status = 'linked'").bind(iso(c.now), String(b.id || ''), me.id).run();
+    if (!r.meta || !r.meta.changes) fail('notFound', 'つながっている LINE が見つかりません');
+    await audit(c, 'lineUnlinked', me.id, { by: 'family', contact: b.id });
+    return {};
+  },
+  'admin/line/list': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const rows = (await c.db.prepare(`select l.*, ${CONTRACTOR('f')} familyName from lineContacts l left join families f on f.id = l.familyId where l.status in ('linked', 'pending') order by l.status, familyName, l.linkedAt`).all()).results;
+    return { ready: lineReady(c.env), open: String(c.env.LINE_FAMILY_OPEN || '') === '1', oaId: String(c.env.LINE_OA_ID || ''), contacts: rows.map(r => ({ ...contactView(r), familyId: r.familyId, familyName: r.familyName || '' })) };
+  },
+  'admin/line/unlink': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const r = await c.db.prepare("update lineContacts set status = 'unlinked', updatedAt = ? where id = ? and status = 'linked'").bind(iso(c.now), String(b.id || '')).run();
+    if (!r.meta || !r.meta.changes) fail('notFound', 'つながっている LINE が見つかりません');
+    await audit(c, 'lineUnlinked', String(b.id || ''), { by: 'staff' });
+    return {};
+  },
+};

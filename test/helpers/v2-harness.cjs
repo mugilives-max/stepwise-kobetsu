@@ -34,9 +34,9 @@ async function createV2({ legacyConfig = true } = {}) {
     } finally { Date.now = realNow; }
   };
   // ファイルの中身を送る（POST の生の中身）・開く（GET）。url は 'files/put?t=…' の形
-  h.raw = async (method, url, bytes) => {
+  h.raw = async (method, url, bytes, headers = {}) => {
     const realNow = Date.now; Date.now = () => h.clock;
-    try { return await handleV2(new Request('https://api.example.invalid/v2/' + url, { method, body: bytes ? Buffer.from(bytes) : undefined }), env, null); }
+    try { return await handleV2(new Request('https://api.example.invalid/v2/' + url, { method, headers, body: bytes ? Buffer.from(bytes) : undefined }), env, null); }
     finally { Date.now = realNow; }
   };
   h.ok = async (route, body) => { const r = await h.call(route, body); assert.equal(r.ok, true, route + ' ' + JSON.stringify(r)); return r; };

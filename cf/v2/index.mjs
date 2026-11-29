@@ -29,6 +29,7 @@ import { effectsAdminRoutes, retryFailedEffects, sweepStaleEffects } from './eff
 import { termsRoutes } from './terms.mjs';
 import { serviceActor, serviceWriteActor, serviceClerkActor, SERVICE_READS, CLERK_WRITES } from './service.mjs';
 import { clerkRoutes } from './clerk.mjs';
+import { lineRoutes, handleLineWebhook } from './line.mjs';
 import { backupRoutes, backupToR2, backupAlerts } from './backup.mjs';
 import { trialRoutes } from './trial.mjs';
 import { enrollmentRoutes } from './enrollment.mjs';
@@ -46,7 +47,7 @@ import { agreementDocumentRoutes } from './agreement-documents.mjs';
 import { contractRoutes } from './contracts.mjs';
 import { tentativeCalendarRoutes, syncTentativeCalendar } from './tentative-calendar.mjs';
 
-const ROUTES = { ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...inboxRoutes, ...testSessionRoutes, ...testPrepRoutes };
+const ROUTES = { ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...inboxRoutes, ...testSessionRoutes, ...testPrepRoutes, ...lineRoutes };
 const MCP_WRITES = new Set([...SERVICE_WRITES, 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/clerk/notes/answer', 'mcp/inbox/list', 'mcp/inbox/upload', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save', 'mcp/tests/prep']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の実行記録も。本人が会話で呼んだとき）
 const MAX_BODY = 200000;
 // 授業を作る・動かす・段階を変える道（調整中の写しをその場で直す。下の handleV2）
@@ -81,6 +82,11 @@ export async function handleV2(request, env, ctx, head = {}) {
   if (env.DB2 && (path === 'files/put' || path === 'files/get')) {
     try { return await handleTransfer(request, env, ctx, path, head); }
     catch { return reply(500, { ok: false, error: { code: 'server', message: '処理に失敗しました。もう一度お試しください' } }); }
+  }
+  // 公式 LINE からの知らせ（署名を生の中身で確かめるので JSON の道より先。cf/v2/line.mjs）
+  if (path === 'line/webhook') {
+    try { return await handleLineWebhook(request, env, ctx); }
+    catch (e) { console.error('line webhook', e && e.stack || e); return reply(500, { ok: false }); }
   }
   if (request.method !== 'POST') return reply(405, { ok: false, error: { code: 'method', message: 'POST で送ってください' } });
   if (!env.DB2) return reply(503, { ok: false, error: { code: 'unavailable', message: '準備中です' } });

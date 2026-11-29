@@ -1,0 +1,91 @@
+'use strict';
+// 塾の公式 LINE と家族の結びつけ（docs/LINE.md 段 1、cf/v2/line.mjs、0046_line.sql）。宛先・LINE の ID はすべて架空。LINE の API は差し替える（ネットワークなし）。
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { createV2 } = require('./helpers/v2-harness.cjs');
+
+const SECRET = 's'.repeat(32);
+async function world({ open = true } = {}) {
+  const h = await createV2(); const auth = await h.owner();
+  Object.assign(h.env, { LINE_CHANNEL_SECRET: SECRET, LINE_CHANNEL_ACCESS_TOKEN: 't'.repeat(40), LINE_OA_ID: '@000test', LINE_FAMILY_OPEN: open ? '1' : '' });
+  const fam = (await h.ok('admin/families/create', { auth, name: '【テスト】青木さん', guardianFamilyName: '青木', guardianGivenName: '花子', email: 'aoki@example.invalid' })).family;
+  await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '青木', givenName: '一郎', grade: '中3', baseRate30: 1500 });
+  const fauth = (await h.ok('family/invite/accept', { token: h.linkFrom((await h.ok('admin/families/invite', { auth, id: fam.id }), h.mails().at(-1))), password: 'family password 1' })).auth;
+  const sent = [];
+  globalThis.fetch = async (url, init = {}) => {
+    sent.push({ url: String(url), body: init.body ? JSON.parse(init.body) : null });
+    if (String(url).includes('/profile/')) return new Response(JSON.stringify({ displayName: '青木 花子' }));
+    if (String(url).includes('/summary')) return new Response(JSON.stringify({ groupName: '青木さんと塾' }));
+    return new Response('{}');
+  };
+  const hook = async (events, sig) => {
+    const raw = JSON.stringify({ destination: 'U0', events });
+    const s = sig ?? crypto.createHmac('sha256', SECRET).update(raw).digest('base64');
+    const res = await h.raw('POST', 'line/webhook', Buffer.from(raw), { 'x-line-signature': s, 'content-type': 'application/json' });
+    return { status: res.status, ...(await res.json()) };
+  };
+  return { h, auth, fam, fauth, sent, hook };
+}
+
+test('webhook: wrong signature and missing secrets are refused; the verify ping (no events) is 200', async () => {
+  const { h, hook } = await world();
+  assert.equal((await hook([], 'bad')).status, 401);
+  assert.equal((await hook([])).status, 200);
+  delete h.env.LINE_CHANNEL_SECRET;
+  assert.equal((await hook([])).status, 503);
+});
+
+test('linking: follow gets the greeting, a 6-digit code from the family page links the LINE user, wrong or old codes do not', async () => {
+  const { h, auth, fauth, sent, hook } = await world();
+  const page = await h.ok('family/line', { auth: fauth });
+  assert.deepEqual([page.open, page.contacts.length, page.addUrl], [true, 0, 'https://line.me/R/ti/p/%40000test']);
+  await hook([{ type: 'follow', replyToken: 'r1', source: { type: 'user', userId: 'U1' } }]);
+  assert.match(sent.at(-1).body.messages[0].text, /6 けたの番号/);
+  const { code } = await h.ok('family/line/code', { auth: fauth });
+  assert.match(code, /^\d{6}$/);
+  // 番号でない文には返事をしない
+  const before = sent.length;
+  assert.deepEqual((await hook([{ type: 'message', replyToken: 'r2', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: 'よろしくお願いします' } }])).handled, ['skip']);
+  assert.equal(sent.length, before);
+  // 違う番号
+  assert.deepEqual((await hook([{ type: 'message', replyToken: 'r3', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: '000000' === code ? '111111' : '000000' } }])).handled, ['badCode']);
+  // 全角でも通る
+  const wide = code.replace(/\d/g, d => String.fromCharCode(d.charCodeAt(0) + 0xFEE0));
+  assert.deepEqual((await hook([{ type: 'message', replyToken: 'r4', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: wide } }])).handled, ['linked']);
+  assert.match(sent.at(-1).body.messages[0].text, /受け取れるようになりました/);
+  const linked = await h.ok('family/line', { auth: fauth });
+  assert.deepEqual(linked.contacts.map(c => [c.kind, c.displayName, c.status]), [['user', '青木 花子', 'linked']]);
+  // 使った番号はもう使えない
+  assert.deepEqual((await hook([{ type: 'message', replyToken: 'r5', source: { type: 'user', userId: 'U2' }, message: { type: 'text', text: code } }])).handled, ['badCode']);
+  // 期限切れ
+  const c2 = (await h.ok('family/line/code', { auth: fauth })).code;
+  h.clock += 31 * 60e3;
+  assert.deepEqual((await hook([{ type: 'message', replyToken: 'r6', source: { type: 'user', userId: 'U2' }, message: { type: 'text', text: c2 } }])).handled, ['badCode']);
+  // 代表の画面
+  const list = await h.ok('admin/line/list', { auth });
+  assert.deepEqual(list.contacts.filter(c => c.status === 'linked').map(c => [c.familyName, c.displayName]), [['青木 花子', '青木 花子']]);
+  // ブロックされたら left、保護者が外せる
+  await hook([{ type: 'unfollow', source: { type: 'user', userId: 'U1' } }]);
+  assert.equal((await h.ok('family/line', { auth: fauth })).contacts.length, 0);
+});
+
+test('groups: inviting the official account to the family group and sending the code links the group, not a person', async () => {
+  const { h, fauth, hook } = await world();
+  await hook([{ type: 'join', replyToken: 'g1', source: { type: 'group', groupId: 'C1', userId: 'U9' } }]);
+  const { code } = await h.ok('family/line/code', { auth: fauth });
+  assert.deepEqual((await hook([{ type: 'message', replyToken: 'g2', source: { type: 'group', groupId: 'C1', userId: 'U9' }, message: { type: 'text', text: code } }])).handled, ['linked']);
+  const page = await h.ok('family/line', { auth: fauth });
+  assert.deepEqual(page.contacts.map(c => [c.kind, c.displayName]), [['group', '青木さんと塾']]);
+  await h.ok('family/line/unlink', { auth: fauth, id: page.contacts[0].id });
+  assert.equal((await h.ok('family/line', { auth: fauth })).contacts.length, 0);
+});
+
+test('closed: until LINE_FAMILY_OPEN, families do not see it (test families do), and no codes are issued', async () => {
+  const { h, fam, fauth } = await world({ open: false });
+  h.db2._sqlite.prepare('update families set testOnly = 0 where id = ?').run(fam.id);
+  assert.equal((await h.ok('family/line', { auth: fauth })).open, false);
+  assert.equal((await h.call('family/line/code', { auth: fauth })).error.code, 'lineClosed');
+  h.db2._sqlite.prepare('update families set testOnly = 1 where id = ?').run(fam.id);
+  assert.equal((await h.ok('family/line', { auth: fauth })).open, true, 'テスト用の家族には見せる（代表が試せる）');
+});
