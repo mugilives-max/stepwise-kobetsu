@@ -49,6 +49,26 @@ export function remindPage(ctx) {
   if (none.length) h += `<section class="ha-sec" aria-labelledby="rm-none">${head('rm-none', 'LINE なし', 0, `<span class="c">${none.length}家族</span>`)}<div class="ha-box">${none.map(f => `<div class="ha-row"><span class="b"><span class="t">${esc(f.students.join('・'))}</span><span class="d">公式 LINE がつながっていません</span></span></div>`).join('')}</div></section>`;
   return `<div class="home-a">${h}</div>`;
 }
+// LINE の連絡（#line。公式 LINE の個別のトーク。docs/LINE.md 段 4、cf/v2/line-inbox.mjs）: 人ごとに、届いた文と返事の欄（AI の下書きが入る）。「送る」か「済み」
+let lineInbox = null;
+export function resetLineInbox() { lineInbox = null; }
+const hm = s => { const d = new Date(Date.parse(s) + 9 * 3600e3).toISOString(); return Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) + ' ' + d.slice(11, 16); };
+export function lineInboxPage(ctx) {
+  const { esc } = ctx;
+  if (!lineInbox) { lineInbox = { loading: true }; ctx.call('admin/line/messages', {}).then(r => { lineInbox = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
+  if (lineInbox.loading) return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
+  if (lineInbox.error) return `<p class="notice error">${esc(lineInbox.error)}</p>`;
+  const by = []; for (const m of lineInbox.open || []) { let g = by.find(x => x.contactId === m.contactId); if (!g) by.push(g = { contactId: m.contactId, from: m.from, family: m.family, who: m.who, list: [] }); g.list.push(m); }
+  const card = g => { const last = g.list[g.list.length - 1], draft = [...g.list].reverse().find(m => m.draft);
+    return `<div class="ha-row rm-row"><span class="b"><span class="t">${esc(g.from)}<span class="ha-n">${g.who === 'family' ? esc(g.family) : '体験・相談'}</span></span>`
+      + g.list.map(m => `<span class="d">${hm(m.receivedAt)}</span><pre class="rm-text">${esc(m.text)}</pre>`).join('')
+      + (last.canReply ? `<textarea class="ln-reply" rows="3" data-id="${esc(last.id)}" placeholder="返事">${esc(draft ? draft.draft : '')}</textarea>${draft ? `<span class="d">下書き：${draft.draftBy === 'clerk' ? '事務員' : '会話の AI'}</span>` : ''}` : '<span class="d">ブロックされています（返せません）</span>')
+      + `<span class="ha-acts">${last.canReply ? `<button type="button" class="small-btn primary" data-action="line-reply" data-id="${esc(last.id)}"${ctx.dis()}>送る</button>` : ''}<button type="button" class="small-btn" data-action="line-done" data-id="${esc(last.id)}"${ctx.dis()}>済み</button></span></span></div>`; };
+  let h = by.length ? `<section class="ha-sec" aria-labelledby="ln-open">${head('ln-open', '届いた連絡', 0, `<span class="c">${by.length}人</span>`)}<div class="ha-box">${by.map(card).join('')}</div></section>` : '<p class="muted">まだ返していない連絡はありません。</p>';
+  const recent = lineInbox.recent || [];
+  if (recent.length) h += `<section class="ha-sec" aria-labelledby="ln-recent">${head('ln-recent', '済んだ連絡', 0)}<div class="ha-box">${recent.map(m => `<div class="ha-row"><span class="b"><span class="t">${esc(m.from)}<span class="ha-n">${hm(m.receivedAt)}</span></span><span class="d">${esc(m.text.slice(0, 80))}</span>${m.replyText ? `<span class="d">返事：${esc(m.replyText.slice(0, 80))}</span>` : ''}</span></div>`).join('')}</div></section>`;
+  return `<div class="home-a">${h}</div>`;
+}
 export function resetToday() { today = null; wkWeeks = {}; }
 // 前後の週も先に読んでおく（2026-11-27 本人「週を動かしたときに一瞬読み取りの時間がある。気持ち悪い」）。描き直すのは今見ている週が届いたときだけ
 function homeWeek(ctx, day) {
@@ -157,6 +177,21 @@ export function todayPage(ctx, me) {
 export async function todayClick(ctx, a, b) {
   if (a === 'clerk-open') { const id = b.dataset.id; if (clerkOpen.has(id)) clerkOpen.delete(id); else clerkOpen.add(id); ctx.render(); return true; } // 事務員からのお願い: 題を押すと中身
   if (a === 'hwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return true; }
+  if (a === 'line-reply' || a === 'line-done') {
+    const m = lineInbox && lineInbox.open ? lineInbox.open.find(x => x.id === b.dataset.id) : null; if (!m) return true;
+    let r;
+    if (a === 'line-reply') {
+      const box = document.querySelector(`textarea.ln-reply[data-id="${CSS.escape(m.id)}"]`), text = box ? box.value.trim() : '';
+      if (!text) { ctx.say('返事の文を書いてください', 'error'); return true; }
+      if (!confirm(`${m.from} さん（公式 LINE の個別のトーク）に、この返事を送りますか？\n\n${text}`)) return true;
+      r = await ctx.call('admin/line/messages/reply', { id: m.id, text, confirm: m.confirm });
+    } else {
+      if (!confirm(`${m.from} さんの連絡を済みにしますか？（公式アカウントのチャットで返したときなど。何も送りません）`)) return true;
+      r = await ctx.call('admin/line/messages/done', { id: m.id });
+    }
+    if (r.ok) { ctx.say(a === 'line-reply' ? `${m.from} さんに送りました` : '済みにしました', 'ok'); lineInbox = null; today = null; } else if (!ctx.handleAuth(r)) { ctx.say(r.error.message, 'error'); lineInbox = null; }
+    ctx.render(); return true;
+  }
   if (a === 'remind-send') {
     const f = remindData && remindData.families ? remindData.families.find(x => x.familyId === b.dataset.id) : null; if (!f) return true;
     if (!confirm(`${f.to} に、この知らせを送りますか？\n\n${f.text}`)) return true;
