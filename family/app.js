@@ -17,6 +17,11 @@ import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, l
 // スタッフのプレビュー（#preview=pv2.…）: 本物のログイン（sw2_family）には触れず、このタブだけで使う。書き込みはサーバーが断る
 const PV_KEY = 'sw2_family_preview';
 if (location.hash.startsWith('#preview=')) { try { sessionStorage.setItem(PV_KEY, decodeURIComponent(location.hash.slice(9))); } catch {} history.replaceState(null, '', location.pathname + '#home'); }
+// 公式 LINE の専用リンク（#line-link=…。友だち追加のときに Stepwise が返事で送る。docs/LINE.md 3 章）: ログインすると、その LINE とこの家族がつながる
+const LL_KEY = 'sw2_family_linelink';
+const takeLink = () => { if (!location.hash.startsWith('#line-link=')) return false; try { sessionStorage.setItem(LL_KEY, decodeURIComponent(location.hash.slice(11))); } catch {} history.replaceState(null, '', location.pathname + '#account'); return true; };
+takeLink(); // 開いたままのタブでリンクを開いたときは hashchange でも受け取る
+const pendingLink = () => { try { return sessionStorage.getItem(LL_KEY) || ''; } catch { return ''; } };
 const previewToken = (() => { try { return sessionStorage.getItem(PV_KEY) || ''; } catch { return ''; } })();
 const store = previewToken ? { get: () => previewToken, set: () => {} } : session('sw2_family');
 // プレビューでは画面に帯を出さない（本物と同じ見え方を確かめるため。本人 2026-10-09）。見分けはタブの題名だけ。押しても変わらないことはサーバーが保証する
@@ -72,7 +77,7 @@ function applyTarget() {
 }
 function loginPage() {
   const to = route().target || savedTarget();
-  return `${prep()}<h1>保護者ページ</h1>${to ? `<p>${esc(targetPurpose(to))}ためにログインしてください。</p>` : ''}${noticeHtml()}<form class="stack" data-form="login"><label>メールアドレス<input type="email" name="email" autocomplete="username" required></label>
+  return `${prep()}<h1>保護者ページ</h1>${pendingLink() ? '<p>ログインすると、この LINE で塾からのお知らせを受け取れるようになります。</p>' : to ? `<p>${esc(targetPurpose(to))}ためにログインしてください。</p>` : ''}${noticeHtml()}<form class="stack" data-form="login"><label>メールアドレス<input type="email" name="email" autocomplete="username" required></label>
     <label>パスワード<input type="password" name="password" autocomplete="current-password" required></label><button class="primary"${dis()}>${busy ? 'ログインしています…' : 'ログイン'}</button></form><p><a href="#forgot">パスワードを忘れたとき</a></p>`;
 }
 function invitePage(token) {
@@ -406,7 +411,17 @@ function render() {
 function signedIn(r) {
   store.set(r.auth); me = r.me; resetEnroll(); sched = null; calData = {}; cal = null; learning = null; money = null; contracts = null; line = lineCode = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; grades = null; say('');
   let next = ''; try { next = sessionStorage.getItem(NEXT_KEY) || ''; sessionStorage.removeItem(NEXT_KEY); } catch {}
-  location.hash = '#' + (safeFamilyTarget(r.returnTo) || safeFamilyTarget(next) || 'home');
+  location.hash = '#' + (pendingLink() ? 'account' : safeFamilyTarget(r.returnTo) || safeFamilyTarget(next) || 'home');
+  if (pendingLink()) setTimeout(claimLine, 0);
+}
+// 専用リンクで開いたとき: ログインしていれば、その LINE とこの家族をつなぐ（1 回だけ）
+async function claimLine() {
+  const t = pendingLink(); if (!t || !me || previewToken) return;
+  try { sessionStorage.removeItem(LL_KEY); } catch {}
+  const r = await call('family/line/claim', { token: t }, store.get());
+  line = null;
+  say(r.ok ? `LINE「${r.displayName || ''}」とつながりました。塾からのお知らせが、この LINE に届きます。` : r.error.message, r.ok ? 'ok' : 'error');
+  render();
 }
 const closeSheet = () => { sheetState = null; };
 // 下から出る画面の入力は、描き直す前に読んでおく（描き直すと入力欄が作り直される）
@@ -545,6 +560,7 @@ wireSheets(app);
 // 画面に戻ってきたとき: ホームなら描き直す（開いたまま授業が終わったとき、次の授業に移すため）。入力中・下から出る画面を開いているときはそのまま
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || !sched || sched.error || route().page !== 'home' || document.querySelector('.bsheet, .panel.open') || app.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return; render(); });
 window.addEventListener('hashchange', () => {
+  if (takeLink()) { say(''); closeSheet(); render(); if (me) claimLine(); return; }
   if(route().page==='money' || targetParts(route().target||'').refs.length){ money=null; contracts=null; }
   say(''); closeSheet(); appliedTarget='';openedTarget='';
   moveView(app, 'tab', render); // 入れ替え（assets/v2/motion.js。スタッフの画面と同じ時間と曲線）
@@ -553,5 +569,6 @@ window.addEventListener('hashchange', () => {
   const auth = store.get();
   if (auth) { const r = await call('family/me', {}, auth); if (r.ok) me = r.me; else if (r.error.code === 'needLogin') { store.set(''); if (previewToken) say('プレビューの期限が切れました。管理画面から開き直してください', 'error'); } }
   render();
+  if (me) claimLine();
 })();
 wireSide(nav, 'sw2_side_closed_family', render); // 左のメニューを畳む・開く（PC）

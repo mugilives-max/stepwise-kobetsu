@@ -6,6 +6,8 @@
 //  family/line/code    … 結びつけの番号を出す（30 分・1 回だけ）
 //  family/line/unlink  … 保護者が外す
 //  admin/line/list・admin/line/unlink … 代表（契約者の画面）
+//  family/line/claim  … 専用リンク（#line-link=…）を開いてログインした保護者の家族と、その LINE をつなぐ。リンクは友だち追加のときに Stepwise が返事で送る
+//                         （LINE_FOLLOW_LINK = '1' のとき。公式アカウントのあいさつメッセージは止めて 1 通にする。2026-11-29 本人「作る」）。7 日・1 回だけ。「リンク」と送れば出し直す
 //  admin/line/link    … 代表が、友だち追加した人（まだ家族とつながっていない LINE）を家族とつなぐ。保護者は友だち追加するだけでよい
 //                         （2026-11-29 本人「保護者ページで番号を出すのは得策ではない…保護者の手間になりますし、それを説明するのも労力」）。番号での結びつけも残す
 // 秘密: LINE_CHANNEL_SECRET・LINE_CHANNEL_ACCESS_TOKEN（wrangler secret。本人が入れる）。LINE_OA_ID（@ で始まる ID）。
@@ -17,6 +19,8 @@ import { storeMessage } from './line-inbox.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
 import { recordEffects } from './effects.mjs';
 import { isLive } from './accounts.mjs';
+import { sha256Hex } from './util.mjs';
+import { FAMILY_URL } from './schedule.mjs';
 
 const CODE_MINUTES = 30;
 const enc = new TextEncoder();
@@ -66,6 +70,17 @@ async function contactFor(c, kind, lineId) {
 const GREET_GROUP = 'ステップワイズです。ご招待ありがとうございます。塾でこのグループをご家族とおつなぎすると、塾からのお知らせ（授業の前日のお知らせなど）がこのグループに届くようになります。';
 const LINKED_GROUP = 'このグループで、塾からのお知らせ（授業の前日のお知らせなど）を受け取れるようになりました。金額のお知らせは保護者の方 1 人ずつにお送りします。';
 const LINKED_USER = 'この LINE で、塾からのお知らせ（授業の日程・前日のお知らせ・請求など）を受け取れるようになりました。';
+const CLAIM_DAYS = 7;
+const followLink = env => String(env.LINE_FOLLOW_LINK || '') === '1';
+const AGAIN = new Set(['リンク', 'りんく', 'つなぐ', 'ログイン']); // 専用リンクを出し直す言葉
+// その LINE だけの専用リンク（保護者ページにログインして開くと、この LINE とその家族がつながる）
+async function claimUrl(c, row) {
+  const token = newId('ll').slice(3) + newId('x').slice(2), now = iso(c.now);
+  await c.db.prepare('insert into lineClaims (tokenHash, contactId, expiresAt, createdAt) values (?, ?, ?, ?)').bind(sha256Hex(token), row.id, iso(c.now + CLAIM_DAYS * 86400e3), now).run();
+  return FAMILY_URL + '#line-link=' + token;
+}
+export const welcomeText = url => `ステップワイズ個別指導です。友だち追加ありがとうございます。\n\n在籍中の保護者の方は、下のリンクから保護者ページにログインしてください。この LINE に、授業の日程や前日のお知らせ、請求のお知らせが届くようになります（この LINE 専用のリンクです。${CLAIM_DAYS} 日間有効）。\n${url}\n\n体験・ご相談の方は、このトークでお気軽にご連絡ください。`;
+const againText = url => `保護者ページにログインするリンクです（この LINE 専用。${CLAIM_DAYS} 日間有効）。\n${url}`;
 
 async function onEvent(c, ev) {
   const src = ev.source || {}, kind = src.type === 'group' ? 'group' : src.type === 'user' ? 'user' : '';
@@ -77,6 +92,7 @@ async function onEvent(c, ev) {
     if (row.status === 'left') await c.db.prepare("update lineContacts set status = case when familyId <> '' then 'unlinked' else 'pending' end, updatedAt = ? where id = ?").bind(now, row.id).run();
     if (!row.displayName) { const n = await profileName(c.env, kind, lineId); if (n) await c.db.prepare('update lineContacts set displayName = ?, updatedAt = ? where id = ?').bind(n, now, row.id).run(); } // 代表が名前を見て家族とつなぐ（admin/line/link）
     if (kind === 'group') await reply(c.env, ev.replyToken, GREET_GROUP); // グループに招かれたときだけ案内（あいさつメッセージはグループには出ない）
+    else if (followLink(c.env)) { const cur = await c.db.prepare('select * from lineContacts where id = ?').bind(row.id).first(); if (cur.status !== 'linked') await reply(c.env, ev.replyToken, welcomeText(await claimUrl(c, cur))); } // 専用リンクつきのあいさつ（1 通。Reply は通数に数えない）
     return ev.type;
   }
   if (ev.type === 'unfollow' || ev.type === 'leave') {
@@ -90,6 +106,7 @@ async function onEvent(c, ev) {
   if (!code) {
     if (kind !== 'user') return 'skip';
     const who = await contactFor(c, kind, lineId);
+    if (followLink(c.env) && who.status !== 'linked' && ev.message.type === 'text' && AGAIN.has(String(ev.message.text || '').trim())) { await reply(c.env, ev.replyToken, againText(await claimUrl(c, who))); return 'claimLink'; }
     if (!who.displayName) { const n = await profileName(c.env, kind, lineId); if (n) { await c.db.prepare('update lineContacts set displayName = ?, updatedAt = ? where id = ?').bind(n, now, who.id).run(); who.displayName = n; } } // 体験の相談の方も、誰からか分かるように
     await storeMessage(c, who, ev);
     return 'stored';
@@ -153,6 +170,25 @@ export const lineRoutes = {
     if (!code) fail('server', '番号を出せませんでした。もう一度お試しください', 500);
     await c.db.prepare('insert into lineLinkCodes (code, familyId, expiresAt, createdAt) values (?, ?, ?, ?)').bind(code, me.id, expiresAt, now).run();
     return { code, expiresAt, addUrl: addUrl(c.env), oaId: String(c.env.LINE_OA_ID || '') };
+  },
+  'family/line/claim': async (c, b) => {
+    const me = await requireFamily(c, b);
+    if (!lineReady(c.env)) fail('lineClosed', 'LINE でのお知らせは、まだ始まっていません');
+    const now = iso(c.now), cl = await c.db.prepare('select * from lineClaims where tokenHash = ?').bind(sha256Hex(String(b.token || ''))).first();
+    if (!cl || cl.usedAt || cl.expiresAt < now) fail('badLink', 'このリンクは使えません（期限が切れたか、使用済みです）。公式 LINE のトークで「リンク」と送ると、新しいリンクが届きます');
+    const row = await c.db.prepare('select * from lineContacts where id = ?').bind(cl.contactId).first();
+    if (!row || row.status === 'left') fail('badLink', 'この LINE は、公式アカウントの友だちから外れています。友だち追加し直してください');
+    if (row.status === 'linked' && row.familyId !== me.id) fail('badLink', 'この LINE は、ほかのご家族とつながっています。教室へご連絡ください');
+    const fam = await c.db.prepare('select id, status from families where id = ?').bind(me.id).first();
+    if (!fam || fam.status !== 'active') fail('badLink', 'このリンクは使えません。教室へご連絡ください');
+    const name = row.displayName || await profileName(c.env, row.kind, row.lineId), fresh = row.status !== 'linked';
+    await c.db.batch([
+      c.db.prepare("update lineContacts set familyId = ?, status = 'linked', linkedAt = case when status = 'linked' then linkedAt else ? end, displayName = ?, updatedAt = ? where id = ?").bind(me.id, now, name, now, row.id),
+      c.db.prepare("update lineClaims set usedAt = ?, familyId = ? where contactId = ? and usedAt = ''").bind(now, me.id, row.id),
+    ]);
+    await audit(c, 'lineLinked', me.id, { kind: row.kind, contact: row.id, by: 'claim' });
+    if (fresh) { const queued = await recordEffects(c.db, [{ kind: 'line', to: [row.lineId], names: [name], familyId: me.id, text: LINKED_USER, notice: null, audience: 'family', held: !(await isLive(c)) }], c.now); c.queued = (c.queued || []).concat(queued); }
+    return { displayName: name };
   },
   'family/line/unlink': async (c, b) => {
     const me = await requireFamily(c, b);
