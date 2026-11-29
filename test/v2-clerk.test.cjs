@@ -70,6 +70,38 @@ test('notes: asks show on the owner home without a cap, same key rewrites, dismi
   assert.equal((await h.call('clerk/notes/list', { auth: tAuth })).ok, false);
 });
 
+test('answers: asks carry 2-4 options, the conversation AI writes the owner answer with the write key, the clerk key cannot', async () => {
+  const { h, auth, cok, clerk } = await world();
+  const opts = [{ label: '確定する', recommended: true }, { label: '別の日に動かす' }];
+  const w = await cok('mcp/clerk/notes/write', { items: [
+    { kind: 'ask', key: 'unconfirmed:a', title: '明日 17:00 の英語を確定しますか？', recommend: '確定する', options: opts },
+    { kind: 'ask', key: 'unconfirmed:b', title: '選択肢 1 つは書けない', options: [{ label: 'はい' }] },
+    { kind: 'ask', key: 'unconfirmed:c', title: '推すのは 1 つまで', options: [{ label: 'A', recommended: true }, { label: 'B', recommended: true }] },
+    { kind: 'ask', key: 'unconfirmed:d', title: '自由に答える問い' },
+  ] });
+  assert.deepEqual(w.items.map(x => x.result), ['created', 'invalid', 'invalid', 'created']);
+  const [a, d] = (await h.ok('clerk/notes/list', { auth })).asks;
+  assert.deepEqual(a.options, opts.map(o => ({ label: o.label, recommended: !!o.recommended })));
+  assert.deepEqual(d.options, []);
+  const answer = body => h.call('mcp/clerk/notes/answer', { serviceWriteKey: WKEY, ...body });
+  // 事務員の鍵では答えを書けない（本人の答えは会話の AI）
+  assert.equal((await clerk('mcp/clerk/notes/answer', { id: a.id, choice: 1 })).error.code, 'service');
+  assert.equal((await answer({ id: a.id, choice: 3 })).error.code, 'badChoice');
+  assert.equal((await answer({ id: a.id })).error.code, 'needAnswer');
+  // 選んだけれど、操作は事務員に任せる → 未済のまま答えが残る
+  let r = await answer({ id: a.id, choice: '別の日に動かす', answer: '来週の同じ時間に' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual([r.note.status, r.note.answer, r.note.answeredBy], ['open', '別の日に動かす：来週の同じ時間に', 'owner']);
+  assert.equal((await cok('mcp/clerk/notes/list', {})).asks.find(x => x.id === a.id).answer, '別の日に動かす：来週の同じ時間に', '事務員が次に起きたとき読める');
+  // その場で済ませた
+  r = await answer({ id: d.id, answer: 'もう LINE で伝えた', close: true });
+  assert.deepEqual([r.note.status, r.note.closedBy], ['done', 'owner']);
+  assert.equal((await answer({ id: d.id, answer: 'もう一度' })).error.code, 'alreadyClosed');
+  // 書き直しでも選択肢は直せる
+  await cok('mcp/clerk/notes/write', { items: [{ kind: 'ask', key: 'unconfirmed:a', title: '明日 17:00 の英語を確定しますか？', options: [{ label: 'はい' }, { label: 'いいえ', recommended: true }] }] });
+  assert.equal((await h.ok('clerk/notes/list', { auth })).asks.find(x => x.id === a.id).options[1].recommended, true);
+});
+
 test('the write key can also write notes (the owner calls the clerk in a conversation)', async () => {
   const { h } = await world();
   const r = await h.call('mcp/clerk/notes/write', { serviceWriteKey: WKEY, items: [{ kind: 'did', title: '会話で頼まれて下書きを保存' }] });
