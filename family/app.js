@@ -12,7 +12,7 @@ import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nex
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261103-shortbars2';
 import { EVENT_KIND, endOf } from '/assets/v2/schedule-view.js?v=20261028-r16b';
-import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261129-inapp';
+import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261129-juku';
 
 // スタッフのプレビュー（#preview=pv2.…）: 本物のログイン（sw2_family）には触れず、このタブだけで使う。書き込みはサーバーが断る
 const PV_KEY = 'sw2_family_preview';
@@ -436,10 +436,10 @@ const MARK = { ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', ng: '<path d="M12 7v6"/
 const lessonsAgreed = n => ({ title: `${n}件の授業を承認しました`, lines: ['予約になりました。ありがとうございます。前日23時まではお休みにできます。'], href: '#schedule', label: '予定を見る' });
 const changeDone = r => { const k = r.request ? r.request.kind : 'move';
   return { href: '#schedule', label: '予定を見る', ...{
-    move: { title: '日時の変更をお願いしました', lines: ['先生から代わりの日時をお知らせします。'] },
-    rest: { title: 'お休みにしました', lines: ['先生にも伝わりました。'] },
-    late: { title: '先生に連絡しました', lines: ['遅れることが先生に伝わりました。'] },
-    cancel: { title: 'キャンセルの連絡を受け付けました', lines: [r.fee ? `キャンセル料 ${yen(r.fee.amount)} は、次の請求に入ります。` : '先生にも伝わりました。'] },
+    move: { title: '日時の変更をお願いしました', lines: ['塾から代わりの日時をお知らせします。'] },
+    rest: { title: 'お休みにしました', lines: ['塾にも伝わりました。'] },
+    late: { title: '遅れる連絡を受け付けました', lines: ['塾に伝わりました。'] },
+    cancel: { title: 'キャンセルの連絡を受け付けました', lines: [r.fee ? `キャンセル料 ${yen(r.fee.amount)} は、次の請求に入ります。` : '塾にも伝わりました。'] },
   }[k] }; };
 function donePage(v) {
   const tail = v.more ? `<p>${esc(v.more)}</p><p><a class="btn primary wide" href="${esc(v.href)}">${esc(v.label)}</a></p>` : `<p class="muted">この画面は閉じて大丈夫です。</p><p><a href="${esc(v.href)}">${esc(v.label)}</a></p>`;
@@ -491,7 +491,7 @@ app.addEventListener('submit', ev => {
     else if (kind === 'gr-upload') {
       const file = el.querySelector('input[type=file]').files[0]; if (!file) return;
       r = await uploadFile(file, v.note || '', meta => call('family/grades/upload', { ...meta, studentId: v.studentId }, store.get()));
-      if (r.ok) { grades = null; showDone({ title: '成績票を送りました', lines: ['先生に届きました。ありがとうございます。'], href: '#learning/grades', label: '成績を見る' }); return; }
+      if (r.ok) { grades = null; showDone({ title: '成績票を送りました', lines: ['塾に届きました。ありがとうございます。'], href: '#learning/grades', label: '成績を見る' }); return; }
       if (r.error && !r.error.code) r.error.code = 'client';
     } else if (kind === 'plan-approve') {
       // 月の計画をまとめて承認する（行ごとの回数は画面で選んだ値）。途中で失敗したら、そこまでの承認は済んでいる
@@ -510,7 +510,7 @@ app.addEventListener('submit', ev => {
       money = null;
       if (r.ok) { showDone({ title: `${monthLabel(el.dataset.month)}の受講計画書を承認しました`, lines: ['ありがとうございます。'], ...await nextAfterConsent() }); return; }
       if (okCount) return say(`${okCount}件は承認できましたが、途中で止まりました: ${r.error.message}`, 'error');
-    } else if (kind === 'event') { r = await call('family/events/add', v, store.get()); if (r.ok) { sched = null; calData = {}; closeSheet(); showDone({ title: '先生に知らせました', lines: ['テスト・行事の予定が先生に伝わりました。'], href: '#schedule', label: '予定を見る' }); return; } }
+    } else if (kind === 'event') { r = await call('family/events/add', v, store.get()); if (r.ok) { sched = null; calData = {}; closeSheet(); showDone({ title: 'テスト・行事を知らせました', lines: ['塾に伝わりました。'], href: '#schedule', label: '予定を見る' }); return; } }
     if (!r) return;
     failed(r);
   });
@@ -574,7 +574,7 @@ app.addEventListener('click', ev => {
       const s = sheetState; const note = (s.note || '').trim(); if (!note) return say('内容を書いてください', 'error');
       const lines=s.refs||[]; let completed=0;
       for (const l of (lines || [])) { r = await call('family/plans/ack', { id: l.id, version: l.version, ack: 'inquiry', note }, store.get()); if (!r.ok) break; completed++; }
-      money = null; if (r && r.ok) { closeSheet(); showDone({ title: 'お問い合わせを送りました', lines: ['先生からお返事します。'], href: '#home', label: 'ホームへ' }); return; }
+      money = null; if (r && r.ok) { closeSheet(); showDone({ title: 'お問い合わせを送りました', lines: ['塾からお返事します。'], href: '#home', label: 'ホームへ' }); return; }
       if(completed){closeSheet();return say(completed+'件は伝えました。残りは再確認してください：'+r.error.message,'error');}
     } else if (a === 'contracts-open') {
       contracts = { loading: true }; render();
@@ -583,7 +583,7 @@ app.addEventListener('click', ev => {
     } else if (a === 'special-agree') { const id = b.dataset.id; if (!specialChecked[id]) return say('内容を確かめて「承認します」に印を付けてください', 'error'); if (!(consentNames[id] || me.guardianName || '').trim()) return say('承認する保護者の氏名を入れてください', 'error'); r = await call('family/specials/agree', { id, agree: true, consenterName: consentNames[id] || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; delete specialChecked[id]; showDone({ title: '特別単価を承認いただきました', lines: ['ありがとうございます。控えは「契約」からいつでも開けます。'], ...await nextAfterConsent() }); return; }
     } else if (a === 'cond-agree') { const id = b.dataset.id; if (!condChecked[id]) return say('内容を確かめて「同意します」に印を付けてください', 'error'); if (!(consentNames[id] || me.guardianName || '').trim()) return say('同意する保護者の氏名を入れてください', 'error'); r = await call('family/conditions/agree', { id, agree: true, consenterName: consentNames[id] || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; delete condChecked[id]; showDone({ title: '個別受講条件書に同意いただきました', lines: ['ありがとうございます。控えは「契約」からいつでも開けます。'], ...await nextAfterConsent() }); return; }
     } else if (a === 'terms-accept') { if (!termsChecked) return say('全文を読んで「同意します」に印を付けてください', 'error'); if (!(consentNames.terms || me.guardianName || '').trim()) return say('同意する保護者の氏名を入れてください', 'error'); r = await call('family/terms/accept', { version: b.dataset.version, agree: true, consenterName: consentNames.terms || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; termsChecked = false; showDone({ title: '共通規約に同意いただきました', lines: ['ありがとうございます。控えは「契約」からいつでも開けます。'], ...await nextAfterConsent() }); return; } }
-    else if (a === 'inv-report') { if (!confirm('振り込んだことを先生に知らせますか？')) return; r = await call('family/invoices/report', { id: b.dataset.id, version: Number(b.dataset.version) }, store.get()); if (r.ok) { closeSheet(); money = null; openedTarget = ''; showDone({ title: '振込のご連絡を受け付けました', lines: ['ありがとうございます。塾で入金を確認すると、お支払いが「入金済み」になり、領収書を開けるようになります。'], href: '#money', label: 'お支払いを見る' }); return; } }
+    else if (a === 'inv-report') { if (!confirm('振り込んだことを塾に知らせますか？')) return; r = await call('family/invoices/report', { id: b.dataset.id, version: Number(b.dataset.version) }, store.get()); if (r.ok) { closeSheet(); money = null; openedTarget = ''; showDone({ title: '振込のご連絡を受け付けました', lines: ['ありがとうございます。塾で入金を確認すると、お支払いが「入金済み」になり、領収書を開けるようになります。'], href: '#money', label: 'お支払いを見る' }); return; } }
     else if (a === 'send-relief') { const s = sheetState; const reason = (s.note || '').trim(); if (!reason) return say('事情を書いてください', 'error'); r = await call('family/fees/relief', { id: b.dataset.id, version: Number(b.dataset.version), reason }, store.get()); if (r.ok) { closeSheet(); money = null; showDone({ title: '申請を受け付けました', lines: ['塾で確認して、お返事をこのページ（お支払い）でお知らせします。'], href: '#money', label: 'お支払いを見る' }); return; } }
     else if (a === 'del-event') { r = await call('family/events/delete', { id: b.dataset.id }, store.get()); if (r.ok) { sched = null; calData = {}; return say('消しました', 'ok'); } }
     else if (a === 'line-code') { r = await call('family/line/code', {}, store.get()); if (r.ok) { lineCode = r; return render(); } }
