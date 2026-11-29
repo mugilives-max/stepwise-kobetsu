@@ -48,7 +48,7 @@ export const notOver = (l, today) => l.date > today || (l.date === today && (!l.
 const openRequest = l => (l.requests || []).find(r => r.status === 'open');
 const statusText = l => {
   const r = openRequest(l);
-  if (r) return [`<span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}">${REQUEST[r.kind]}・先生の返事待ち</span>`];
+  if (r) return [`<span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}">${REQUEST[r.kind]}・塾の返事待ち</span>`];
   const [cls, label] = STATUS[l.status] || ['gray', l.status];
   const t = [];
   // 調整中（相談中・締め切りなし）と確認待ち（「この日程で大丈夫」か締め切りで確定）
@@ -103,7 +103,7 @@ export function lessonSheet(l, state, { names = {}, canRequest = true, canAgree 
   if (canAgree && canRequest && l.status === 'proposed' && l.asked) body += `${l.extraFee ? `<p class="small">受講計画の外の授業です（1回 ${Number(l.extraFee).toLocaleString('ja-JP')}円）。承認すると、この授業料で受講します。</p>` : ''}<div style="margin:0 0 10px"><button class="primary wide" data-action="agree" data-id="${esc(l.id)}" data-version="${l.version}"${busy ? ' disabled' : ''}>承認する</button></div>`;
   const choices = canRequest ? (l.choices || []) : [];
   if (!choices.length) {
-    const why = !canRequest ? '連絡は保護者の方からお願いします。' : ['rested', 'cancelled', 'done'].includes(l.status) ? '' : '授業が始まっているため、先生に直接お知らせください。';
+    const why = !canRequest ? '連絡は保護者の方からお願いします。' : ['rested', 'cancelled', 'done'].includes(l.status) ? '' : '授業が始まっているため、教室に直接お知らせください。';
     if (why) body += `<p class="small muted">${why}</p>`;
     return sheet(esc, title, body, 'close-sheet');
   }
@@ -201,7 +201,7 @@ export function planGroups(plans) {
   const others = plans.filter(l => !asks.includes(l));
   return { asks: groupByMonth(asks), acks: groupByMonth(acks), others };
 }
-export const inquirySheet = (month, note, busy) => sheet(esc, `${monthLabel(month)}の受講計画書について`, `<textarea id="inquiry-note" rows="3" maxlength="500" placeholder="例: 英語は 4 回ではなく 3 回で話していました">${esc(note || '')}</textarea><div class="row" style="margin-top:10px"><button class="primary wide" data-action="send-inquiry" data-month="${esc(month)}"${busy ? ' disabled' : ''}>${busy ? '送っています…' : '先生に伝える'}</button></div>`, 'close-sheet');
+export const inquirySheet = (month, note, busy) => sheet(esc, `${monthLabel(month)}の受講計画書について`, `<textarea id="inquiry-note" rows="3" maxlength="500" placeholder="例: 英語は 4 回ではなく 3 回で話していました">${esc(note || '')}</textarea><div class="row" style="margin-top:10px"><button class="primary wide" data-action="send-inquiry" data-month="${esc(month)}"${busy ? ' disabled' : ''}>${busy ? '送っています…' : '塾に伝える'}</button></div>`, 'close-sheet');
 
 // ---- 共通規約（同意が要るとき） ----
 export function termsCard(terms, { busy = false, checked = false, consenterName = '' } = {}) {

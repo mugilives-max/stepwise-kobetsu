@@ -447,7 +447,7 @@ async function agreeLessons(c, me, b) {
     if (!l || !mine.includes(l.studentId)) fail('notFound', '授業が見つかりません', 404);
     if (Number(p.version) !== Number(l.version) || stageOf(l) !== 'asking') fail('conflict', '日程が変わった授業があります。画面を読み直してください（まだ確定していません）', 409);
     if (c.now >= startMs(l.date, l.start)) fail('started', '始まっている授業が入っています。画面を読み直してください', 409);
-    if ((await c.db.prepare("select 1 from lessonRequests where lessonId = ? and status = 'open'").bind(l.id).first())) fail('hasRequest', '連絡を出している授業が入っています。先生の返事をお待ちください', 409);
+    if ((await c.db.prepare("select 1 from lessonRequests where lessonId = ? and status = 'open'").bind(l.id).first())) fail('hasRequest', '連絡を出している授業が入っています。塾の返事をお待ちください', 409);
     rows.push(l);
   }
   const who = String(me.guardianName || '').slice(0, 60);
