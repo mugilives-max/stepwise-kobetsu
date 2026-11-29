@@ -75,11 +75,14 @@ function studentInputs(esc, s) {
 export const familyBar = () => detail && detail.name ? { title: contractorOf(detail), sub: '契約者', right: '' } : { title: '契約者', sub: '', right: '' };
 // 契約者のページのタブ（2026-11-04 本人「各契約者のページの中にタブを作って、その中に『契約』を設置」）
 const FAM_TABS = [['basic', '契約者'], ['contracts', '契約書'], ['billing', '請求']]; // 請求（月謝の内訳・入金）は 2026-11-27 本人。名前も同じ日に「基本情報→契約者」「契約→契約書」
-function lineRow(ctx, f, row) {
+// まだ家族とつながっていない LINE（友だち追加した人・招かれたグループ）を、名前を見て代表がつなぐ（2026-11-29 本人「保護者ページで番号を出すのは…保護者の手間」）
+function lineRow(ctx, f, row, cell) {
   if (!lineAll) { lineAll = { loading: true }; ctx.call('admin/line/list').then(r => { lineAll = r.ok ? r : { ready: false, contacts: [] }; ctx.render(); }); }
   if (lineAll.loading || !lineAll.ready) return '';
   const mine = lineAll.contacts.filter(c => c.familyId === f.id && c.status === 'linked');
-  return row('LINE', mine.length ? mine.map(c => `${c.kind === 'group' ? 'グループ' : '個人'}：${ctx.esc(c.displayName || '名前なし')}`).join('<br>') : 'つながっていません');
+  const free = f.status === 'active' ? lineAll.contacts.filter(c => c.status === 'pending') : [];
+  const pick = free.length ? `<select id="ln-pick" aria-label="つなぐ LINE">${free.map(c => `<option value="${ctx.esc(c.id)}">${c.kind === 'group' ? 'グループ' : '個人'}：${ctx.esc(c.displayName || '名前なし')}</option>`).join('')}</select><button class="small-btn" data-action="ln-link"${ctx.dis()}>この家族とつなぐ</button>` : '';
+  return row('LINE', cell(mine.length ? mine.map(c => `${c.kind === 'group' ? 'グループ' : '個人'}：${ctx.esc(c.displayName || '名前なし')}`).join('<br>') : 'つながっていません', pick));
 }
 export function familyDetailPage(ctx, id, tab = 'basic', kind = '') {
   const { esc } = ctx;
@@ -97,7 +100,7 @@ export function familyDetailPage(ctx, id, tab = 'basic', kind = '') {
   const invite = f.email && f.status !== 'stopped' && !f.hasPassword ? `<button class="small-btn" data-action="fam-invite"${ctx.dis()}>招待を送る</button>` : ''; // 登録済みの家族には出さない（パスワードを忘れたらログイン画面から。2026-11-04 本人）
   h += `<div class="sec-title">契約者</div><table class="grid-table"><tbody>${row('氏名', esc(f.guardianName || ''))}${row('メール', esc(f.email || ''))}${row('電話', esc(f.phone || ''))}${row('住所', esc(f.address || ''))}`
     + row('保護者ページ', cell(f.status === 'stopped' ? '止めています（メールも届きません）' : f.hasPassword ? '登録済み' : 'まだ登録していません', `<button class="small-btn" data-action="pv-open" data-kind="family" data-id="${esc(f.id)}">↗ プレビュー</button>${invite}`))
-    + lineRow(ctx, f, row)
+    + lineRow(ctx, f, row, cell)
     + `${row('メモ', esc(f.note || ''))}</tbody></table><p style="margin-top:10px"><button data-action="fam-sheet" data-mode="family" data-id="${esc(f.id)}"${ctx.dis()}>契約者の情報を直す</button></p>`;
   h += `<div class="sec-title">契約している生徒 <span class="count gray">${f.students.length}</span></div><div class="group">` + f.students.map(s => rowButton(esc, 'fam-sheet', { mode: 'student', id: s.id }, `${esc(s.name)} ${tag(STUDENT_STATUS[s.status])}${s.testOnly ? '<span class="tag gray">テスト</span>' : ''}`,
     `${[s.grade, s.school, MODE[s.deliveryMode || '']].filter(Boolean).map(esc).join('・')}${s.grade || s.school || MODE[s.deliveryMode || ''] ? '・' : ''}${yen((Number(s.baseFee90 || 0) || Number(s.baseRate30 || 0) * 3))}（90分）・${condStatus(s.condition)}`)).join('') + '</div>';
@@ -341,7 +344,12 @@ export async function familiesClick(ctx, a, b) {
     if (r.ok) { famSheet = null; detail = null; ctx.say('特別単価を終えました', 'ok'); return true; }
     if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error'); return true;
   }
-  if (a === 'fam-invite') {
+  if (a === 'ln-link') {
+    const sel = document.getElementById('ln-pick'), c = lineAll && lineAll.contacts ? lineAll.contacts.find(x => x.id === (sel && sel.value)) : null; if (!c) return true;
+    if (!confirm(`${c.kind === 'group' ? 'グループ' : '個人'}の LINE「${c.displayName || '名前なし'}」を、${contractorOf(detail)}さんの家族とつなぎますか？\n\nつなぐと、この家族へのお知らせ（日程・前日のお知らせ・請求など）がこの LINE に届くようになります。つながったことを知らせる 1 通をこの LINE に送ります。`)) return true;
+    r = await ctx.call('admin/line/link', { contactId: c.id, familyId: detail.id });
+    if (r.ok) { lineAll = null; detail = null; ctx.say(r.notified ? 'LINE とつなぎました。つながったことを LINE で知らせました' : 'LINE とつなぎました（切り替え前のため、知らせは送っていません）'); return true; }
+  } else if (a === 'fam-invite') {
     if (!confirm(`${detail.email} に保護者ページの招待メールを送りますか？`)) return true;
     r = await ctx.call('admin/families/invite', { id: detail.id });
     if (r.ok) { shown = { text: r.mailHeld ? '招待のリンクを作りました。切り替え前のため、メールは送っていません（7日有効・1回だけ）。' : '招待のメールを送りました。届かないときは、このリンクを LINE などで渡してください（7日有効・1回だけ）。', url: r.inviteUrl }; ctx.say(''); return true; }
