@@ -20,7 +20,9 @@
     // 書き込みの正本。"worker" にすると Worker が台帳を書く。空なら今までどおり Apps Script
     "WRITE_MODE": "worker",
     // MCP からの書き込み（/v2/mcp/…）の範囲。"all" で全生徒、それ以外はテスト用の生徒だけ。2026-10-13 本人の承認で all（【テスト】の生徒で本番の一回りを確かめたあと）
-    "V2_SERVICE_WRITE_SCOPE": "all"
+    "V2_SERVICE_WRITE_SCOPE": "all",
+    // 塾の公式 LINE の ID（友だち追加のリンク。docs/LINE.md 4 章）。保護者に見せるのは LINE_FAMILY_OPEN = "1" にしてから
+    "LINE_OA_ID": "@500fulcf"
   },
   "d1_databases": [
     {
