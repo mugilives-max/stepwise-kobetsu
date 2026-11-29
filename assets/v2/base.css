@@ -1311,3 +1311,11 @@ body.focus .post-slot { display: none; }
   ::view-transition-group(sidenav), ::view-transition-old(sidenav), ::view-transition-new(sidenav) { animation: none; }
   /* 画面の名前は本文と一緒に動く */
 }
+/* LINE とつないだ結果の画面（family/app.js の linkDonePage。それだけを主題に） */
+.ll-done { text-align: center; padding: 48px 8px 24px; }
+.ll-done h1 { margin: 16px 0 8px; }
+.ll-done p { margin: 8px 0; }
+.ll-mark { width: 64px; height: 64px; border-radius: 50%; margin: 0 auto; display: grid; place-items: center; }
+.ll-mark svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ll-mark.ok { background: var(--ok-soft); color: var(--ok); }
+.ll-mark.ng { background: var(--danger-soft); color: var(--danger); }
