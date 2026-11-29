@@ -24,7 +24,9 @@
     // 塾の公式 LINE の ID（友だち追加のリンク。docs/LINE.md 4 章）。保護者に見せるのは LINE_FAMILY_OPEN = "1" にしてから
     "LINE_OA_ID": "@500fulcf",
     // 全体に開く前に先に案内する家族（家族 ID をカンマ区切り。docs/LINE.md 4 章）。2026-11-29 から 1 家族
-    "LINE_FAMILY_OPEN_IDS": ""
+    "LINE_FAMILY_OPEN_IDS": "",
+    // 友だち追加した人に、Stepwise が専用リンクつきのあいさつを返す（docs/LINE.md 3 章）。"1" にする前に、公式アカウントのあいさつメッセージを止める（2 通にしない）
+    "LINE_FOLLOW_LINK": ""
   },
   "d1_databases": [
     {

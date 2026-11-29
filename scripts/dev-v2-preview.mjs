@@ -20,7 +20,13 @@ if (process.env.V2_SERVICE_KEY) h.env.V2_SERVICE_KEY = process.env.V2_SERVICE_KE
 if (process.env.V2_SERVICE_WRITE_KEY) h.env.V2_SERVICE_WRITE_KEY = process.env.V2_SERVICE_WRITE_KEY; // MCP の書き込みの鍵を試すとき（mcp/ の道だけ）
 if (process.env.V2_CLERK_KEY) h.env.V2_CLERK_KEY = process.env.V2_CLERK_KEY; // 事務員の鍵を試すとき（docs/CLERK.md 6 章）
 if (process.env.V2_SERVICE_WRITE_SCOPE) h.env.V2_SERVICE_WRITE_SCOPE = process.env.V2_SERVICE_WRITE_SCOPE;
-for (const k of ['LINE_CHANNEL_SECRET', 'LINE_CHANNEL_ACCESS_TOKEN', 'LINE_OA_ID', 'LINE_FAMILY_OPEN']) if (process.env[k]) h.env[k] = process.env[k]; // 公式 LINE を試すとき（docs/LINE.md。LINE の API には届かない値で）
+for (const k of ['LINE_CHANNEL_SECRET', 'LINE_CHANNEL_ACCESS_TOKEN', 'LINE_OA_ID', 'LINE_FAMILY_OPEN', 'LINE_FOLLOW_LINK']) if (process.env[k]) h.env[k] = process.env[k]; // 公式 LINE を試すとき（docs/LINE.md。LINE の API には届かない値で）
+// 公式 LINE を試すときは LINE の API に出さず、送るはずの文をこの画面に出す（返事・送信の文と、名前の問い合わせには架空の名前を返す）
+if (process.env.LINE_CHANNEL_ACCESS_TOKEN) { const real = globalThis.fetch; globalThis.fetch = async (url, init = {}) => {
+  if (!String(url).startsWith('https://api.line.me/')) return real(url, init);
+  if (init.body) console.log('[LINE]', String(url).replace('https://api.line.me/v2/bot/', ''), JSON.stringify(JSON.parse(init.body).messages || '').slice(0, 2000));
+  return new Response(JSON.stringify(String(url).includes('/profile/') ? { displayName: '架空 花子（LINE）' } : String(url).includes('/summary') ? { groupName: '架空家と塾' } : {}), { headers: { 'content-type': 'application/json' } });
+}; }
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   h.clock = Date.now();

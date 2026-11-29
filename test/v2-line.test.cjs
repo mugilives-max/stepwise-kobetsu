@@ -334,3 +334,43 @@ test('the owner links a followed LINE to a family by name; the parent only adds 
   await hook([{ type: 'unfollow', source: { type: 'user', userId: 'U8' } }]);
   assert.equal((await h.call('admin/line/link', { auth, contactId: c2.id, familyId: fam.id })).error.code, 'badStatus');
 });
+
+// 保護者が自分でつなぐ（専用リンク。2026-11-29 本人「作る」）：友だち追加 → Stepwise があいさつと専用リンク → ログインして開くとつながる
+test('self-service: following gets a welcome with a personal link; opening it while signed in links that LINE to the family', async () => {
+  const { h, auth, fam, fauth, sent, hook } = await world({ open: false });
+  h.db2._sqlite.prepare('update families set testOnly = 0 where id = ?').run(fam.id);
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  const replies = () => sent.filter(x => x.url.endsWith('/message/reply'));
+  // 切り替える前（LINE_FOLLOW_LINK なし）は返さない（公式アカウントのあいさつメッセージだけ）
+  await hook([{ type: 'follow', replyToken: 'r0', source: { type: 'user', userId: 'U5' } }]);
+  assert.equal(replies().length, 0);
+  h.env.LINE_FOLLOW_LINK = '1';
+  await hook([{ type: 'follow', replyToken: 'r1', source: { type: 'user', userId: 'U6' } }]);
+  const text = replies().at(-1).body.messages[0].text;
+  assert.match(text, /^ステップワイズ個別指導です。[\s\S]*在籍中の保護者の方は[\s\S]*体験・ご相談の方は/);
+  const token = text.match(/#line-link=([0-9a-f]+)/)[1];
+  assert.equal(h.rows('select count(*) n from lineClaims where tokenHash = ?', token)[0].n, 0, '鍵そのものは残さない');
+  assert.equal((await h.call('family/line/claim', { auth: fauth, token: 'f'.repeat(48) })).error.code, 'badLink');
+  const before = sent.length;
+  const r = await h.ok('family/line/claim', { auth: fauth, token });
+  assert.equal(r.displayName, '青木 花子');
+  const push = sent.slice(before).filter(x => x.url.endsWith('/message/push'));
+  assert.deepEqual(push.map(x => x.body.to), ['U6']);
+  assert.match(push[0].body.messages[0].text, /受け取れるようになりました/);
+  assert.equal((await h.ok('admin/line/via', { auth, familyId: fam.id })).notifyVia, 'LINE（青木 花子）');
+  assert.equal((await h.call('family/line/claim', { auth: fauth, token })).error.code, 'badLink', '1 回だけ');
+  // つながった LINE が友だち追加し直しても、あいさつ（リンク）は返さない
+  const n = replies().length;
+  await hook([{ type: 'follow', replyToken: 'r2', source: { type: 'user', userId: 'U6' } }]);
+  assert.equal(replies().length, n);
+  // 期限切れ → 「リンク」で出し直す。ほかの文は残すだけ
+  await hook([{ type: 'follow', replyToken: 'r3', source: { type: 'user', userId: 'U9' } }]);
+  const old = replies().at(-1).body.messages[0].text.match(/#line-link=([0-9a-f]+)/)[1];
+  h.clock += 8 * 86400e3;
+  assert.equal((await h.call('family/line/claim', { auth: fauth, token: old })).error.code, 'badLink');
+  assert.deepEqual((await hook([{ type: 'message', replyToken: 'r4', source: { type: 'user', userId: 'U9' }, message: { type: 'text', text: 'リンク' } }])).handled, ['claimLink']);
+  const again = replies().at(-1).body.messages[0].text.match(/#line-link=([0-9a-f]+)/)[1];
+  assert.notEqual(again, old);
+  await h.ok('family/line/claim', { auth: fauth, token: again });
+  assert.equal(h.rows("select count(*) n from lineContacts where familyId = ? and status = 'linked'", fam.id)[0].n, 2);
+});
