@@ -433,8 +433,25 @@ async function claimLine() {
   render();
 }
 const MARK = { ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', ng: '<path d="M12 7v6"/><path d="M12 16.5v.5"/>' };
+const lessonsAgreed = n => ({ title: `${n}件の授業を承認しました`, lines: ['予約になりました。ありがとうございます。前日23時まではお休みにできます。'], href: '#schedule', label: '予定を見る' });
+const changeDone = r => { const k = r.request ? r.request.kind : 'move';
+  return { href: '#schedule', label: '予定を見る', ...{
+    move: { title: '日時の変更をお願いしました', lines: ['先生から代わりの日時をお知らせします。'] },
+    rest: { title: 'お休みにしました', lines: ['先生にも伝わりました。'] },
+    late: { title: '先生に連絡しました', lines: ['遅れることが先生に伝わりました。'] },
+    cancel: { title: 'キャンセルの連絡を受け付けました', lines: [r.fee ? `キャンセル料 ${yen(r.fee.amount)} は、次の請求に入ります。` : '先生にも伝わりました。'] },
+  }[k] }; };
 function donePage(v) {
-  return `<div class="ll-done" role="status"><div class="ll-mark ok"><svg viewBox="0 0 24 24" aria-hidden="true">${MARK.ok}</svg></div><h1>${esc(v.title)}</h1>${v.lines.map(t => `<p>${esc(t)}</p>`).join('')}<p class="muted">この画面は閉じて大丈夫です。</p><p><a href="${esc(v.href)}">${esc(v.label)}</a></p></div>`;
+  const tail = v.more ? `<p>${esc(v.more)}</p><p><a class="btn primary wide" href="${esc(v.href)}">${esc(v.label)}</a></p>` : `<p class="muted">この画面は閉じて大丈夫です。</p><p><a href="${esc(v.href)}">${esc(v.label)}</a></p>`;
+  return `<div class="ll-done" role="status"><div class="ll-mark ok"><svg viewBox="0 0 24 24" aria-hidden="true">${MARK.ok}</svg></div><h1>${esc(v.title)}</h1>${v.lines.map(t => `<p>${esc(t)}</p>`).join('')}${tail}</div>`;
+}
+// 同意・承認のあと：まだお願いが残っていれば「続けて」へ、なければホームへ（読み直して決める）
+async function nextAfterConsent() {
+  const r = await call('family/money', {}, store.get()); money = r.ok ? r : null;
+  if (!money) return { href: '#home', label: 'ホームへ' };
+  if ((money.terms && money.terms.needs) || (money.conditions?.items || []).some(x => x.needs) || (money.specials?.items || []).some(x => x.status === 'proposed')) return { href: '#agree', label: '続けて同意のお願いを見る', more: 'ほかにも同意をお願いしているものがあります。' };
+  if (planGroups(money.plans).asks.length) return { href: '#plan', label: '続けて受講計画書を見る', more: '受講計画書の承認もお願いしています。' };
+  return { href: '#home', label: 'ホームへ' };
 }
 function linkDonePage() {
   if (linkView === 'working') return '<div class="ll-done"><p class="muted">LINE とつないでいます…</p></div>';
@@ -474,7 +491,7 @@ app.addEventListener('submit', ev => {
     else if (kind === 'gr-upload') {
       const file = el.querySelector('input[type=file]').files[0]; if (!file) return;
       r = await uploadFile(file, v.note || '', meta => call('family/grades/upload', { ...meta, studentId: v.studentId }, store.get()));
-      if (r.ok) { grades = null; return say('成績票を送りました', 'ok'); }
+      if (r.ok) { grades = null; showDone({ title: '成績票を送りました', lines: ['先生に届きました。ありがとうございます。'], href: '#learning/grades', label: '成績を見る' }); return; }
       if (r.error && !r.error.code) r.error.code = 'client';
     } else if (kind === 'plan-approve') {
       // 月の計画をまとめて承認する（行ごとの回数は画面で選んだ値）。途中で失敗したら、そこまでの承認は済んでいる
@@ -491,9 +508,9 @@ app.addEventListener('submit', ev => {
         if (!r.ok) break; okCount++; delete planCounts[l.id];
       }
       money = null;
-      if (r.ok) return say(`${monthLabel(el.dataset.month)}の受講計画書を承認しました`, 'ok');
+      if (r.ok) { showDone({ title: `${monthLabel(el.dataset.month)}の受講計画書を承認しました`, lines: ['ありがとうございます。'], ...await nextAfterConsent() }); return; }
       if (okCount) return say(`${okCount}件は承認できましたが、途中で止まりました: ${r.error.message}`, 'error');
-    } else if (kind === 'event') { r = await call('family/events/add', v, store.get()); if (r.ok) { sched = null; calData = {}; closeSheet(); return say('先生に知らせました', 'ok'); } }
+    } else if (kind === 'event') { r = await call('family/events/add', v, store.get()); if (r.ok) { sched = null; calData = {}; closeSheet(); showDone({ title: '先生に知らせました', lines: ['テスト・行事の予定が先生に伝わりました。'], href: '#schedule', label: '予定を見る' }); return; } }
     if (!r) return;
     failed(r);
   });
@@ -534,38 +551,38 @@ app.addEventListener('click', ev => {
       if (!confirm(`${ok.length}件をこの日時で承認します（予約になります。前日23時まではお休みにできます）。` + (off.length ? `
 選ばなかった${off.length}件は、承認待ちのまま残ります。` : '') + overText(ok))) return;
       r = await call('family/lessons/agree', { lessons: ok.map(l => ({ id: l.id, version: l.version })) }, store.get());
-      if (r.ok) { askOn.clear(); closeSheet(); sched = null; calData = {}; return say(`${r.decided}件を承認しました。ありがとうございます`, 'ok'); }
+      if (r.ok) { askOn.clear(); closeSheet(); sched = null; calData = {}; showDone(lessonsAgreed(r.decided)); return; }
     } else if (a === 'agree' || a === 'agree-all') {
       // 画面で見ている確認待ち（id と版）をそのまま送る。見ていたものと違えば、サーバーは何も確定しない
       const list = a === 'agree' ? [{id:b.dataset.id,version:Number(b.dataset.version)}] : JSON.parse(b.dataset.refs || '[]');
       if (!list.length) return;
       if (!confirm(`${list.length === 1 ? 'この授業' : list.length + '件の授業'}をこの日時で承認しますか？（予約になります。前日23時まではお休みにできます）` + overText(list.map(x => ((sched && sched.lessons) || []).find(l => l.id === x.id))))) return;
       r = await call('family/lessons/agree', { lessons: list.map(l => ({ id: l.id, version: l.version })) }, store.get());
-      if (r.ok) { closeSheet(); sched = null; calData = {}; return say(`${r.decided}件を承認しました。ありがとうございます`, 'ok'); }
+      if (r.ok) { closeSheet(); sched = null; calData = {}; showDone(lessonsAgreed(r.decided)); return; }
     } else if (a === 'send-change') {
       const s = sheetState; if (!s || s.kind !== 'lesson' || !s.pick) return;
       r = await call('family/lessons/request', { lessonId: s.id, kind: s.pick, note: (s.note || '').trim() }, store.get());
-      if (r.ok) { closeSheet(); sched = null; calData = {}; return say({ move: '日時の変更をお願いしました', rest: 'お休みにしました', late: '先生に連絡しました', cancel: 'キャンセルの連絡を受け付けました' + (r.fee ? `（キャンセル料 ${yen(r.fee.amount)}）` : '') }[r.request ? r.request.kind : 'move'], 'ok'); }
-    } else if (a === 'withdraw') { if (!confirm('この連絡を取り下げますか？')) return; r = await call('family/lessons/withdraw', { requestId: b.dataset.id }, store.get()); if (r.ok) { closeSheet(); sched = null; calData = {}; return say('連絡を取り下げました', 'ok'); } }
+      if (r.ok) { closeSheet(); sched = null; calData = {}; showDone(changeDone(r)); return; }
+    } else if (a === 'withdraw') { if (!confirm('この連絡を取り下げますか？')) return; r = await call('family/lessons/withdraw', { requestId: b.dataset.id }, store.get()); if (r.ok) { closeSheet(); sched = null; calData = {}; showDone({ title: '連絡を取り下げました', lines: ['この授業は、もとの予定のままです。'], href: '#schedule', label: '予定を見る' }); return; } }
     else if (a === 'hw-done' || a === 'hw-undo') { r = await call('family/homework/report', { id: b.dataset.id, undo: a === 'hw-undo' }, store.get()); if (r.ok) { learning = null; return say(a === 'hw-done' ? 'できたと先生に知らせました' : '取り消しました', 'ok'); } }
     else if (a === 'plan-ack-month') {
       const lines=JSON.parse(b.dataset.refs||'[]'); let completed=0;
       for (const l of (lines || [])) { r = await call('family/plans/ack', { id: l.id, version: l.version, ack: 'confirmed' }, store.get()); if (!r.ok) break; completed++; }
-      money = null; if (r && r.ok) return say('確認しました', 'ok');
+      money = null; if (r && r.ok) { showDone({ title: '受講計画書を確認しました', lines: ['ありがとうございます。'], href: '#home', label: 'ホームへ' }); return; }
       if(completed)return say(completed+'件は確認できました。残りは再確認してください：'+r.error.message,'error');
     } else if (a === 'send-inquiry') {
       const s = sheetState; const note = (s.note || '').trim(); if (!note) return say('内容を書いてください', 'error');
       const lines=s.refs||[]; let completed=0;
       for (const l of (lines || [])) { r = await call('family/plans/ack', { id: l.id, version: l.version, ack: 'inquiry', note }, store.get()); if (!r.ok) break; completed++; }
-      money = null; if (r && r.ok) { closeSheet(); return say('先生に伝えました', 'ok'); }
+      money = null; if (r && r.ok) { closeSheet(); showDone({ title: 'お問い合わせを送りました', lines: ['先生からお返事します。'], href: '#home', label: 'ホームへ' }); return; }
       if(completed){closeSheet();return say(completed+'件は伝えました。残りは再確認してください：'+r.error.message,'error');}
     } else if (a === 'contracts-open') {
       contracts = { loading: true }; render();
       const result = await call('family/contracts', {}, store.get());
       contracts = result.ok ? result : { error: result.error.message };
-    } else if (a === 'special-agree') { const id = b.dataset.id; if (!specialChecked[id]) return say('内容を確かめて「承認します」に印を付けてください', 'error'); if (!(consentNames[id] || me.guardianName || '').trim()) return say('承認する保護者の氏名を入れてください', 'error'); r = await call('family/specials/agree', { id, agree: true, consenterName: consentNames[id] || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; delete specialChecked[id]; return say('特別単価を承認いただきました。ありがとうございます', 'ok'); }
-    } else if (a === 'cond-agree') { const id = b.dataset.id; if (!condChecked[id]) return say('内容を確かめて「同意します」に印を付けてください', 'error'); if (!(consentNames[id] || me.guardianName || '').trim()) return say('同意する保護者の氏名を入れてください', 'error'); r = await call('family/conditions/agree', { id, agree: true, consenterName: consentNames[id] || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; delete condChecked[id]; return say('個別受講条件書に同意いただきました。ありがとうございます', 'ok'); }
-    } else if (a === 'terms-accept') { if (!termsChecked) return say('全文を読んで「同意します」に印を付けてください', 'error'); if (!(consentNames.terms || me.guardianName || '').trim()) return say('同意する保護者の氏名を入れてください', 'error'); r = await call('family/terms/accept', { version: b.dataset.version, agree: true, consenterName: consentNames.terms || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; termsChecked = false; return say('共通規約に同意いただきました。ありがとうございます', 'ok'); } }
+    } else if (a === 'special-agree') { const id = b.dataset.id; if (!specialChecked[id]) return say('内容を確かめて「承認します」に印を付けてください', 'error'); if (!(consentNames[id] || me.guardianName || '').trim()) return say('承認する保護者の氏名を入れてください', 'error'); r = await call('family/specials/agree', { id, agree: true, consenterName: consentNames[id] || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; delete specialChecked[id]; showDone({ title: '特別単価を承認いただきました', lines: ['ありがとうございます。控えは「契約」からいつでも開けます。'], ...await nextAfterConsent() }); return; }
+    } else if (a === 'cond-agree') { const id = b.dataset.id; if (!condChecked[id]) return say('内容を確かめて「同意します」に印を付けてください', 'error'); if (!(consentNames[id] || me.guardianName || '').trim()) return say('同意する保護者の氏名を入れてください', 'error'); r = await call('family/conditions/agree', { id, agree: true, consenterName: consentNames[id] || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; delete condChecked[id]; showDone({ title: '個別受講条件書に同意いただきました', lines: ['ありがとうございます。控えは「契約」からいつでも開けます。'], ...await nextAfterConsent() }); return; }
+    } else if (a === 'terms-accept') { if (!termsChecked) return say('全文を読んで「同意します」に印を付けてください', 'error'); if (!(consentNames.terms || me.guardianName || '').trim()) return say('同意する保護者の氏名を入れてください', 'error'); r = await call('family/terms/accept', { version: b.dataset.version, agree: true, consenterName: consentNames.terms || me.guardianName }, store.get()); if (r.ok) { money = contracts = null; termsChecked = false; showDone({ title: '共通規約に同意いただきました', lines: ['ありがとうございます。控えは「契約」からいつでも開けます。'], ...await nextAfterConsent() }); return; } }
     else if (a === 'inv-report') { if (!confirm('振り込んだことを先生に知らせますか？')) return; r = await call('family/invoices/report', { id: b.dataset.id, version: Number(b.dataset.version) }, store.get()); if (r.ok) { closeSheet(); money = null; openedTarget = ''; showDone({ title: '振込のご連絡を受け付けました', lines: ['ありがとうございます。塾で入金を確認すると、お支払いが「入金済み」になり、領収書を開けるようになります。'], href: '#money', label: 'お支払いを見る' }); return; } }
     else if (a === 'send-relief') { const s = sheetState; const reason = (s.note || '').trim(); if (!reason) return say('事情を書いてください', 'error'); r = await call('family/fees/relief', { id: b.dataset.id, version: Number(b.dataset.version), reason }, store.get()); if (r.ok) { closeSheet(); money = null; showDone({ title: '申請を受け付けました', lines: ['塾で確認して、お返事をこのページ（お支払い）でお知らせします。'], href: '#money', label: 'お支払いを見る' }); return; } }
     else if (a === 'del-event') { r = await call('family/events/delete', { id: b.dataset.id }, store.get()); if (r.ok) { sched = null; calData = {}; return say('消しました', 'ok'); } }
@@ -579,6 +596,7 @@ wireSheets(app);
 // 画面の移り変わり: ふわっと入れ替える（対応しているブラウザだけ。「視差効果を減らす」では付けない）
 // 画面に戻ってきたとき: ホームなら描き直す（開いたまま授業が終わったとき、次の授業に移すため）。入力中・下から出る画面を開いているときはそのまま
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || !sched || sched.error || route().page !== 'home' || document.querySelector('.bsheet, .panel.open') || app.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return; render(); });
+app.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('.ll-done a'); if (a && a.getAttribute('href') === location.hash) { ev.preventDefault(); doneView = null; if (linkView !== 'working') linkView = null; render(); } });
 window.addEventListener('hashchange', () => {
   if (takeLink()) { say(''); closeSheet(); render(); if (me) claimLine(); return; }
   if (linkView && linkView !== 'working') linkView = null; // ほかの画面へ移ったら結果の画面を閉じる

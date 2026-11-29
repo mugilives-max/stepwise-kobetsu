@@ -1322,3 +1322,4 @@ body.focus .post-slot { display: none; }
 /* 1 件の請求のページ（portal-ui.js の invoicePage） */
 .inv-page h2 { margin: 12px 0 8px; }
 .inv-page .inv-total { margin: 8px 0 12px; }
+.ll-done a.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--white); font-weight: 700; margin-top: 8px; }
