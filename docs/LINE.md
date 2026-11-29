@@ -15,7 +15,7 @@
 
 | 段 | 中身 | 状態 |
 |---|---|---|
-| 0 用意 | 公式アカウントと Messaging API のチャネルを作る。鍵を Worker の秘密に入れる | 本人（Kura の手順書 #115） |
+| 0 用意 | 公式アカウントと Messaging API のチャネルを作る。鍵を Worker の秘密に入れる | 2026-11-29 済み（前からあるアカウント @500fulcf を使う。本番で本人の LINE をテスト用の家族に結びつけて確かめた） |
 | 1 つなぐ | 受け口（Webhook）と、家族と LINE の結びつけ。代表の画面に結びついた LINE を出す | 2026-11-29 に作った（この文書の 3〜5 章） |
 | 2 押して送る | 日程の連絡を LINE で。代表の画面で誰に何が届くかを見てから押す。つながった家族はメールを止める | まだ |
 | 3 型を増やす | 授業の前日の知らせ（グループへ）、請求のお知らせ | まだ |
@@ -28,7 +28,8 @@
 3. Stepwise が番号を確かめ、その LINE（userId）を家族と結びつけ、Reply API で「受け取れるようになりました」と返す（Reply API は通数に数えない）。
 4. グループで受け取る家族は、本人がそのグループに公式アカウントを招き、保護者ページの番号をグループに送る。グループ（groupId）が家族と結びつく（グループの中の 1 人ではない）。
 
-- 番号でない文には返事をしない。保護者からの連絡は、代表が LINE Official Account Manager のチャットで読む（応答設定でチャットを入れ、自動の応答メッセージは切る）。
+- 友だち追加には Stepwise は返事をしない。あいさつは公式アカウントのあいさつメッセージ 1 通で、在籍の保護者（番号を送る）と体験・相談の方（このトークで連絡）の両方に向ける（2026-11-29 本人）。グループに招かれたときだけ、Stepwise が番号の案内を返す。
+- 番号でない文には返事をしない。保護者からの連絡は、代表が LINE Official Account Manager のチャットで読む（応答設定でチャットを入れ、自動の応答メッセージは使わない。2026-11-29 本人「今のまま代表がチャットで読む」）。
 - ブロック・グループからの退出は `left`、保護者か代表が外すと `unlinked`。もう一度番号を送れば結びつけ直せる。
 - 表 `lineContacts`（kind user / group・lineId・familyId・displayName・status）、`lineLinkCodes`（番号・期限・使った日）。
 - 道：`line/webhook`（署名 `X-Line-Signature` を `LINE_CHANNEL_SECRET` の HMAC-SHA256 で確かめる。違えば 401、鍵が無ければ 503）・`family/line`・`family/line/code`・`family/line/unlink`・`admin/line/list`・`admin/line/unlink`。
@@ -40,7 +41,7 @@
 |---|---|---|
 | `LINE_CHANNEL_SECRET` | 秘密（`wrangler secret put`） | チャネルシークレット。LINE Developers のチャネルの「チャネル基本設定」 |
 | `LINE_CHANNEL_ACCESS_TOKEN` | 秘密 | チャネルアクセストークン（長期）。「Messaging API 設定」で発行 |
-| `LINE_OA_ID` | vars | 公式アカウントの ID（`@` で始まる）。友だち追加のリンクに使う |
+| `LINE_OA_ID` | vars | 公式アカウントの ID（`@500fulcf`）。友だち追加のリンクに使う |
 | `LINE_FAMILY_OPEN` | vars | `1` で保護者ページに「LINE でお知らせを受け取る」を出す。それまではテスト用の家族（testOnly）にだけ出る |
 
 秘密は本人が入れる（AI は値を見ない・書かない）：

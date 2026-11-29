@@ -41,7 +41,7 @@ test('linking: follow gets the greeting, a 6-digit code from the family page lin
   const page = await h.ok('family/line', { auth: fauth });
   assert.deepEqual([page.open, page.contacts.length, page.addUrl], [true, 0, 'https://line.me/R/ti/p/%40000test']);
   await hook([{ type: 'follow', replyToken: 'r1', source: { type: 'user', userId: 'U1' } }]);
-  assert.match(sent.at(-1).body.messages[0].text, /6 けたの番号/);
+  assert.equal(sent.length, 0, '友だち追加には返さない（公式アカウントのあいさつメッセージが出る）');
   const { code } = await h.ok('family/line/code', { auth: fauth });
   assert.match(code, /^\d{6}$/);
   // 番号でない文には返事をしない
