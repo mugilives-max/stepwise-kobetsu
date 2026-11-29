@@ -134,12 +134,14 @@ export async function familyNotice(c, studentId, subject, text, page = 'money', 
   if (!s || s.status !== 'active') return false;
   // LINE でつながった保護者がいれば、その型は LINE で送り、メールは止める（docs/LINE.md 段 2。cf/v2/line-send.mjs）
   // 承諾の控え（extra.alsoLine）は LINE とメールの両方に送る（契約の書面を渡したしるしをメールにも残す）
-  const { alsoLine, ...mailExtra } = extra; extra = mailExtra;
+  // lineOnly: LINE でつながっていなければ何も送らない（メールを増やさない知らせ。入金確認）
+  const { alsoLine, lineOnly, ...mailExtra } = extra; extra = mailExtra;
   const line = (notice && LINE_TYPES.has(notice.type)) || alsoLine ? await lineRecipients(c, s.familyId) : [];
   if (line.length) {
     c.effects.push({ kind: 'line', to: line.map(x => x.lineId), names: line.map(x => x.displayName), familyId: s.familyId, text: '【ステップワイズ】' + subject + '\n' + text + '\n\n確認する：\n' + FAMILY_URL + (page ? '#' + page : ''), notice: alsoLine ? null : notice, audience: 'family', held: !(await isLive(c)) });
     if (!alsoLine) return true;
   }
+  if (lineOnly) return false;
   if (!s.email) return line.length > 0;
   c.effects.push({ kind: 'mail', to: s.email, name: 'ステップワイズ個別指導', subject: '【ステップワイズ】' + subject, body: text + (text.includes('保護者ページ') ? '' : '\n保護者ページでご確認ください。') + '\n\n確認する：\n' + FAMILY_URL + (page ? '#' + page : '') + '\n\nご不明な点・変更のご希望は、いつものLINEまたは mugilives@gmail.com へご連絡ください。', replyTo: 'mugilives@gmail.com', notice, testOnly: !!s.testOnly, audience: 'family', held: !(await isLive(c)) , ...extra});
   return true;

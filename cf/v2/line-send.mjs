@@ -9,7 +9,8 @@ export const lineReady = env => !!(env.LINE_CHANNEL_SECRET && env.LINE_CHANNEL_A
 // LINE で送る型。保護者 1 人ずつへ（金額の知らせはグループに送らない。11/28 の決まり）。段 3 で請求のお知らせを足した
 // 2026-11-29 本人「事務メッセージのやり取りをこの公式ラインに寄せていく」→「推奨どおり」: 日程の変更・キャンセル・代わりの日時（lesson）、受講計画書の承認のお願い（plan）、
 // 条件書（condition）・特別単価（special）のお知らせ、キャンセル料（fee）、請求の取消し（invoiceVoid）も LINE へ。招待・パスワードの再設定はメールのまま（ログインの鍵）
-export const LINE_TYPES = new Set(['schedule', 'invoice', 'lesson', 'plan', 'condition', 'special', 'fee', 'invoiceVoid']);
+// 入金確認（receipt）は LINE だけ（つながっていない家族にはメールを増やさない。familyNotice の lineOnly。2026-11-29 本人「両方足して」）
+export const LINE_TYPES = new Set(['schedule', 'invoice', 'lesson', 'plan', 'condition', 'special', 'fee', 'invoiceVoid', 'receipt']);
 // 承諾の控え（契約の書面を渡したしるし）は、LINE とメールの両方に送る（consent-evidence.mjs の copyMail が alsoLine を付ける）
 
 // その家族の、LINE でつながった保護者（グループは含めない）

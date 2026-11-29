@@ -258,3 +258,54 @@ test('stage 4: one-to-one messages are kept (group talk is not), the AI drafts, 
   assert.equal((await h.ok('admin/line/messages', { auth })).open.length, 0);
   assert.equal(pushes(), p0 + 1);
 });
+
+// 10 章（docs/LINE.md）：面談も前日の知らせに入る（名前は出さない）。入金確認は LINE だけ（つながっていなければ何も送らない）
+test('meetings join the tomorrow notice without their internal title; a cancelled meeting is not sent', async () => {
+  const { h, auth, fam, fauth, sent, hook } = await world();
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  const me = (await h.ok('staff/me', { auth })).me;
+  const mt = await h.ok('schedule/meetings/create', { auth, familyId: fam.id, date: '2026-10-03', start: '17:00', minutes: 30, title: '面談（志望校・中のメモ）', staffId: me.id });
+  const { code } = await h.ok('family/line/code', { auth: fauth });
+  await hook([{ type: 'message', replyToken: 'a', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: code } }]);
+  let f = (await h.ok('line/remind/list', { auth })).families[0];
+  assert.deepEqual([f.meetingCount, f.lessonCount, f.via], [1, 0, 'user']);
+  assert.match(f.text, /^【ステップワイズ】明日（10\/3\(土\)）の面談のお知らせです。\n\n面談\n・10\/3\(土\) 17:00〜17:30\n\nご都合が悪くなったときは/);
+  assert.doesNotMatch(f.text, /志望校/, '面談の名前（塾の中のメモ）は出さない');
+  assert.equal((await h.ok('home/today', { auth })).todo.find(x => x.key === 'remind').count, 1);
+  // 同じ日に授業もあれば 1 通にまとめる
+  const kid = h.rows('select id from students where familyId = ?', fam.id)[0];
+  await h.ok('schedule/lessons/create', { auth, studentId: kid.id, date: '2026-10-03', start: '15:00', minutes: 60, subject: '数学', deliveryMode: 'in_person', staffId: me.id, send: 'decide', force: true });
+  f = (await h.ok('line/remind/list', { auth })).families[0];
+  assert.match(f.text, /授業と面談のお知らせです。[\s\S]*数学[\s\S]*\n\n面談\n・10\/3\(土\) 17:00〜17:30\n\nお休み・遅れるときは/);
+  const before = sent.length;
+  const r = await h.ok('line/remind/send', { auth, familyId: fam.id, confirm: f.confirm });
+  assert.equal(sent.slice(before).filter(x => x.url.endsWith('/message/push')).length, 1);
+  assert.equal(h.rows('select status from effects where id = ?', r.effectId)[0].status, 'sent');
+  assert.equal(h.rows('select count(*) n from lineReminds where lessonId = ?', mt.id)[0].n, 1);
+  assert.equal((await h.ok('line/remind/list', { auth })).families[0].sent, true);
+  // 送る直前に面談が取り消されていたら送らない
+  const { currentNotice } = await import('../cf/v2/notice-policy.mjs');
+  const item = { kind: 'line', to: ['U1'], familyId: fam.id, audience: 'family', notice: { type: 'remind', targets: [{ id: mt.id, version: 1, meeting: true }] } };
+  assert.equal(await currentNotice(h.db2, item, h.clock), true);
+  h.db2._sqlite.prepare("update meetings set status = 'cancelled' where id = ?").run(mt.id);
+  assert.equal(await currentNotice(h.db2, item, h.clock), false);
+});
+
+test('recording a payment sends the receipt notice by LINE only to linked parents, never by mail', async () => {
+  const { h, auth, fam, fauth, sent, hook } = await world();
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  h.db2._sqlite.prepare("insert into invoices (id, familyId, month, status, total, confirmedAt, createdAt, updatedAt) values ('inv_t1', ?, '2026-09', 'confirmed', 8000, '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')").run(fam.id);
+  const ver = () => h.rows('select version from invoices where id = ?', 'inv_t1')[0].version;
+  const mails = h.mails().length, pushes = () => sent.filter(x => x.url.endsWith('/message/push')).length, p0 = pushes();
+  await h.ok('billing/paid', { auth, id: 'inv_t1', version: ver(), paidOn: '2026-10-02' });
+  assert.deepEqual([h.mails().length, pushes()], [mails, p0], 'LINE がつながっていなければ何も送らない（メールは増やさない）');
+  await h.ok('billing/paid', { auth, id: 'inv_t1', version: ver(), undo: true, reason: '試し' });
+  const { code } = await h.ok('family/line/code', { auth: fauth });
+  await hook([{ type: 'message', replyToken: 'a', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: code } }]);
+  assert.equal((await h.ok('admin/line/via', { auth, kind: 'invoice', id: 'inv_t1' })).notifyVia, 'LINE（青木 花子）');
+  const p1 = pushes();
+  await h.ok('billing/paid', { auth, id: 'inv_t1', version: ver(), paidOn: '2026-10-02' });
+  assert.equal(h.mails().length, mails);
+  assert.equal(pushes(), p1 + 1);
+  assert.match(sent.filter(x => x.url.endsWith('/message/push')).at(-1).body.messages[0].text, /^【ステップワイズ】入金確認のお知らせ\n9月分の授業料（8,000円）の入金を確認しました。[\s\S]*領収書は保護者ページの「お支払い」から開けます/);
+});
