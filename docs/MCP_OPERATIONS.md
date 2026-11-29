@@ -113,13 +113,14 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 - 送ったお知らせは `lessonNotices`（授業ごと・宛先は伏せ字・メールの effects の ID）。訂正しても消さない。送れなかった（未送信と確かめられた）メールは毎日の定時の処理が 3 回まで送り直し（`cf/v2/effects-admin.mjs`）、そのあとは管理画面の 設定 → 送信履歴と控え で送り直す。
 - **しないこと**：授業の削除、請求・金額・契約・同意の代行（保護者がくれた承諾を記録する `record_plan_consent` は別）・支払い、汎用の管理 API の直通。保存や訂正のついでのお知らせ。
 
-### 2-3. 事務員の道具（`src/toolsClerk.ts`。`/mcp` には書き込みの鍵があるとき 12 こ、`/clerk/mcp` には 11 こ）
+### 2-3. 事務員の道具（`src/toolsClerk.ts`。`/mcp` には書き込みの鍵があるとき 13 こ、`/clerk/mcp` には 11 こ）
 
 | ツール | Worker の道 | すること | メール |
 |---|---|---|---|
 | `write_clerk_notes` | `mcp/clerk/notes/write` | 実行記録（did）と、代表に決めてほしいこと（ask。管理画面の「事務員から」に出る） | 0 |
 | `list_clerk_notes` | `mcp/clerk/notes/list` | 未済の ask と、近い日の実行記録 | 0 |
 | `close_clerk_notes` | `mcp/clerk/notes/close` | 片づいた ask を済みにする | 0 |
+| `answer_clerk_ask` | `mcp/clerk/notes/answer` | 本人が会話で答えた ask に、選んだ選択肢と本人の言葉を書く（`/mcp` だけ。事務員の鍵は Worker も断る。2026-11-29） | 0 |
 | `get_test_prep` | `mcp/tests/prep` | 3 週間以内に始まる生徒のテストと、その前 14 日の授業 | 0 |
 | `list_test_sessions` | `mcp/tests/sessions/list` | テストの日程（北辰テスト・英検など）と受ける生徒（読むだけ。登録は `save_test_session`） | 0 |
 | `list_files` | `mcp/files/list` | 生徒の資料・成績票の一覧 | 0 |
@@ -132,7 +133,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 
 ### 2-4. 事務員の入口（`/clerk/mcp`）に出るもの
 
-閲覧の 9 つ、書き込みのうち `CLERK_WRITE_TOOLS` の 7 つ（`save_lessons`・`get_lessons`・`fix_unsent_lesson`・`preview_lesson_notice`・`get_write_request`・`draft_month_plan`・`record_exam`）、事務員の道具の 11 こ（`start_inbox_upload` を除く）。Worker の `CLERK_WRITES` も同じ範囲で、柵は入口と Worker の二重。
+閲覧の 9 つ、書き込みのうち `CLERK_WRITE_TOOLS` の 7 つ（`save_lessons`・`get_lessons`・`fix_unsent_lesson`・`preview_lesson_notice`・`get_write_request`・`draft_month_plan`・`record_exam`）、事務員の道具の 11 こ（`start_inbox_upload` と `answer_clerk_ask` を除く）。Worker の `CLERK_WRITES` も同じ範囲で、柵は入口と Worker の二重。
 
 - `draft_month_plan` は新しい行だけ（`update` は断る）。
 - `record_exam` は結果待ちのテスト（`event_id` 必須）の新しい登録だけ。実施日がテストの予定の期間の中で、科目ごとの点数がそろい、合計が科目の和と合うときだけ Worker が通す（2026-11-28。[CLERK.md](CLERK.md) 4-5）。

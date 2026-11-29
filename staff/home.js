@@ -145,6 +145,13 @@ export async function todayClick(ctx, a, b) {
     if (r.ok) { inboxList = null; today = null; ctx.render(); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
     return true;
   }
+  // 話で答える: 会話の AI への頼み方をコピーする（Kura の「話で答える」と同じ）
+  if (a === 'clerk-talk') {
+    const x = clerkLog && clerkLog.asks ? clerkLog.asks.find(n => n.id === b.dataset.id) : null; if (!x) return true;
+    const ask = `Stepwise の事務員からのお願い（${x.id}）に答えたい。「${x.title}」。list_clerk_notes で中身と選択肢を見せて、私の答えを answer_clerk_ask で記録して。操作が要るなら、起きることを見せてから進めて。`;
+    try { await navigator.clipboard.writeText(ask); ctx.say('頼み方をコピーしました。Claude の会話に貼って答えてください', 'ok'); } catch { ctx.say(ask, ''); }
+    ctx.render(); return true;
+  }
   if (a === 'clerk-done') {
     const r = await ctx.call('clerk/notes/close', { ids: [b.dataset.id], status: 'done' });
     if (r.ok) { today = null; clerkLog = null; ctx.render(); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
@@ -170,11 +177,12 @@ export function clerkPage(ctx, tab = '') {
   if (clerkTab === 'inbox') return h + inboxTab(ctx);
   if (clerkTab === 'asks') {
     if (!asks.length) return h + '<p class="small" style="margin-top:20px">事務員からのお願いはありません。</p>';
-    // 種類ごとに見出し。1 件ずつ題だけ（2026-11-28 本人「表示するのはタイトルだけにしてほしい」）。題を押すとその場で開いて、→ おすすめ・経緯・対象の画面へのリンク。右の ✓ で済み
+    // 種類ごとに見出し。1 件ずつ題だけ（2026-11-28 本人「表示するのはタイトルだけにしてほしい」）。題を押すとその場で開いて、選択肢（推すものに ★）・おすすめ・経緯・対象の画面へのリンク
+    // 答えは会話で（2026-11-29 本人「web からの入力は極力減らし、web 入力はあくまでも補助的に」。Kura と同じ形）: 画面は見るだけ。「話で答える」で頼み方をコピーし、会話の AI が mcp/clerk/notes/answer で書く
     return h + '<div class="home-a" style="padding-top:8px">' + clerkGroups(asks).map(g => `<section class="ha-sec">${head('cg-' + g.id, g.label, g.items.length)}<div class="ha-box">` + g.items.map(x => {
-      const open = clerkOpen.has(x.id);
-      const more = open ? `<div class="ha-more">${x.recommend ? `<p class="rec">→ ${esc(x.recommend)}</p>` : ''}${x.body ? `<p class="d small" style="white-space:pre-wrap">${esc(x.body)}</p>` : ''}${x.link ? `<a class="ha-go" href="${esc(x.link)}">開く ›</a>` : ''}</div>` : '';
-      return `<div class="ha-row ha-ask${open ? ' open' : ''}"><div class="b"><button type="button" class="ha-title" data-action="clerk-open" data-id="${esc(x.id)}" aria-expanded="${open}"><span class="t">${esc(x.title)}</span></button>${more}</div><button class="ha-check" data-action="clerk-done" data-id="${esc(x.id)}" aria-label="済みにする"${ctx.dis()}>${CHECK}</button></div>`; }).join('') + '</div></section>').join('') + '</div>';
+      const open = clerkOpen.has(x.id), opts = x.options || [];
+      const more = open ? `<div class="ha-more">${opts.length ? `<ol class="ha-opts">${opts.map(o => `<li${o.recommended ? ' class="star"' : ''}>${esc(o.label)}${o.recommended ? '<span class="sr">（おすすめ）</span>' : ''}</li>`).join('')}</ol>` : ''}${x.recommend ? `<p class="rec">→ ${esc(x.recommend)}</p>` : ''}${x.body ? `<p class="d small" style="white-space:pre-wrap">${esc(x.body)}</p>` : ''}${x.answer ? `<p class="ha-ans">答え：${esc(x.answer)}<small>事務員が対応します</small></p>` : ''}<div class="ha-acts">${x.answer ? '' : `<button type="button" class="ha-talk" data-action="clerk-talk" data-id="${esc(x.id)}">話で答える</button>`}${x.link ? `<a class="ha-go" href="${esc(x.link)}">開く ›</a>` : ''}</div></div>` : '';
+      return `<div class="ha-row ha-ask${open ? ' open' : ''}"><div class="b"><button type="button" class="ha-title" data-action="clerk-open" data-id="${esc(x.id)}" aria-expanded="${open}"><span class="t">${esc(x.title)}${x.answer ? '<small class="ha-done">答え済み</small>' : ''}</span></button>${more}</div></div>`; }).join('') + '</div></section>').join('') + '</div>';
   }
   if (!log.length) return h + '<p class="small" style="margin-top:20px">この 14 日の実行記録はありません。</p>';
   const when = v => { const d = new Date(Date.parse(v) + 9 * 3600e3).toISOString(); return mdw(d.slice(0, 10)) + ' ' + d.slice(11, 16); };

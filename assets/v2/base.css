@@ -1184,6 +1184,15 @@ body.page-home { background: #f6f3ec; }
 .ha-more { margin-top: 8px; display: grid; gap: 6px; animation: fade-in var(--mo-in) var(--mo-ease); }
 .ha-more p { margin: 0; }
 .ha-more .rec { color: var(--ha-ai); }
+/* 選択肢・答え・話で答える（2026-11-29。答えは会話で、画面は見るだけ） */
+.ha-opts { margin: 0; padding-left: 1.4em; display: grid; gap: 2px; }
+.ha-opts li.star { font-weight: 700; }
+.ha-opts li.star::after { content: ' ★'; color: var(--ha-ai); }
+.ha-ans { color: var(--ha-ai); font-weight: 700; }
+.ha-ans small { display: block; font-weight: 400; color: var(--ha-muted); }
+.ha-done { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--ha-muted); }
+.ha-acts { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ha-talk { font-size: 14px; font-weight: 700; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--ha-ai); background: #fbf9f4; color: var(--ha-ai); }
 .ha-go { justify-self: start; font-size: 14px; font-weight: 700; color: var(--ha-ai); text-decoration: none; }
 .ha-row .rec { display: block; font-size: 14px; color: var(--ha-ai); margin-top: 2px; }
 .ha-row .go { color: #8b8578; }
