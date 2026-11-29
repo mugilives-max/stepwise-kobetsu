@@ -1,5 +1,6 @@
 // Notification validity is checked again immediately before delivery/retry.
 import { iso } from './util.mjs';
+import { stillLinked } from './line-send.mjs';
 export async function currentNotice(db, item, now = Date.now()) {
   if (item.testOnly || item.held) return false;
   const n = item.notice;
@@ -20,7 +21,9 @@ export async function currentNotice(db, item, now = Date.now()) {
     if(item.audience==='family') {
       const family = r.familyId ? await db.prepare('select * from families where id = ?').bind(r.familyId).first() :
         await db.prepare('select f.* from families f join students s on s.familyId=f.id where s.id = ?').bind(r.studentId).first();
-      if(!family || family.status!=='active' || family.email!==item.to)return false;
+      if(!family || family.status!=='active')return false;
+      if(item.kind==='line'){ if(family.id!==item.familyId || !(await stillLinked(db,family.id,item.to)))return false; }
+      else if(family.email!==item.to)return false;
     }
     if (n.type === 'schedule') {
       if (r.status !== 'proposed' || r.askedAt !== t.askedAt || (t.noticeId && r.noticeId!==t.noticeId) || Date.parse(r.date+'T'+r.start+':00+09:00') <= now) return false;

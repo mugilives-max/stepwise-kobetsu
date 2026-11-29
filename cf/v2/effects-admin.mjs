@@ -4,13 +4,13 @@ import { fail, audit } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { deliverEffects, recordEffects, isLockTimeout, LOCK_BUSY } from './effects.mjs';
 
-const LABEL = { mail: 'メール', calendarCreate: 'カレンダーに予定を作る', calendarUpdate: 'カレンダーの予定を直す', calendarDelete: 'カレンダーの予定を消す', calendarMeet: 'Meet のリンク' };
+const LABEL = { mail: 'メール', line: 'LINE', calendarCreate: 'カレンダーに予定を作る', calendarUpdate: 'カレンダーの予定を直す', calendarDelete: 'カレンダーの予定を消す', calendarMeet: 'Meet のリンク' };
 const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 // 送ったメールの本文の控え（2026-10-28 本人「送信したメールの控えを見たい」）。ログイン・招待のリンクの鍵は伏せる
 const mailCopy = (r, p) => r.kind === 'mail' && typeof p.body === 'string' ? p.body.replace(/(https?:\/\/\S*?[?#&][\w-]+=)[^&#\s]+/g, '$1…').replace(/([?&][\w-]+=)[^&#\s]+/g, '$1…') : '';
 const view = r => { const p = parse(r.payload); const body = p.body && typeof p.body === 'object' ? p.body : {};
   return { id: r.id, createdAt: r.createdAt, kind: r.kind, label: LABEL[r.kind] || r.kind, status: r.status, deliveryState: r.error === '送っている途中' ? 'unknown' : r.deliveryState, canRetry: p.notice?.type !== 'schedule' && r.error !== '送っている途中' && !['unknown','sending'].includes(r.deliveryState), scheduleNotice: p.notice?.type === 'schedule', attempts: r.attempts, error: r.error, sentAt: r.sentAt,
-    to: p.to || '', subject: p.subject || body.summary || '', body: mailCopy(r, p), audience: p.audience || '', held: !!p.held, testOnly: !!p.testOnly }; };
+    to: r.kind === 'line' ? 'LINE（' + (p.names || []).join('・') + '）' : p.to || '', subject: p.subject || body.summary || (r.kind === 'line' ? String(p.text || '').split(/\r?\n/)[0] : ''), body: r.kind === 'line' ? String(p.text || '') : mailCopy(r, p), audience: p.audience || '', held: !!p.held, testOnly: !!p.testOnly }; };
 const STALE_MS = 10 * 60e3;
 
 export const effectsAdminRoutes = {
@@ -36,7 +36,7 @@ export const effectsAdminRoutes = {
     return {
       failed: rows.filter(r => r.status === 'failed' || (r.status === 'pending' && r.createdAt < stale)).map(view),
       // メールとカレンダーを分けて見る（2026-10-29 本人「メールの送信と、カレンダーの送信が混ざっていて、重要な情報が分かりづらい」）。種類ごとに新しい50件
-      recent: [...rows.filter(r => r.status === 'sent' && r.kind === 'mail').slice(0, 50), ...rows.filter(r => r.status === 'sent' && r.kind !== 'mail').slice(0, 50)].map(view),
+      recent: [...rows.filter(r => r.status === 'sent' && ['mail', 'line'].includes(r.kind)).slice(0, 50), ...rows.filter(r => r.status === 'sent' && !['mail', 'line'].includes(r.kind)).slice(0, 50)].map(view),
       dismissed: rows.filter(r => r.status === 'dismissed').length,
     };
   },

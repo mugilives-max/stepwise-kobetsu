@@ -17,7 +17,7 @@
 |---|---|---|
 | 0 用意 | 公式アカウントと Messaging API のチャネルを作る。鍵を Worker の秘密に入れる | 2026-11-29 済み（前からあるアカウント @500fulcf を使う。本番で本人の LINE をテスト用の家族に結びつけて確かめた。家庭教師の集客用だった名前・あいさつを塾の連絡窓口に作り直した：アカウント名「ステップワイズ個別指導」、ステータスメッセージ「保護者の方との連絡窓口です」、あいさつメッセージは 3 章の 1 通） |
 | 1 つなぐ | 受け口（Webhook）と、家族と LINE の結びつけ。代表の画面に結びついた LINE を出す | 2026-11-29 に作った（この文書の 3〜5 章） |
-| 2 押して送る | 日程の連絡を LINE で。代表の画面で誰に何が届くかを見てから押す。つながった家族はメールを止める | まだ |
+| 2 押して送る | 日程の連絡を LINE で。代表の画面で誰に何が届くかを見てから押す。つながった家族はメールを止める | 2026-11-29 に作った（この文書の 6 章） |
 | 3 型を増やす | 授業の前日の知らせ（グループへ）、請求のお知らせ | まだ |
 | 4 自動にする | 5 回事故なく送れた型だけ、本人が決めたら自動に。保護者の返事は AI が読み、返事の下書きを作る | まだ |
 
@@ -34,6 +34,14 @@
 - 表 `lineContacts`（kind user / group・lineId・familyId・displayName・status）、`lineLinkCodes`（番号・期限・使った日）。
 - 道：`line/webhook`（署名 `X-Line-Signature` を `LINE_CHANNEL_SECRET` の HMAC-SHA256 で確かめる。違えば 401、鍵が無ければ 503）・`family/line`・`family/line/code`・`family/line/unlink`・`admin/line/list`・`admin/line/unlink`。
 - 画面：保護者ページの「アカウント」（`family/app.js` の `lineSection`）、代表の契約者の画面の「LINE」の行（`staff/families.js` の `lineRow`。鍵が入るまでは出ない）。
+
+## 6. 押して送る（段 2、`cf/v2/line-send.mjs`）
+
+- 日程の確認のお願い（`notifySchedule` → `familyNotice`、notice.type `schedule`）は、その家族に LINE でつながった保護者（kind user・linked）がいれば LINE で送り、メールは送らない。いなければ今までどおりメール。グループには送らない（段 3 の前日の知らせから）。
+- 押す前に届け先を見せる：代表の予定表・生徒の画面の確認の一言が「保護者に LINE（名前）でお願いしますか？」になる（`schedule/staff/range` と `students/hub` の `notifyVia`）。会話の AI の `mcp/notices/preview` も `to: LINE（名前）`・`via: line` を返す。
+- 送るのは送信の控え（effects、kind `line`）から。Apps Script を通さず `deliverEffects` が LINE の push（1 人）か multicast（2 人以上）に送る。`X-Line-Retry-Key` は控えの鍵から作るので、同じ控えを送り直しても二重に届かない（409 は受け付け済みとして sent）。
+- 送る直前に、授業の状態と、まだ同じ家族とつながっているかを確かめる（外れていれば送らず dismissed）。結果は授業の noticeState（sent / hold）に返り、送信の記録の画面に「LINE（名前）」と本文が出る。
+- LINE はつながった本人にだけ届くので、テスト用の家族（testOnly）にも送る（メールは送らない）。切り替え前（live でない）は送らない。
 
 ## 4. 設定（Worker `stepwise-api`）
 

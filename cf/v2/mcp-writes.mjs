@@ -30,6 +30,7 @@
 import { fail, audit, newId, iso, sha256Hex, selectIn, CONTRACTOR } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { recordEffects } from './effects.mjs';
+import { lineRecipients, lineLabel } from './line-send.mjs';
 import { assertFirmPairs, scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, askText, FAMILY_URL, overPlanWarnings, MOVED_SUBJECT, movedText } from './schedule.mjs';
 import { gradesRoutes, scoreFields } from './grades.mjs';
 import { extrasFor } from './plan-extra.mjs';
@@ -158,10 +159,12 @@ async function noticePlan(c, b) {
     const bys = confirmByFor(mine.map(l => l.date), today, '');
     mine.forEach((l, i) => targets.push({ lessonId: l.id, version: l.version, from: l.status, student: studentLabel(s), date: l.date, start: l.start, end: endOf(l.start, l.minutes), subject: l.subject, kind: l.kind, action: 'propose', becomes: 'proposed', stage: 'asking', confirmBy: bys[i],
       effect: bys[i] ? `確認待ちとして保護者ページに出す（保護者の「この日程で大丈夫」で確定。自動では確定しない）` : '確認待ちとして保護者ページに出す（日が近いので締め切りなし。保護者の「この日程で大丈夫」か、管理画面での確定（合意の記録つき）で決まる）' }));
-    const willSend = !!s.familyEmail && s.familyStatus === 'active' && !s.familyTestOnly && !s.testOnly;
+    // LINE でつながった保護者がいれば LINE で送る（メールは止める。docs/LINE.md 段 2）。LINE はつながった本人にだけ届くので、テスト用の家族でも送る
+    const line = s.familyStatus === 'active' ? await lineRecipients(c, s.familyId) : [];
+    const willSend = line.length > 0 || (!!s.familyEmail && s.familyStatus === 'active' && !s.familyTestOnly && !s.testOnly);
     const reason = willSend ? '' : !s.familyEmail ? '家族のメールが無い' : s.familyStatus !== 'active' ? '保護者ページの登録がまだ' : 'テスト用の家族（送らない）';
     const body = askText(fullName(s), mine.map((l, i) => ({ ...l, confirmBy: bys[i] })));
-    mails.push({ studentId: sid, student: studentLabel(s), to: maskEmail(s.familyEmail), willSend, reason, subject: '【ステップワイズ】授業の日程の承認のお願い',
+    mails.push({ studentId: sid, student: studentLabel(s), to: line.length ? lineLabel(line) : maskEmail(s.familyEmail), via: line.length ? 'line' : 'mail', willSend, reason, subject: '【ステップワイズ】授業の日程の承認のお願い',
       body, lineText: `【ステップワイズ】${body}\n${FAMILY_URL}#confirm`, lessonIds: mine.map(l => l.id) });
   }
   // 選ばれていない未送信の授業（同じ生徒）。送らないことを見せる
@@ -171,7 +174,7 @@ async function noticePlan(c, b) {
   return { targets, mails, mailCount, otherUnsent: Number(left || 0), confirm, students };
 }
 const planView = p => ({ targets: p.targets, mails: p.mails.map(({ studentId, ...m }) => m), mailCount: p.mailCount, otherUnsent: p.otherUnsent, confirm: p.confirm,
-  note: `選んだ ${p.targets.length} 件だけが対象です（同じ生徒のほかの未送信 ${p.otherUnsent} 件は送りません）。メールは ${p.mailCount} 通。` });
+  note: `選んだ ${p.targets.length} 件だけが対象です（同じ生徒のほかの未送信 ${p.otherUnsent} 件は送りません）。お知らせは ${p.mailCount} 通（メール ${p.mails.filter(m => m.willSend && m.via !== 'line').length}・LINE ${p.mails.filter(m => m.willSend && m.via === 'line').length}）。` });
 
 // 送ったメールの今の状態
 async function mailStatus(c, effectIds) {
@@ -181,8 +184,9 @@ async function mailStatus(c, effectIds) {
 }
 // c.effects に積んだ家族あてのメールを、ここで記録して ID を受け取る（配達は入口が c.queued から行う）
 async function takeMails(c) {
-  const mine = c.effects.filter(e => e.kind === 'mail' && e.audience === 'family');
-  c.effects = c.effects.filter(e => !(e.kind === 'mail' && e.audience === 'family'));
+  const fam = e => ['mail', 'line'].includes(e.kind) && e.audience === 'family'; // LINE で送る家族も同じ（docs/LINE.md 段 2）
+  const mine = c.effects.filter(fam);
+  c.effects = c.effects.filter(e => !fam(e));
   if (!mine.length) return [];
   const queued = await recordEffects(c.db, mine, c.now); // 送らないもの（テスト用・切り替え前）は dismissed で、ここには入らない
   c.queued = (c.queued || []).concat(queued);

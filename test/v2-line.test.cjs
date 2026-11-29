@@ -89,3 +89,52 @@ test('closed: until LINE_FAMILY_OPEN, families do not see it (test families do),
   h.db2._sqlite.prepare('update families set testOnly = 1 where id = ?').run(fam.id);
   assert.equal((await h.ok('family/line', { auth: fauth })).open, true, 'テスト用の家族には見せる（代表が試せる）');
 });
+
+// 段 2（docs/LINE.md）：日程の確認のお願いは、LINE でつながった保護者に LINE で送り、メールは止める
+test('stage 2: the schedule ask goes by LINE to linked parents (no mail), shows LINE in the owner confirm, and stops when unlinked', async () => {
+  const { h, auth, fam, fauth, sent, hook } = await world();
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  const kid = h.rows('select id from students where familyId = ?', fam.id)[0];
+  const me = (await h.ok('staff/me', { auth })).me;
+  const L = { auth, studentId: kid.id, start: '17:00', minutes: 60, subject: '数学', deliveryMode: 'online', staffId: me.id, force: true };
+  const mailsBefore = h.mails().length;
+  // つながる前はメール
+  await h.ok('schedule/lessons/create', { ...L, date: '2026-10-20', send: 'ask' });
+  assert.equal(h.mails().length, mailsBefore + 1);
+  assert.equal(sent.filter(x => x.url.includes('/message/')).length, 0);
+  // つなぐ
+  const { code } = await h.ok('family/line/code', { auth: fauth });
+  await hook([{ type: 'message', replyToken: 'r1', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: code } }]);
+  // 代表の画面の確認の一言に出す印
+  const range = await h.ok('schedule/staff/range', { auth, from: '2026-10-01', to: '2026-10-31' });
+  assert.equal(range.students.find(s => s.id === kid.id).notifyVia, 'LINE（青木 花子）');
+  assert.equal((await h.ok('students/hub', { auth, studentId: kid.id })).student.notifyVia, 'LINE（青木 花子）');
+  // 会話の AI のプレビュー
+  await h.ok('schedule/lessons/create', { ...L, date: '2026-10-22', send: 'hold' });
+  const held = h.rows("select id from lessons where studentId = ? and status = 'held'", kid.id).map(r => r.id);
+  const pv = await h.ok('mcp/notices/preview', { auth, lessonIds: held, studentIds: [kid.id] });
+  assert.deepEqual([pv.mails[0].to, pv.mails[0].via, pv.mails[0].willSend], ['LINE（青木 花子）', 'line', true]);
+  // 確認をお願いする → LINE（push、再送の鍵つき）。メールは増えない
+  await h.ok('schedule/lessons/create', { ...L, date: '2026-10-27', send: 'ask' });
+  assert.equal(h.mails().length, mailsBefore + 1, 'メールは止める');
+  const push = sent.filter(x => x.url.endsWith('/message/push'));
+  assert.equal(push.length, 1);
+  assert.equal(push[0].body.to, 'U1');
+  assert.match(push[0].body.messages[0].text, /^【ステップワイズ】授業の日程の承認のお願い[\s\S]*#confirm/);
+  const eff = h.rows("select status, deliveryState from effects where kind = 'line'");
+  assert.deepEqual(eff.map(e => [e.status, e.deliveryState]), [['sent', 'sent']]);
+  const asked = h.rows("select noticeState from lessons where studentId = ? and date = '2026-10-27'", kid.id)[0];
+  assert.equal(asked.noticeState, 'sent');
+  // 外したら、またメール
+  await hook([{ type: 'unfollow', source: { type: 'user', userId: 'U1' } }]);
+  await h.ok('schedule/lessons/create', { ...L, date: '2026-10-29', send: 'ask' });
+  assert.equal(h.mails().length, mailsBefore + 2);
+  assert.equal(sent.filter(x => x.url.endsWith('/message/push')).length, 1);
+});
+
+test('stage 2: the LINE retry key is stable per delivery and shaped like a UUID', async () => {
+  const { retryKey } = await import('../cf/v2/line-send.mjs');
+  assert.equal(retryKey('delivery_a'), retryKey('delivery_a'));
+  assert.notEqual(retryKey('delivery_a'), retryKey('delivery_b'));
+  assert.match(retryKey('delivery_a'), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
