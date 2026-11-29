@@ -54,7 +54,7 @@ async function contactFor(c, kind, lineId) {
   return row;
 }
 
-const GREET_USER = '友だち追加ありがとうございます。ステップワイズです。\n保護者ページの「アカウント」→「LINE でお知らせを受け取る」に出る 6 けたの番号を、このトークに送ってください。この LINE でお知らせを受け取れるようになります。';
+// 友だち追加のあいさつは公式アカウントのあいさつメッセージ（在籍の保護者と体験の相談の両方に向けた 1 通。2026-11-29 本人）。Stepwise は返さない（2 通にしない）
 const GREET_GROUP = 'ステップワイズです。このグループで塾からのお知らせを受け取るには、保護者ページの「アカウント」→「LINE でお知らせを受け取る」に出る 6 けたの番号を、このグループに送ってください。';
 
 async function onEvent(c, ev) {
@@ -65,7 +65,7 @@ async function onEvent(c, ev) {
   if (ev.type === 'follow' || ev.type === 'join') {
     const row = await contactFor(c, kind, lineId);
     if (row.status === 'left') await c.db.prepare("update lineContacts set status = case when familyId <> '' then 'unlinked' else 'pending' end, updatedAt = ? where id = ?").bind(now, row.id).run();
-    await reply(c.env, ev.replyToken, kind === 'group' ? GREET_GROUP : GREET_USER);
+    if (kind === 'group') await reply(c.env, ev.replyToken, GREET_GROUP); // グループに招かれたときだけ案内（あいさつメッセージはグループには出ない）
     return ev.type;
   }
   if (ev.type === 'unfollow' || ev.type === 'leave') {
