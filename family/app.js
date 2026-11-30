@@ -1,5 +1,5 @@
 import { automaticDeadline } from '/assets/v2/notice-view.js?v=20261027-principles';
-import { safeFamilyTarget, targetParts, targetPurpose, familyTarget } from '/assets/v2/family-target.js?v=20261027-ease7';
+import { safeFamilyTarget, targetParts, targetPurpose, familyTarget } from '/assets/v2/family-target.js?v=20261130-shortcut';
 import { openAgreementDocument } from '/assets/v2/agreement-document.js?v=20261130-docicon';
 import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enrollClick, enrollInput, enrollChange, resetEnroll } from '/family/enroll.js?v=20261130-docicon';
 // 保護者の画面（作り直し v2）。入口は ホーム・予定・学習・お支払い（docs/UX_STRUCTURE.md 4）。子どもが2人以上なら上で切り替える。
@@ -192,9 +192,19 @@ const shortName = id => { const s = kids().find(k => k.id === id); if (!s) retur
 function schedulePage() {
   if (need('sched')) return loading;
   if (!cal) cal = monthCalendar({ today: sched.today, onChange: () => render() });
+  const t=targetParts(route().target||'');
+  // 公式 LINE のリッチメニューの「遅刻の連絡」「お休み・変更」（2026-11-30 本人「遅刻の連絡とかがショートカットできるとかそういうありがたさがほしい」）:
+  // いちばん近い、その連絡ができる授業を開く（遅刻は「遅刻の連絡をする」を選んだ状態で）。無ければそう伝える
+  if (t.do && openedTarget !== route().target) {
+    openedTarget = route().target;
+    const can = forKid(sched.lessons).filter(l => (l.choices || []).length && (t.do !== 'late' || l.choices.includes('late')) && Date.parse(l.date + 'T' + l.start + ':00+09:00') > Date.now())
+      .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    const l = can[0];
+    if (l) { cal.month = l.date.slice(0, 7); cal.sel = l.date; sheetState = { kind: 'lesson', id: l.id, pick: t.do === 'late' ? 'late' : '', note: '' }; }
+    else say(t.do === 'late' ? '今、遅刻の連絡ができる授業はありません（前日23時から授業の開始まで）。' : '今、連絡できる授業はありません。');
+  }
   let h = `${kidPicker(true)}${cal.bar(esc, `<button class="ibtn" data-action="add-event" aria-label="テスト・行事を知らせる" title="テスト・行事を知らせる">${picon('plus')}</button>`)}${noticeHtml()}`;
   if (needCal(cal.month)) return h + loading;
-  const t=targetParts(route().target||'');
   if(t.kind==='lesson' && t.refs.length && openedTarget!==route().target) {
     openedTarget=route().target;
     const found=calData[cal.month].lessons.find(l=>l.id===t.refs[0].id);
