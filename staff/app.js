@@ -7,10 +7,10 @@ import { openAgreementDocument } from '/assets/v2/agreement-document.js?v=202610
 import { call, session, esc } from '/assets/v2/api.js';
 import { moveView, isMoving } from '/assets/v2/motion.js?v=20261128-onemotion';
 import { familiesPage, familyDetailPage, familyBar, familiesBar, familiesSubmit, familiesClick, familiesInput, resetFamilies, leaveFamilies } from '/staff/families.js?v=20261130-planfam';
-import { schedulePage, scheduleAskPage, scheduleSubmit, scheduleClick, resetSchedule, schedulePick, scheduleCreateChange } from '/staff/schedule.js?v=20261130-ask';
+import { schedulePage, scheduleAskPage, scheduleSubmit, scheduleClick, resetSchedule, schedulePick, scheduleCreateChange, scheduleIgnores } from '/staff/schedule.js?v=20261130-calign';
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261124-noauto';
 import { plansPage, planFamilyPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261130-planfam';
-import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261130-ask';
+import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261130-calign';
 import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, lineInboxPage, resetLineInbox, postSlot, postNavItem } from '/staff/home.js?v=20261129-meetremind';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-tests';
@@ -366,6 +366,7 @@ document.addEventListener('click', ev => {
   if (a === 'st-open') { staffOpen = b.dataset.id; shownLink = null; say(''); render(); return; }
   if (a === 'st-close') { staffOpen = ''; render(); return; }
   if (a === 'gr-resolve') { const sel = document.querySelector(`[data-resolve-exam="${b.dataset.id}"]`); b.dataset.exam = sel ? sel.value : ''; }
+  if (scheduleIgnores(a)) return; // 取っ手・スワイプの直後の押し（描き直さない）
   captureRecordInputs();
   run(async () => {
     if (await testsClick(ctx, a, b) || await bankClick(ctx,a,b) || await employmentClick(ctx,a,b) || await studentsClick(ctx, a, b) || await todayClick(ctx, a, b) || await extrasClick(ctx, a, b) || await familiesClick(ctx, a, b) || await scheduleClick(ctx, a, b) || await recordsClick(ctx, a, b) || await billingClick(ctx, a, b) || await gradesClick(ctx, a, b) || await payrollClick(ctx, a, b)) return;

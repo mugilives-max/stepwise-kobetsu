@@ -24,6 +24,8 @@ const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400e3).t
 export function resetSchedule() { data = null; loadedFor = ''; sheet = null; cache = {}; }
 // 「対応すること」で印を外した授業（下書き・調整中）。既定は全部入れる
 const unpicked = new Set();
+// 取っ手・スワイプのすぐあとの日のマスの押しは、描き直す前に捨てる（描き直すと広がる途中の窓が戻ってちらつく。2026-11-30）
+export const scheduleIgnores = a => a === 'sch-day' && Date.now() - swipeAt < 400;
 export function schedulePick(id, on) { if (on) unpicked.delete(id); else unpicked.add(id); }
 // 下書き（今日以降は全部。古い応答なら表示中の月の分）と、調整中（今日以降は全部）
 // アラートから開いた画面では、その授業だけを扱う（見えていない下書きをまとめて出さない）

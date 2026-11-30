@@ -64,12 +64,13 @@ export function monthCalendar({ today, onChange }) {
   // 選んだ日の見出し（1 日目）と、そのあとの日の帯
   cal.dayHead = (d, first, note = '') => first ? `<div class="day-title"><strong>${mdw(d)}</strong>${note}</div>` : `<button type="button" class="day-band" data-action="cal-day" data-date="${d}">${mdw(d)}</button>`;
 
-  // 押したとき。扱ったら true（呼ぶ側は描き直す。月が替わるときは onChange で読み直す）
+  // 押したとき。扱ったら true（呼ぶ側は描き直す。月が替わるときは onChange で読み直す）。'ignore' は扱ったが描き直さない
   cal.click = (a, b) => {
     if (a === 'cal-month') { cal.month = addMonths(cal.month, Number(b.dataset.n)); cal.sel = cal.month + '-01'; cal.slideIn = Number(b.dataset.n) > 0 ? 'next' : 'prev'; cal.calOpen = true; cal.wasOpen = true; cal.calH = cal.calTop = null; change(); return true; }
     if (a === 'cal-today') { cal.sel = cal.today; if (ymOf(cal.today) !== cal.month) { cal.month = ymOf(cal.today); change(); } return true; }
     if (a === 'cal-day') {
-      if (Date.now() - cal.swipeAt < 400) return true;
+      // スワイプ・取っ手のすぐあとの押しは無視する。描き直すと、広がる途中の窓が 2 週の高さに戻ってちらつくので 'ignore' を返し、呼ぶ側は描き直さない
+      if (Date.now() - cal.swipeAt < 400) return 'ignore';
       const d = b.dataset.date;
       if (b.classList.contains('day-band')) { cal.sel = d; window.scrollTo({ top: 0, behavior: 'smooth' }); return true; }
       if (phone() && cal.calOpen) { cal.sel = d; cal.calOpen = false; }
