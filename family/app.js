@@ -12,7 +12,7 @@ import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nex
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261130-calign';
 import { EVENT_KIND, endOf, mdw } from '/assets/v2/schedule-view.js?v=20261028-r16b';
-import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261130-movelabel';
+import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261130-moveback';
 
 // スタッフのプレビュー（#preview=pv2.…）: 本物のログイン（sw2_family）には触れず、このタブだけで使う。書き込みはサーバーが断る
 const PV_KEY = 'sw2_family_preview';
@@ -537,6 +537,8 @@ app.addEventListener('click', ev => {
   }
   if (a === 'pick') { captureSheetInputs(); sheetState.pick = b.dataset.c; return render(); }
   if (a === 'move-decline') { captureSheetInputs(); sheetState.pick = 'decline-offer'; sheetState.note = ''; return render(); }
+  // 間違えて「ほかの日時を希望する」を押したら、承認のボタンに戻れる（2026-11-30 本人「承諾するボタンにアクセスできなくなる」）
+  if (a === 'move-decline-back') { sheetState.pick = ''; sheetState.note = ''; return render(); }
   if (a === 'close-sheet') { closeSheet(); return render(); }
   if (a === 'add-event') { sheetState = { kind: 'event' }; return render(); }
   if (a === 'invoice') { const v = money && money.invoices.find(x => x.id === b.dataset.id); if (v) location.hash = '#' + familyTarget('money', { kind: 'invoice', refs: v.id + '.' + v.version }); return; } // 1 枚のページへ
