@@ -678,6 +678,9 @@ export const billingRoutes = {
     await c.db.prepare("update invoices set status = 'reported', reportedAt = ?, updatedAt = ?, version = version + 1 where id = ?").bind(iso(c.now), iso(c.now), v.id).run();
     const f = await c.db.prepare(`select ${CONTRACTOR('families')} name from families where id = ?`).bind(me.id).first();
     await staffNotice(c, `【振込の連絡】${f.name}`, `${f.name}から ${Number(v.month.slice(5))}月分（${yen(v.total)}）の振込の連絡がありました。入金を確かめてください。`);
+    // LINE でつながっていれば「受け付けました」を返す（2026-11-30 本人「振り込みましたって押したあとに、ラインの方にもメッセージを送りたい」。メールは増やさない）
+    const st = await c.db.prepare('select id from students where familyId = ? order by createdAt limit 1').bind(me.id).first();
+    if (st) await familyNotice(c, st.id, '振込のご連絡を受け付けました', `${Number(v.month.slice(5))}月分の授業料（${yen(v.total)}）の振込のご連絡を受け付けました。ありがとうございます。\n\n塾で入金を確認できたら、改めてこの LINE でお知らせします。`, familyTarget('money', { kind: 'invoice', refs: v.id + '.' + (v.version + 1) }), { type: 'reportAck', targets: [{ id: v.id }] }, { lineOnly: true });
     await audit(c, 'invoiceReported', v.id);
     return {};
   },
