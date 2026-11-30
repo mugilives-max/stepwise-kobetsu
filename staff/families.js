@@ -299,7 +299,7 @@ export async function familiesSubmit(ctx, kind, el) {
   } else if (kind === 'cond-propose') {
     if (!confirm(`${detail.email} に個別受講条件書のお知らせのメールを送りますか？`)) return true;
     r = await ctx.call('admin/conditions/propose', { studentId: el.dataset.id, minutes: Number(v.minutes), fee: Number(v.fee), deliveryMode: v.deliveryMode, groupSize: v.groupSize, subjects: readSubjects(el), note: v.note, fromMonth: v.fromMonth });
-    if (r.ok) { famSheet = null; detail = null; list = null; ctx.say(`個別受講条件書（第${r.condition.no}版）を保護者にお知らせしました`, 'ok'); return true; }
+    if (r.ok) { famSheet = null; detail = null; list = null; ctx.say(`個別受講条件書（第${r.condition.no}版）を保護者にお知らせしました${r.termsRequested ? '（共通規約に未同意のため、規約の同意のお願いも出しました）' : ''}`, 'ok'); return true; }
   } else if (kind === 'special-propose') {
     if (!confirm(`${detail.email} に特別単価の提案のメールを送りますか？`)) return true;
     r = await ctx.call('admin/specials/propose', { studentId: el.dataset.id, replaceId: el.dataset.replace || undefined, title: v.title, purpose: v.purpose, content: v.content, reason: v.reason, prep: v.prep, minutes: Number(v.minutes), fee: Number(v.fee), fromDate: v.fromDate, toDate: v.toDate, note: v.note });
