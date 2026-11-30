@@ -308,6 +308,11 @@ async function lessonRequest(c, studentIds, who, b) {
   const when = `${l.date.slice(5).replace('-', '/')} ${l.start}〜（${l.subject}）`, from = who.kind === 'family' ? name + 'さんの保護者' : name + 'さん';
   const title = { move: '日時の変更のお願い', rest: 'お休みの連絡', late: '開始を遅らせたい', cancel: 'キャンセル' }[kind];
   await staffNotice(c, `【${title}】${name}さん`, `${from}から${title}が届きました。\n${when}${l.status === 'proposed' ? (l.askedAt ? '（確認待ち）' : '（調整中）') : ''}\n${note ? '内容: ' + note : ''}${kind === 'cancel' ? (fee ? `\n前日23時を過ぎた連絡です（キャンセル料 ${fee.amount.toLocaleString('ja-JP')}円）。` : '\n前日23時を過ぎた連絡です（キャンセル料の対象）。') : ''}`);
+  // 保護者に LINE で受け付けを返す（2026-11-30 本人「両方作る」。押した記録が LINE に残る。メールは増やさない）。生徒本人からの連絡も保護者に知らせる
+  const ack = { move: ['日時の変更のお願いを受け付けました', '塾から代わりの日時をお知らせします。'], rest: ['お休みの連絡を受け付けました', 'この授業はお休みになりました。'], late: ['遅れる連絡を受け付けました', '塾に伝わりました。'],
+    cancel: ['キャンセルの連絡を受け付けました', fee ? `キャンセル料 ${fee.amount.toLocaleString('ja-JP')}円 は、次の請求に入ります。` : '塾に伝わりました。'] }[kind];
+  await familyNotice(c, s.id, ack[0], `${name}さんの授業${who.kind === 'student' ? '（生徒さん本人からの連絡）' : ''}\n${lessonLine(l)}${note ? '\n内容：' + note : ''}\n\n${ack[1]}`,
+    familyTarget('schedule', { student: s.id, month: l.date.slice(0, 7), kind: 'lesson', refs: next.id + '.' + next.version }), { type: 'requestAck', targets: [{ id: l.id }] }, { lineOnly: true });
   await audit(c, 'lessonRequest:' + kind, l.id, { request: id });
   return { lesson: lessonView(next), request: { id, kind, status: kind === 'rest' ? 'done' : 'open' }, ...(fee ? { fee: { amount: fee.amount } } : {}) };
 }
