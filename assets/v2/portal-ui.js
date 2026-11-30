@@ -109,7 +109,7 @@ export function lessonSheet(l, state, { names = {}, canRequest = true, canAgree 
       + (o.note ? `<div class="mv-msg"><span class="mv-msg-k">塾からのメッセージ</span><p class="mv-note">${esc(o.note)}</p></div>` : '')
       + (declining
         ? `<input id="change-note" maxlength="500" value="${esc(state.note || '')}" placeholder="ご都合のよい日時など" autocomplete="off"><div class="row" style="margin-top:10px"><button class="primary wide" data-action="move-decline-send" data-id="${esc(o.id)}"${busy ? ' disabled' : ''}>${busy ? '送っています…' : '塾に伝える'}</button></div>`
-        : `<button class="primary wide" data-action="move-accept" data-id="${esc(o.id)}"${busy ? ' disabled' : ''}>この日時で承認する</button><button class="wide" data-action="move-decline" style="margin-top:8px"${busy ? ' disabled' : ''}>ほかの日時にしてほしい</button>`)
+        : `<button class="primary wide" data-action="move-accept" data-id="${esc(o.id)}"${busy ? ' disabled' : ''}>この日時で承認する</button><button class="wide" data-action="move-decline" style="margin-top:8px"${busy ? ' disabled' : ''}>ほかの日時を希望する</button>`)
       + `<p class="small muted" style="margin:8px 0 0">承認いただくまでは、今の予定のままです。</p></section>`;
   }
   if (req) {
