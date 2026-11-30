@@ -383,6 +383,21 @@ export const billingRoutes = {
     await audit(c, 'planSend', '', { lines: drafts.length });
     return { sent: drafts.length };
   },
+  // お知らせの下見（契約者ごとのページに出す。何も書かない・送らない）。2026-11-30 本人「お知らせに向かうためのそれぞれのページが存在しないこと自体が問題」→「作る」
+  'billing/plans/sendPreview': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const familyId = String(b.familyId || ''), ids = await familyStudentIds(c, familyId);
+    if (!ids.length) fail('notFound', '家族が見つかりません', 404);
+    const pick = Array.isArray(b.ids) ? new Set(b.ids.map(String)) : null;
+    const drafts = (await c.db.prepare(`select * from planLines where status = 'draft' and studentId in (${ids.map(() => '?').join(', ')}) order by startDate`).bind(...ids).all()).results.filter(l => !pick || pick.has(l.id));
+    const fam = await c.db.prepare('select email from families where id = ?').bind(familyId).first();
+    const line = await lineRecipients(c, familyId);
+    const via = line.length ? lineLabel(line) : fam && fam.email ? 'メール（' + fam.email + '）' : '';
+    if (!drafts.length) return { via, subject: '', text: '' };
+    const names = Object.fromEntries((await c.db.prepare(`select * from students where id in (${ids.map(() => '?').join(', ')})`).bind(...ids).all()).results.map(s => [s.id, fullName(s)]));
+    const lines = drafts.map(l => ({ ...l, version: l.version + 1 }));
+    return { via, subject: [...new Set(lines.map(l => l.startDate.slice(0, 7)))].join('・') + ' の授業内容・回数・料金をご確認ください（受講計画書）', text: planNoticeText(lines, names) };
+  },
   // 承認のお願い: 承認待ちの計画を、家族にもう一度メールで知らせる（同じ家族に1日1回まで）
   'billing/plans/remind': async (c, b) => {
     await requireStaff(c, b, 'manager');

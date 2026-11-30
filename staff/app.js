@@ -6,11 +6,11 @@ import { openAgreementDocument } from '/assets/v2/agreement-document.js?v=202610
 // 2段目: 家族と生徒・移行の準備。3段目: 予定。4段目: 記録。5段目: 計画・請求（staff/billing.js）。6段目: 成績（staff/grades.js）。7段目: 給与（staff/payroll.js）。切り替えまでは今の管理画面（/kanri/）を使う。
 import { call, session, esc } from '/assets/v2/api.js';
 import { moveView, isMoving } from '/assets/v2/motion.js?v=20261128-onemotion';
-import { familiesPage, familyDetailPage, familyBar, familiesBar, familiesSubmit, familiesClick, familiesInput, resetFamilies, leaveFamilies } from '/staff/families.js?v=20261129-lnlink';
+import { familiesPage, familyDetailPage, familyBar, familiesBar, familiesSubmit, familiesClick, familiesInput, resetFamilies, leaveFamilies } from '/staff/families.js?v=20261130-planfam';
 import { schedulePage, scheduleSubmit, scheduleClick, resetSchedule, schedulePick, scheduleCreateChange } from '/staff/schedule.js?v=20261129-line9';
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261124-noauto';
-import { plansPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261129-receipt';
-import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261129-lnlink';
+import { plansPage, planFamilyPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261130-planfam';
+import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261130-planfam';
 import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, lineInboxPage, resetLineInbox, postSlot, postNavItem } from '/staff/home.js?v=20261129-meetremind';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-tests';
@@ -19,7 +19,7 @@ import { sheet, rowButton, sliderInput } from '/staff/ui.js?v=20261124-noauto';
 import { termsPage, docsPage, effectsPage, extrasSubmit, extrasClick, resetExtras, leaveExtras } from '/staff/extras.js?v=20261124-noautobill';
 import { gradesOverviewPage, gradesStudentPage, gradesBar, gradesSubmit, gradesClick, resetGrades, leaveGrades, openGradeFile } from '/staff/grades.js?v=20261124-noauto';
 import { gradesClickShared } from '/assets/v2/grades-view.js?v=20261105-glatest';
-import { billingPick } from '/staff/billing.js?v=20261129-receipt';
+import { billingPick } from '/staff/billing.js?v=20261130-planfam';
 
 const store = session('sw2_staff');
 const ROLE_LABEL = { teacher: '講師', manager: '教室管理者', sysadmin: 'システム管理者' };
@@ -29,7 +29,7 @@ let lastPage = '';
 let me = null, busy = false, notice = null, staffList = null, shownLink = null, bootstrap = null, staffOpen = '';
 
 // 上の帯に出す画面の名前（本文には大見出しを置かない）
-const PAGE_TITLE = { line: 'LINE の連絡', remind: '明日の知らせ', prep: 'テスト前', tests: 'テストの日程', clerk: '事務員から', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '室長業務', settings: '設定', plans: '受講計画書', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
+const PAGE_TITLE = { line: 'LINE の連絡', remind: '明日の知らせ', prep: 'テスト前', tests: 'テストの日程', clerk: '事務員から', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '室長業務', settings: '設定', plans: '受講計画書', plansFamily: '受講計画書', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
 const legacyToken = () => { try { return localStorage.getItem('sw_admt') || ''; } catch { return ''; } };
 function route() {
   const h = location.hash;
@@ -39,6 +39,7 @@ function route() {
   if(h.startsWith('#work=')){const [id,date]=h.slice(6).split('/');return {page:'work',id:decodeURIComponent(id),date};}
   if (h.startsWith('#invite=')) return { page: 'invite', token: decodeURIComponent(h.slice(8)) };
   if (h.startsWith('#reset=')) return { page: 'reset', token: decodeURIComponent(h.slice(7)) };
+  if (h.startsWith('#plans/family=')) return { page: 'plansFamily', id: decodeURIComponent(h.slice(14)) }; // 契約者ごとの受講計画書
   if (h.startsWith('#family=')) { const [id, tab, kind] = h.slice(8).split('/'); return { page: 'family', id: decodeURIComponent(id), tab: tab || 'basic', kind: kind || '' }; }
   if (h.startsWith('#record=')) return { page: 'record', id: decodeURIComponent(h.slice(8)) };
   if (h.startsWith('#grades=')) return { page: 'gradesOf', id: decodeURIComponent(h.slice(8)) };
@@ -82,7 +83,7 @@ function tabOf(page) {
   if (['family', 'families'].includes(page)) return m ? 'families' : 'students';
   if (['student', 'gradesOf', 'grades'].includes(page)) return 'students';
   if (['records', 'record', 'clerk', 'prep', 'remind', 'line'].includes(page)) return 'home';
-  if (['plans', 'billing', 'tests'].includes(page)) return 'monthly';
+  if (['plans', 'plansFamily', 'billing', 'tests'].includes(page)) return 'monthly';
   if (page === 'payroll') return m ? 'monthly' : 'payroll';
   if (me && me.employmentAccess === false && ['bank', 'employment', 'work'].includes(page)) return 'employment'; // 入職の手続き中は、手続きの画面が入口（振込先・勤務の日はその下）
   if (['rules','bank','employment','work','staff','staff-stopped','employment-stopped','employment-new', 'account', 'rates', 'terms', 'effects'].includes(page)) return 'settings';
@@ -95,6 +96,7 @@ function parentOf(r) {
   if (r.page === 'family' && r.kind) return '#family=' + encodeURIComponent(r.id) + '/' + r.tab; // 契約書の種類の中からは「契約」の一覧へ
   if (r.page === 'student' && r.sub) return '#student=' + encodeURIComponent(r.id) + '/' + r.tab; // 資料の中の画面からは資料の入口へ
   if (r.page === 'tests' && r.id) return '#tests';
+  if (r.page === 'plansFamily') return '#plans';
   const t = tabOf(r.page);
   return t === r.page ? '' : '#' + t;
 }
@@ -259,6 +261,7 @@ function render() {
   else if (r.page === 'families' && me.roles.includes('manager')) h = familiesPage(ctx);
   else if (r.page === 'family' && me.roles.includes('manager')) h = familyDetailPage(ctx, r.id, r.tab, r.kind);
   else if (r.page === 'plans' && me.roles.includes('manager')) h = plansPage(ctx);
+  else if (r.page === 'plansFamily' && me.roles.includes('manager')) h = planFamilyPage(ctx, r.id);
   else if (r.page === 'billing' && me.roles.includes('manager')) h = billingPage(ctx);
   else if (r.page === 'rates' && me.roles.includes('manager')) h = ratesPage(ctx);
   else if (r.page === 'terms' && me.roles.includes('manager')) h = termsPage(ctx);

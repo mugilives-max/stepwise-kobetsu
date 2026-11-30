@@ -1328,3 +1328,6 @@ body.focus .post-slot { display: none; }
 .inv-state b { font-size: 1.15em; }
 .inv-state.ok { background: var(--ok-soft); }
 .inv-state.ok b { color: var(--ok); }
+/* 契約者ごとの受講計画書のページ（billing.js の planFamilyPage） */
+.pl-fam-title { font-size: 1.35em; margin: 14px 0 2px; }
+.pl-send .pl-msg { margin: 8px 0 12px; }
