@@ -1365,14 +1365,17 @@ body.focus .post-slot { display: none; }
 .pa-min { margin: 0 0 10px; font-size: .85em; color: var(--warn); }
 @media (prefers-reduced-motion: reduce) { .pa-wrap, .pa-chev { transition: none; } }
 /* 承認の表（科目・詳細・回数・金額）。列の幅を決め、見出しと値を列ごとに同じ揃えに：科目は左、詳細と回数は中央、金額は右 */
-.pa-tbl { table-layout: fixed; }
-.pa-tbl col.c-dc { width: 4.6em; }
-.pa-tbl col.c-n { width: 5.4em; }
-.pa-tbl col.c-amt { width: 5.8em; }
+.pa-tbl { table-layout: auto; }
+.pa-tbl col.c-subj { width: 1%; }
+.pa-tbl tbody th, .pa-tbl tfoot th { white-space: nowrap; padding-right: 10px; }
+/* 科目の列は名前の幅だけにして、残りを 詳細・回数・金額 で分ける（科目と詳細の間が空かない。2026-11-30 本人「科目と詳細までのスペースが空きすぎ」） */
+.pa-tbl col.c-dc { width: 27%; }
+.pa-tbl col.c-n { width: 36%; }
+.pa-tbl col.c-amt { width: 37%; }
 .pa-tbl th, .pa-tbl td { padding-left: 4px; padding-right: 4px; vertical-align: middle; }
 .pa-tbl .pa-dc, .pa-tbl .n { text-align: center !important; width: auto; }
 .pa-tbl .amt { text-align: right !important; width: auto; }
 .pa-tbl tbody th { text-align: left; }
-.pa-tbl .n select { width: 100%; min-width: 0; padding-left: 8px; padding-right: 20px; background-position: right 5px center; }
+.pa-tbl .n select { width: 100%; min-width: 4.6em; padding-left: 8px; padding-right: 20px; background-position: right 5px center; }
 .pa-tbl .pa-more-btn { padding: 5px 6px 5px 8px; }
 .pa-tbl tfoot th { text-align: left; }
