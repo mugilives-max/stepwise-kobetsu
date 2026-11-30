@@ -282,19 +282,23 @@ export function choicesFor(l, now) {
   if (l.status === 'proposed') return ['move', 'rest'];
   if (l.status !== 'decided') return [];
   if (now <= freeDeadline(l.date)) return ['move', 'rest'];
-  return now < startMs(l.date, l.start) ? ['late', 'cancel'] : [];
+  return now < startMs(l.date, l.start) ? (Number(l.lostMinutes || 0) ? ['cancel'] : ['late', 'cancel']) : [];
 }
+export const LATE_MINUTES = [10, 15, 20, 30, 45, 60];
 async function lessonRequest(c, studentIds, who, b) {
   const l = await getLesson(c, b.lessonId);
   if (!studentIds.includes(l.studentId) || l.status === 'held') fail('notFound', '授業が見つかりません', 404);
   const kind = String(b.kind || ''), note = String(b.note || '').trim();
   if (!choicesFor(l, c.now).includes(kind)) fail('notNow', kind === 'move' || kind === 'rest' ? '前日23時を過ぎたため、日時の変更・お休みは連絡できません。画面を更新してください' : 'この授業には今この連絡はできません。画面を更新してください', 409);
   if (note.length > 500) fail('tooLong', '500文字以内で書いてください');
-  if (kind !== 'rest' || l.status !== 'proposed') if (!note) fail('needNote', kind === 'move' ? '希望の日時などを書いてください' : kind === 'late' ? '何分ほど遅らせたいかを書いてください' : '理由を書いてください');
+  // 遅刻の連絡: 遅れる分数を選ぶ。届いた時点で反映する（2026-11-30 本人「連絡が届いた時点で自動的に遅らせる設計…人が連絡の確認をするのを待たない」。規約 第15条）
+  const lateMin = kind === 'late' ? Number(b.lateMinutes) : 0;
+  if (kind === 'late' && (!LATE_MINUTES.includes(lateMin) || lateMin >= Number(l.minutes))) fail('badMinutes', '遅れる分数を選んでください');
+  if (kind !== 'late' && (kind !== 'rest' || l.status !== 'proposed') && !note) fail('needNote', kind === 'move' ? '希望の日時などを書いてください' : '理由を書いてください');
   if ((await c.db.prepare("select 1 from lessonRequests where lessonId = ? and status = 'open' and kind = ?").bind(l.id, kind).first())) return { lesson: lessonView(l), replayed: true };
   const id = newId('rq'), s = await studentRow(c, l.studentId), name = fullName(s);
   const stmts = [c.db.prepare('insert into lessonRequests (id, lessonId, studentId, kind, note, fromKind, fromId, receivedAt, status, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, l.id, l.studentId, kind, note, who.kind, who.id, iso(c.now), kind === 'rest' ? 'done' : 'open', iso(c.now), iso(c.now))];
+    .bind(id, l.id, l.studentId, kind, kind === 'late' ? `${lateMin}分遅れる` + (note ? '：' + note : '') : note, who.kind, who.id, iso(c.now), ['rest', 'late'].includes(kind) ? 'done' : 'open', iso(c.now), iso(c.now))];
   let next = l;
   if (kind === 'rest' || kind === 'cancel') {
     next = { ...l, status: kind === 'rest' ? 'rested' : 'cancelled', version: l.version + 1 };
@@ -305,16 +309,19 @@ async function lessonRequest(c, studentIds, who, b) {
   // 取消料: 新しい決まりは連絡を受けた今の時刻で自動に計算。今までの決まりは開始前の連絡なので規定額 1,000円（判断は教室管理者）
   let fee = null;
   if (kind === 'cancel') { if (await usesRate(c.db, l)) fee = await setRateFee(c, l, 'cancel', Number(l.minutes), iso(c.now)); else await createCancelFee(c, l, 'late', iso(c.now)); }
+  // 遅刻: 授業は予定の時刻に終わり、遅れる分は行わない時間（授業料に入れない）。新しい決まりは、届いた時刻の負担率で取消料（今までの決まりは時刻だけ）
+  if (kind === 'late') { next = await setLesson(c, l, { lostMinutes: lateMin }); if (await usesRate(c.db, l)) fee = await setRateFee(c, l, 'tardy', lateMin, iso(c.now)); }
+  const lateStart = kind === 'late' ? endText(l.start, lateMin) : '';
   const when = `${l.date.slice(5).replace('-', '/')} ${l.start}〜（${l.subject}）`, from = who.kind === 'family' ? name + 'さんの保護者' : name + 'さん';
-  const title = { move: '日時の変更のお願い', rest: 'お休みの連絡', late: '開始を遅らせたい', cancel: 'キャンセル' }[kind];
-  await staffNotice(c, `【${title}】${name}さん`, `${from}から${title}が届きました。\n${when}${l.status === 'proposed' ? (l.askedAt ? '（確認待ち）' : '（調整中）') : ''}\n${note ? '内容: ' + note : ''}${kind === 'cancel' ? (fee ? `\n前日23時を過ぎた連絡です（キャンセル料 ${fee.amount.toLocaleString('ja-JP')}円）。` : '\n前日23時を過ぎた連絡です（キャンセル料の対象）。') : ''}`);
+  const title = { move: '日時の変更のお願い', rest: 'お休みの連絡', late: '遅刻の連絡', cancel: 'キャンセル' }[kind];
+  await staffNotice(c, `【${title}】${name}さん`, `${from}から${title}が届きました。\n${when}${l.status === 'proposed' ? (l.askedAt ? '（確認待ち）' : '（調整中）') : ''}\n${kind === 'late' ? `${lateMin}分遅れます。${lateStart}〜${endText(l.start, l.minutes)} の授業にしました（届いた時点で反映。終わりの時刻は変えない）。${fee ? `取消料 ${fee.amount.toLocaleString('ja-JP')}円。` : ''}${note ? '\n内容: ' + note : ''}` : note ? '内容: ' + note : ''}${kind === 'cancel' ? (fee ? `\n前日23時を過ぎた連絡です（キャンセル料 ${fee.amount.toLocaleString('ja-JP')}円）。` : '\n前日23時を過ぎた連絡です（キャンセル料の対象）。') : ''}`);
   // 保護者に LINE で受け付けを返す（2026-11-30 本人「両方作る」。押した記録が LINE に残る。メールは増やさない）。生徒本人からの連絡も保護者に知らせる
-  const ack = { move: ['日時の変更のお願いを受け付けました', '塾から代わりの日時をお知らせします。'], rest: ['お休みの連絡を受け付けました', 'この授業はお休みになりました。'], late: ['遅れる連絡を受け付けました', '塾に伝わりました。'],
+  const ack = { move: ['日時の変更のお願いを受け付けました', '塾から代わりの日時をお知らせします。'], rest: ['お休みの連絡を受け付けました', 'この授業はお休みになりました。'], late: ['遅刻の連絡を受け付けました', `${lateStart}〜${endText(l.start, l.minutes)} の授業になります（終わりの時刻は変わりません）。${kind === 'late' && fee ? `\n遅れる${lateMin}分の取消料は ${fee.amount.toLocaleString('ja-JP')}円です（ご連絡の時刻の負担率 ${ratePct(fee.parts.find(p => p.reason === 'tardy').rate)}%）。次の請求に入ります。` : ''}`],
     cancel: ['キャンセルの連絡を受け付けました', fee ? `キャンセル料 ${fee.amount.toLocaleString('ja-JP')}円 は、次の請求に入ります。` : '塾に伝わりました。'] }[kind];
-  await familyNotice(c, s.id, ack[0], `${name}さんの授業${who.kind === 'student' ? '（生徒さん本人からの連絡）' : ''}\n${lessonLine(l)}${note ? '\n内容：' + note : ''}\n\n${ack[1]}`,
+  await familyNotice(c, s.id, ack[0], `${name}さんの授業${who.kind === 'student' ? '（生徒さん本人からの連絡）' : ''}\n${lessonLine(l)}${kind === 'late' ? `\n${lateMin}分遅れる${note ? '：' + note : ''}` : note ? '\n内容：' + note : ''}\n\n${ack[1]}`,
     familyTarget('schedule', { student: s.id, month: l.date.slice(0, 7), kind: 'lesson', refs: next.id + '.' + next.version }), { type: 'requestAck', targets: [{ id: l.id }] }, { lineOnly: true });
   await audit(c, 'lessonRequest:' + kind, l.id, { request: id });
-  return { lesson: lessonView(next), request: { id, kind, status: kind === 'rest' ? 'done' : 'open' }, ...(fee ? { fee: { amount: fee.amount } } : {}) };
+  return { lesson: lessonView(next), request: { id, kind, status: ['rest', 'late'].includes(kind) ? 'done' : 'open' }, ...(kind === 'late' ? { late: { minutes: lateMin, start: lateStart, end: endText(l.start, l.minutes) } } : {}), ...(fee ? { fee: { amount: fee.amount } } : {}) };
 }
 // 取り下げ: 開始前なら、日時の変更・開始を遅らせたいのお願いを取り下げられる。お休み・キャンセルは授業を決定に戻す
 async function withdrawRequest(c, studentIds, b) {

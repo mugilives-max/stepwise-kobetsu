@@ -72,14 +72,14 @@ test('cancelling: a family cancel is priced at the time it arrives; staff record
   assert.equal(fee(c.id).type, 'noshow');
 });
 
+// 開始を遅らせる相談（長さを保つ。規約 第13条2項）は LINE のトークで受け、合意したら塾が時刻を直す。連絡を受けた時刻を入れる
+// （保護者ページの「開始を遅らせたい」は 2026-11-30 に外した。保護者ページからは遅刻の連絡だけ）
 test('a start delayed at the family request costs the delayed minutes at the rate of the request time; moving it again is measured from the first start', async () => {
-  const { h, auth, parent, lesson, get, fee } = await world();
+  const { h, auth, lesson, get, fee } = await world();
   const a = await lesson('2026-11-10');
-  h.clock = at('2026-11-10T17:00:00');
-  await h.ok('family/lessons/request', { auth: parent, lessonId: a.id, kind: 'late', note: '30分遅らせたいです' });
   h.clock = at('2026-11-10T17:20:00');
   const l = get(a.id);
-  const u = await h.ok('schedule/lessons/update', { auth, id: l.id, version: l.version, date: l.date, start: '18:30', minutes: 90, subject: l.subject, kind: l.kind, deliveryMode: l.deliveryMode, staffId: l.staffId, lateStart: true });
+  const u = await h.ok('schedule/lessons/update', { auth, id: l.id, version: l.version, date: l.date, start: '18:30', minutes: 90, subject: l.subject, kind: l.kind, deliveryMode: l.deliveryMode, staffId: l.staffId, lateStart: true, receivedAt: '2026-11-10T17:00' });
   assert.equal(u.fee.amount, 1125, '連絡の 17:00（75%）で、30分ぶん');
   assert.deepEqual([fee(a.id).parts[0].reason, fee(a.id).parts[0].start, fee(a.id).parts[0].receivedAt], ['delay', '18:00', new Date(at('2026-11-10T17:00:00')).toISOString()]);
   assert.match(h.mails().at(-1).body, /開始を遅らせた分の取消料は 1,125円です/);
@@ -160,4 +160,36 @@ test('the new rule follows each family: no consent or a later month keeps the ol
   const parent2 = (await later.h.ok('family/login', { email: 'parent@example.invalid', password: 'family password 1' })).auth;
   await later.h.ok('family/lessons/request', { auth: parent2, lessonId: dec.id, kind: 'cancel', note: '熱が出ました' });
   assert.deepEqual([later.fee(dec.id).rule, later.fee(dec.id).decision], ['rate', 'charge'], '適用の月からは新しい決まり');
+});
+
+// 遅刻の連絡（2026-11-30 本人「連絡が届いた時点で自動的に遅らせる設計…人が連絡の確認をするのを待たない」。規約 第15条）
+test('a late notice applies the moment it arrives: the lesson ends on time, the late minutes cost the rate of the notice, and only one notice per lesson', async () => {
+  const { h, parent, lesson, get, fee } = await world();
+  const a = await lesson('2026-11-10');
+  h.clock = at('2026-11-10T17:00:00');
+  assert.deepEqual((await h.ok('family/schedule', { auth: parent, from: '2026-11-01', to: '2026-11-30' })).lessons.find(l => l.id === a.id).choices, ['late', 'cancel']);
+  assert.equal((await h.call('family/lessons/request', { auth: parent, lessonId: a.id, kind: 'late' })).error.code, 'badMinutes', '分数は選ぶ');
+  assert.equal((await h.call('family/lessons/request', { auth: parent, lessonId: a.id, kind: 'late', lateMinutes: 25 })).error.code, 'badMinutes', '決まった分数だけ');
+  const r = await h.ok('family/lessons/request', { auth: parent, lessonId: a.id, kind: 'late', lateMinutes: 30 });
+  assert.equal(r.request.status, 'done', '塾の確認を待たない');
+  assert.deepEqual(r.late, { minutes: 30, start: '18:30', end: '19:30' });
+  assert.equal(r.fee.amount, 1125, '17:00（75%）の連絡で30分');
+  const l = get(a.id);
+  assert.deepEqual([l.start, l.minutes, l.lostMinutes, l.status], ['18:00', 90, 30, 'decided'], '予約はそのまま、行わない30分を記録');
+  assert.deepEqual([fee(a.id).parts[0].reason, fee(a.id).parts[0].minutes, fee(a.id).decision], ['tardy', 30, 'charge']);
+  assert.ok(h.mails().some(m => m.audience === 'staff' && m.subject.includes('【遅刻の連絡】') && m.body.includes('30分遅れます。18:30〜19:30')), '塾に知らせる');
+  assert.equal(h.rows("select * from lessonRequests where status = 'open'").length, 0, '塾の対応待ちに残さない');
+  assert.deepEqual((await h.ok('family/schedule', { auth: parent, from: '2026-11-01', to: '2026-11-30' })).lessons.find(x => x.id === a.id).choices, ['cancel'], '遅刻の連絡は1回。さらに遅れたら教室に直接');
+  assert.equal((await h.call('family/lessons/request', { auth: parent, lessonId: a.id, kind: 'late', lateMinutes: 45 })).error.code, 'notNow');
+});
+
+test('a late notice on an old-rule lesson records the late minutes only (no fee)', async () => {
+  const { h, parent, lesson, get, fee } = await world({ agreed: '' });
+  const a = await lesson('2026-11-10');
+  h.clock = at('2026-11-10T17:00:00');
+  const r = await h.ok('family/lessons/request', { auth: parent, lessonId: a.id, kind: 'late', lateMinutes: 15, note: '電車が遅れています' });
+  assert.equal(r.fee, undefined);
+  assert.equal(get(a.id).lostMinutes, 15);
+  assert.equal(fee(a.id), null);
+  assert.equal(h.rows("select note from lessonRequests where lessonId = ?", a.id)[0].note, '15分遅れる：電車が遅れています');
 });
