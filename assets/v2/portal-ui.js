@@ -102,6 +102,8 @@ export function lessonSheet(l, state, { names = {}, canRequest = true, canAgree 
     const declining = state.pick === 'decline-offer';
     body += `<section class="mv-offer"><div class="mv-k">塾からの日時の案</div>`
       + `<div class="mv-row was"><span class="mv-l">今の予定</span><span>${mdw(l.date)} ${l.start}〜${endOf(l.start, l.minutes)}</span></div>`
+      // 今の予定から案へ変わることを、間の下向きの印で見せる（2026-11-30 本人「v v 的な記号があると変わるよってのが分かりやすいかも」）
+      + '<div class="mv-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l6 5 6-5M6 13l6 5 6-5"/></svg></div>'
       + `<div class="mv-row now"><span class="mv-l">変更の案</span><strong>${mdw(o.date)} ${o.start}〜${endOf(o.start, o.minutes)}</strong></div>`
       + (o.note ? `<p class="mv-note">${esc(o.note)}</p>` : '')
       + (declining
