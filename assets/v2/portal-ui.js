@@ -48,6 +48,7 @@ export const notOver = (l, today) => l.date > today || (l.date === today && (!l.
 const openRequest = l => (l.requests || []).find(r => r.status === 'open');
 const statusText = l => {
   const r = openRequest(l);
+  if (l.offer && l.offer.status === 'open') return ['<span class="tag ask">日時の変更の案・ご返事をお願いします</span>'];
   if (r) return [`<span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}">${REQUEST[r.kind]}・塾の返事待ち</span>`];
   const [cls, label] = STATUS[l.status] || ['gray', l.status];
   const t = [];
@@ -96,6 +97,18 @@ export function lessonSheet(l, state, { names = {}, canRequest = true, canAgree 
   const req = openRequest(l);
   let body = `<div class="ls-head"><strong>${names[l.studentId] ? esc(names[l.studentId]) + '　' : ''}${esc(l.subject)}${l.kind && l.kind !== '通常' ? `（${esc(l.kind)}）` : ''}</strong><span class="small muted">${l.deliveryMode === 'online' ? 'オンライン' : '教室で'}${l.minutes ? `・${l.minutes}分` : ''}</span><span class="tags">${statusText(l).join('') || '<span class="tag">確定</span>'}</span></div>`;
   if (l.meetUrl && l.status === 'decided') body += `<a class="btn wide" href="${esc(l.meetUrl)}" target="_blank" rel="noopener">${picon('video')} Meet に参加する</a>`;
+  const o = l.offer && l.offer.status === 'open' ? l.offer : null;
+  if (o && canRequest) {
+    const declining = state.pick === 'decline-offer';
+    body += `<section class="mv-offer"><div class="mv-k">塾からの日時の案</div>`
+      + `<div class="mv-row was"><span class="mv-l">今の予定</span><span>${mdw(l.date)} ${l.start}〜${endOf(l.start, l.minutes)}</span></div>`
+      + `<div class="mv-row now"><span class="mv-l">変更の案</span><strong>${mdw(o.date)} ${o.start}〜${endOf(o.start, o.minutes)}</strong></div>`
+      + (o.note ? `<p class="mv-note">${esc(o.note)}</p>` : '')
+      + (declining
+        ? `<input id="change-note" maxlength="500" value="${esc(state.note || '')}" placeholder="ご都合のよい日時など" autocomplete="off"><div class="row" style="margin-top:10px"><button class="primary wide" data-action="move-decline-send" data-id="${esc(o.id)}"${busy ? ' disabled' : ''}>${busy ? '送っています…' : '塾に伝える'}</button></div>`
+        : `<button class="primary wide" data-action="move-accept" data-id="${esc(o.id)}"${busy ? ' disabled' : ''}>この日時で承認する</button><button class="wide" data-action="move-decline" style="margin-top:8px"${busy ? ' disabled' : ''}>ほかの日時にしてほしい</button>`)
+      + `<p class="small muted" style="margin:8px 0 0">承認いただくまでは、今の予定のままです。</p></section>`;
+  }
   if (req) {
     body += `<div class="ls-req"><div><b>${REQUEST[req.kind]}</b>${req.note ? `<div class="small muted">${esc(req.note)}</div>` : ''}</div>${canRequest ? `<button data-action="withdraw" data-id="${esc(req.id)}"${busy ? ' disabled' : ''}>連絡を取り下げる</button>` : ''}</div>`;
     return sheet(esc, title, body, 'close-sheet');

@@ -15,7 +15,7 @@ export async function currentNotice(db, item, now = Date.now()) {
     const who=await db.prepare('select email,status from '+table+' where id = ?').bind(ch.subjectId).first();
     return !!who && who.status!=='stopped' && who.email===ch.email;
   }
-  const tables = {plan:'planLines',condition:'conditions',special:'specials',invoice:'invoices',fee:'cancellationFees',schedule:'lessons',lesson:'lessons',invoiceVoid:'invoices',remind:'lessons',receipt:'invoices',reportAck:'invoices',requestAck:'lessons'};
+  const tables = {plan:'planLines',condition:'conditions',special:'specials',invoice:'invoices',fee:'cancellationFees',schedule:'lessons',lesson:'lessons',invoiceVoid:'invoices',remind:'lessons',receipt:'invoices',reportAck:'invoices',requestAck:'lessons',moveOffer:'lessonMoves'};
   const table = tables[n.type]; if (!table) return false;
   for (const t of n.targets || []) {
     const r = await db.prepare('select * from '+(n.type === 'remind' && t.meeting ? 'meetings' : table)+' where id = ?').bind(t.id).first(); // 前日の知らせには面談も入る
@@ -35,6 +35,10 @@ export async function currentNotice(db, item, now = Date.now()) {
     else if (n.type === 'invoiceVoid' && r.status !== 'void') return false;
     else if (n.type === 'remind' && (r.status !== (t.meeting ? 'scheduled' : 'decided') || Date.parse(r.date+'T'+r.start+':00+09:00') <= now)) return false; // 前日の知らせ（line-remind.mjs）
     else if (n.type === 'receipt' && r.status !== 'paid') return false; // 入金確認（billing/paid）
+    else if (n.type === 'moveOffer') { // 日時の変更の案: 返事待ちのまま、授業が案を出したときのまま（cf/v2/schedule.mjs offerLive）
+      const l = await db.prepare('select * from lessons where id = ?').bind(r.lessonId).first();
+      if (r.status !== 'open' || !l || l.status !== 'decided' || Number(l.version) !== Number(r.lessonVersion) || Date.parse(r.date+'T'+r.start+':00+09:00') <= now) return false;
+    }
     else if (n.type === 'reportAck' && r.status !== 'reported') return false; // 振込の連絡の受け付け（family/invoices/report）。もう入金を確認していたら送らない
     else if (t.version && Number(r.version) !== Number(t.version)) return false;
   }
