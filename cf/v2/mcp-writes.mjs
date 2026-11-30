@@ -196,13 +196,22 @@ async function takeMails(c) {
 // 事務員（定時）が試験の結果を登録するときの確かめ（docs/CLERK.md 4-5）。読み違いを保護者・生徒のページに出さないため、通らなければ登録せずにお願いへ回す
 // - 新しい登録だけ（登録済みの試験を直すのは会話の AI が本人に確かめてから）
 // - 結果待ちのテスト（その生徒の予定のテストで、まだ結果が結びついていないもの）に結びつける。実施日はそのテストの期間の中
+// - 予定の無い過去の回（2026-11-30 本人「任せてよい」。予定を入れる前の北辰の回が ask のまま止まっていた）は、
+//   その生徒の資料にある成績票（fileId）を示すときだけ。実施日に結果待ちのテストがあるなら eventId で結びつける
 // - 科目ごとの点数がそろっていて、合計（totalScore）があれば科目の和と合う
 async function clerkExamCheck(c, s, b, old, rows, date) {
   if (old || b.examId) fail('clerkNoUpdate', '事務員は登録済みの試験を直しません（会話で本人に確かめてから）');
-  const ev = b.eventId ? await c.db.prepare("select * from sharedEvents where id = ? and studentId = ? and kind = 'test'").bind(String(b.eventId), s.id).first() : null;
-  if (!ev) fail('clerkNeedEvent', '事務員が登録するのは結果待ちのテストだけです。eventId（get_pending_tests）を付けてください');
-  if (await c.db.prepare("select 1 from exams where eventId = ? and status = 'recorded'").bind(ev.id).first()) fail('clerkAlready', 'このテストの結果はもう入っています');
-  if (date < ev.date || date > (ev.dateTo || ev.date)) fail('clerkBadDate', `実施日がテストの予定（${ev.date}${ev.dateTo && ev.dateTo !== ev.date ? '〜' + ev.dateTo : ''}）と合いません`);
+  if (b.eventId) {
+    const ev = await c.db.prepare("select * from sharedEvents where id = ? and studentId = ? and kind = 'test'").bind(String(b.eventId), s.id).first();
+    if (!ev) fail('clerkNeedEvent', 'その生徒の結果待ちのテストが見つかりません。eventId は get_pending_tests のものを付けてください');
+    if (await c.db.prepare("select 1 from exams where eventId = ? and status = 'recorded'").bind(ev.id).first()) fail('clerkAlready', 'このテストの結果はもう入っています');
+    if (date < ev.date || date > (ev.dateTo || ev.date)) fail('clerkBadDate', `実施日がテストの予定（${ev.date}${ev.dateTo && ev.dateTo !== ev.date ? '〜' + ev.dateTo : ''}）と合いません`);
+  } else {
+    const sheet = b.fileId ? await c.db.prepare("select id from files where id = ? and studentId = ? and status = 'ready' and (category = 'scoreSheet' or (category = 'other' and refType = 'scoreSheetDraft'))").bind(String(b.fileId), s.id).first() : null;
+    if (!sheet) fail('clerkNeedEvent', '事務員が登録するのは、結果待ちのテスト（eventId）か、その生徒の資料にある成績票を示した回（fileId。list_files の成績票）だけです');
+    const pending = await c.db.prepare("select e.id from sharedEvents e where e.studentId = ? and e.kind = 'test' and e.date <= ? and coalesce(nullif(e.dateTo, ''), e.date) >= ? and not exists (select 1 from exams x where x.eventId = e.id and x.status = 'recorded')").bind(s.id, date, date).first();
+    if (pending) fail('clerkUseEvent', `この実施日には結果待ちのテストがあります。eventId（${pending.id}）を付けて結びつけてください`);
+  }
   if (!rows.length || rows.some(r => r.score === null)) fail('clerkNeedScores', '科目ごとの点数がそろっていません');
   if (b.totalScore !== undefined && b.totalScore !== null && b.totalScore !== '') {
     const sum = rows.reduce((n, r) => n + Number(r.score), 0);
@@ -537,7 +546,7 @@ export const mcpWriteRoutes = {
   },
 
   // 試験の結果（2026-11-04 本人。生徒の中間テストをブラウザから入れた）。管理画面の成績と同じ。保護者・生徒のページに出る。メールはない
-  // 定時の事務員も登録できる（2026-11-28 本人「ドライブの中からやはり自動で読み込んで登録してくれるとありがたい」）。ただし clerkExamCheck の確かめが全部通るときだけ
+  // 定時の事務員も登録できる（2026-11-28 本人「ドライブの中からやはり自動で読み込んで登録してくれるとありがたい」）。ただし clerkExamCheck の確かめが全部通るときだけ。予定の無い過去の回も、その生徒の成績票（fileId）を示せば（2026-11-30 本人「任せてよい」）
   'mcp/exams/save': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
