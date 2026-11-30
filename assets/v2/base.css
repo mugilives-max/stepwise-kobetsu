@@ -1323,3 +1323,8 @@ body.focus .post-slot { display: none; }
 .inv-page h2 { margin: 12px 0 8px; }
 .inv-page .inv-total { margin: 8px 0 12px; }
 .ll-done a.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--white); font-weight: 700; margin-top: 8px; }
+/* 請求のいまの状態（入金を確認中・確認済み。portal-ui.js の invoiceBody） */
+.inv-state { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 10px; background: var(--soft); margin: 8px 0 4px; }
+.inv-state b { font-size: 1.15em; }
+.inv-state.ok { background: var(--ok-soft); }
+.inv-state.ok b { color: var(--ok); }

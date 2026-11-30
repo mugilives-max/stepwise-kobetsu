@@ -262,7 +262,7 @@ export function contractDocs({ terms, conditions, specials } = {}) {
 export const termsLine = terms => terms && terms.agreed.version ? `<p class="small muted">共通規約に同意済み（${ymdJa(String(terms.agreed.at).slice(0, 10))}）${terms.agreed.url ? `・<a href="${esc(terms.agreed.url)}" target="_blank" rel="noopener">同意した版の全文</a>` : ''}</p>` : '';
 
 // ---- 請求 ----
-const INV = { confirmed: ['お支払い待ち', 'warn'], reported: ['入金の確認待ち', ''], paid: ['お支払い済み', 'ok'], void: ['取り消し済み', ''] };
+const INV = { confirmed: ['お支払い待ち', 'warn'], reported: ['入金を確認中', ''], paid: ['お支払い済み', 'ok'], void: ['取り消し済み', ''] };
 // 確定前の月の見込み（点検の 1。2026-11-24 本人「請求額の件から直していこう」）: 確定した請求と同じ並びで、印だけ「見込み」
 export function estimateRows(estimates) {
   if (!estimates || !estimates.length) return '';
@@ -288,13 +288,17 @@ export function invoiceSheet(v, opts) { return sheet(esc, invoiceTitle(v), invoi
 function invoiceBody(v, { multi, busy = false }) {
   const [label, cls] = INV[v.status] || [v.status, ''], by = {};
   for (const i of v.items) (by[i.studentName] = by[i.studentName] || []).push(i);
-  let body = `<div class="inv-total"><span class="tag ${cls}">${label}</span><strong>${yen(v.total)}</strong></div>`;
+  // 振込の連絡のあと・入金の確認のあとは、いまどうなっているかを上に大きく（2026-11-30 本人「入金を確認中ってのがもっとわかりやすく伝わるような表示にしたい」）
+  const jd = s => s ? md(new Date(Date.parse(s.length > 10 ? s : s + 'T00:00:00+09:00') + 9 * 3600e3).toISOString().slice(0, 10)) : '';
+  let body = v.status === 'reported' ? `<div class="inv-state"><b>入金を確認しています</b><span>${v.reportedAt ? jd(v.reportedAt) + 'に' : ''}振込のご連絡をいただきました。ありがとうございます。塾で入金を確認できたら、お知らせします。</span></div>`
+    : v.status === 'paid' ? `<div class="inv-state ok"><b>お支払いを確認しました</b><span>${v.paidOn ? jd(v.paidOn) + 'に' : ''}入金を確認しました。ありがとうございました。領収書は下から開けます。</span></div>` : '';
+  body += `<div class="inv-total">${body ? '<span></span>' : `<span class="tag ${cls}">${label}</span>`}<strong>${yen(v.total)}</strong></div>`; // 状態のかたまりがあるときは印を重ねない
   if(v.status==='void')body+='<p class="notice">この請求は取り消されています。お支払いは不要です。理由：'+esc(v.voidReason||'')+'<br>お振込み済みの場合は教室へご連絡ください。</p>';
+  else if(v.status==='reported')body+='<p class="small muted">支払期限：'+esc(v.dueText||invoiceDueText(v))+'<br>振込先：'+esc(v.bank||'請求書をご確認ください')+'</p>'; // 連絡のあとは控えとして小さく
   else if(v.status!=='paid')body+='<p><b>支払期限：'+esc(v.dueText||invoiceDueText(v))+'</b></p><p>振込先：'+esc(v.bank||'請求書をご確認ください')+'</p><p class="small">振込手数料は保護者のご負担となります。</p>';
   body += Object.entries(by).map(([name, items]) => `${multi ? `<h3>${esc(name)}</h3>` : ''}<table class="itbl">${items.map(i => `<tr><td>${i.date ? md(i.date) : ''}</td><td>${esc(i.subject)}${i.label ? `<small class="muted"> ${esc(i.label)}</small>` : ''}</td><td class="r">${i.kind === 'lesson' && i.minutes ? i.minutes + '分' : ''}</td><td class="r">${yen(i.amount)}</td></tr>`).join('')}</table>`).join('');
   if (v.invoiceDocId || v.receiptDocId) body += `<div class="row" style="margin:8px 0">${v.invoiceDocId ? `<button type="button" class="btn" data-action="gr-open" data-id="${esc(v.invoiceDocId)}">${picon('file')} 請求書を開く</button>` : ''}${v.receiptDocId ? `<button type="button" class="btn" data-action="gr-open" data-id="${esc(v.receiptDocId)}">${picon('file')} 領収書を開く</button>` : ''}</div>`;
   if (v.status === 'confirmed') body += `<button class="primary wide" data-action="inv-report" data-id="${esc(v.id)}" data-version="${v.version}"${busy ? ' disabled' : ''}>振り込みました</button>`;
-  else if (v.status === 'paid' && v.paidOn) body += `<p class="small muted">入金確認 ${esc(v.paidOn)}</p>`;
   return body;
 }
 

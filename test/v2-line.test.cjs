@@ -374,3 +374,22 @@ test('self-service: following gets a welcome with a personal link; opening it wh
   await h.ok('family/line/claim', { auth: fauth, token: again });
   assert.equal(h.rows("select count(*) n from lineContacts where familyId = ? and status = 'linked'", fam.id)[0].n, 2);
 });
+
+// 振込の連絡を受けたら、LINE でも受け付けたことを返す（2026-11-30 本人）。つながっていなければ何も送らない
+test('reporting a transfer gets a LINE acknowledgement for linked parents only', async () => {
+  const { h, fam, fauth, sent, hook } = await world();
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  for (const [id, m] of [['inv_r1', '2026-08'], ['inv_r2', '2026-09']]) h.db2._sqlite.prepare("insert into invoices (id, familyId, month, status, total, confirmedAt, createdAt, updatedAt) values (?, ?, ?, 'confirmed', 8000, '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')").run(id, fam.id, m);
+  const pushes = () => sent.filter(x => x.url.endsWith('/message/push'));
+  const ver = id => h.rows('select version from invoices where id = ?', id)[0].version;
+  const p0 = pushes().length;
+  await h.ok('family/invoices/report', { auth: fauth, id: 'inv_r1', version: ver('inv_r1') });
+  assert.equal(pushes().length, p0, 'LINE がつながっていなければ送らない');
+  const { code } = await h.ok('family/line/code', { auth: fauth });
+  await hook([{ type: 'message', replyToken: 'a', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: code } }]);
+  const mails = h.mails().length, p1 = pushes().length;
+  await h.ok('family/invoices/report', { auth: fauth, id: 'inv_r2', version: ver('inv_r2') });
+  assert.equal(pushes().length, p1 + 1);
+  assert.match(pushes().at(-1).body.messages[0].text, /^【ステップワイズ】振込のご連絡を受け付けました\n\n9月分の授業料（8,000円）の振込のご連絡を受け付けました。[\s\S]*改めてこの LINE でお知らせします/);
+  assert.equal(h.mails().filter(m => m.to === 'aoki@example.invalid').length, h.mails().slice(0, mails).filter(m => m.to === 'aoki@example.invalid').length, '保護者へのメールは増やさない');
+});
