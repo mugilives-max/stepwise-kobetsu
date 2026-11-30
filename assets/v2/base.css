@@ -1423,5 +1423,6 @@ html.doc-ov-open, html.doc-ov-open body { overflow: hidden; }
 .mv-l { flex: 0 0 4.5em; font-size: 13px; color: var(--muted); }
 .mv-row.was span:last-child { color: var(--muted); }
 .mv-row.now strong { font-size: 18px; }
+.mv-arrow { display: flex; padding-left: calc(4.5 * 13px + 10px); color: var(--warn); margin: 0; line-height: 0; }
 .mv-note { margin: 10px 0; padding: 8px 12px; background: var(--white); border-radius: 6px; white-space: pre-wrap; font-size: 15px; }
 .mv-offer .primary.wide { margin-top: 10px; }
