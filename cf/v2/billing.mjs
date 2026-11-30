@@ -34,9 +34,15 @@ const md = d => d.slice(5).replace('-', '/');
 const sameVersion = (row, b) => { if (Number(b.version) !== Number(row.version)) fail('conflict', 'ほかの操作で変わりました。画面を更新してください', 409); };
 const DAY = 86400e3;
 
-export function planNoticeText(lines,names) {
-  return '次の授業内容・回数・時間・料金をご確認ください（受講計画書）。\n'+lines.map(l=>'・'+names[l.studentId]+'さん '+l.subject+' '+l.startDate+'〜'+l.endDate+' '+l.count+'回・1回'+l.minutes+'分 '+yen(l.fee)+'（税込）').join('\n')+
-    '\n予定総額：'+yen(lines.reduce((n,l)=>n+l.count*l.fee,0))+'（請求額ではありません）\n内容がよければ「承認する」を押してください。変更のご希望は教室へご連絡ください。\n未回答・既読だけで承認にはなりません。承認後は控えをPDF保存できます。';
+// 受講計画書のお知らせ（LINE・メール）。生徒ごとにまとめ、1 科目 1 行、合計と案内は段落を分ける（2026-11-30 本人「改行とかほしいかな」）
+const monthsOf = lines => [...new Set(lines.map(l => l.startDate.slice(0, 7)))].map(m => Number(m.slice(5)) + '月').join('・');
+export const planSubject = (lines, suffix = 'のご確認のお願い') => `${monthsOf(lines)}の受講計画書${suffix}`;
+const lastDay = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
+const periodNote = l => l.startDate.endsWith('-01') && l.endDate === lastDay(l.startDate.slice(0, 7)) ? '' : `（${Number(l.startDate.slice(5, 7))}/${Number(l.startDate.slice(8))}〜${Number(l.endDate.slice(5, 7))}/${Number(l.endDate.slice(8))}）`;
+export function planNoticeText(lines, names) {
+  const by = new Map(); for (const l of lines) (by.get(l.studentId) || by.set(l.studentId, []).get(l.studentId)).push(l);
+  const blocks = [...by].map(([sid, ls]) => `${names[sid]}さん\n` + ls.map(l => `・${l.subject}${l.kind && l.kind !== '通常' ? '（' + l.kind + '）' : ''}　${l.count}回（1回${l.minutes}分・${yen(l.fee)}）${periodNote(l)}`).join('\n'));
+  return `${monthsOf(lines)}の授業の内容・回数・料金です。ご確認ください。\n\n${blocks.join('\n\n')}\n\n予定の合計：${yen(lines.reduce((n, l) => n + l.count * l.fee, 0))}（税込。請求額ではありません）\n\n内容がよければ、下のリンクから「承認する」を押してください。\n変更のご希望は、教室へご連絡ください。\n※ 既読だけでは承認になりません。承認のあとは控えを PDF で保存できます。`;
 }
 // ---- 見せ方 ----
 export function lineView(l, extra = {}) {
@@ -378,7 +384,7 @@ export const billingRoutes = {
     await c.db.batch(drafts.map(l => c.db.prepare("update planLines set status = 'proposed', proposedAt = ?, updatedAt = ?, version = version + 1 where id = ? and status = 'draft'").bind(now, now, l.id)));
     const names = Object.fromEntries((await c.db.prepare(`select * from students where id in (${ids.map(() => '?').join(', ')})`).bind(...ids).all()).results.map(s => [s.id, fullName(s)]));
     const sentLines=drafts.map(l=>({...l,version:l.version+1}));
-    await familyNotice(c,drafts[0].studentId,[...new Set(sentLines.map(l=>l.startDate.slice(0,7)))].join('・')+' の授業内容・回数・料金をご確認ください（受講計画書）',planNoticeText(sentLines,names),
+    await familyNotice(c,drafts[0].studentId,planSubject(sentLines),planNoticeText(sentLines,names),
       familyTarget('money',{kind:'plan',refs:targetRefs(sentLines)}),{type:'plan',targets:sentLines.map(l=>({id:l.id,version:l.version}))});
     await audit(c, 'planSend', '', { lines: drafts.length });
     return { sent: drafts.length };
@@ -396,7 +402,7 @@ export const billingRoutes = {
     if (!drafts.length) return { via, subject: '', text: '' };
     const names = Object.fromEntries((await c.db.prepare(`select * from students where id in (${ids.map(() => '?').join(', ')})`).bind(...ids).all()).results.map(s => [s.id, fullName(s)]));
     const lines = drafts.map(l => ({ ...l, version: l.version + 1 }));
-    return { via, subject: [...new Set(lines.map(l => l.startDate.slice(0, 7)))].join('・') + ' の授業内容・回数・料金をご確認ください（受講計画書）', text: planNoticeText(lines, names) };
+    return { via, subject: planSubject(lines), text: planNoticeText(lines, names) };
   },
   // 承認のお願い: 承認待ちの計画を、家族にもう一度メールで知らせる（同じ家族に1日1回まで）
   'billing/plans/remind': async (c, b) => {
@@ -415,7 +421,7 @@ export const billingRoutes = {
       const sb = await studentBilling(c.db, sid);
       waiting += sb.lessons.filter(ls => !sb.line[ls.id] && !ls.invoiceId && lines.some(l => lineMatches(l, ls))).length;
     }
-    await familyNotice(c,lines[0].studentId,[...new Set(lines.map(l=>l.startDate.slice(0,7)))].join('・')+' 受講計画書の確認のお願い（再案内）',planNoticeText(lines,names)+(waiting ? '\nこの計画に当たる授業が'+waiting+'回あります。日時の確定と、科目・回数・料金への承認は別です。' : ''),
+    await familyNotice(c,lines[0].studentId,planSubject(lines,'のご確認のお願い（再案内）'),planNoticeText(lines,names)+(waiting ? '\n\nこの計画に当たる授業が'+waiting+'回あります。日時の確定と、科目・回数・料金への承認は別です。' : ''),
       familyTarget('money',{kind:'plan',refs:targetRefs(lines)}),{type:'plan',targets:lines.map(l=>({id:l.id,version:l.version}))});
     const now = iso(c.now);
     await c.db.batch(lines.map(l => c.db.prepare('update planLines set remindedAt = ? where id = ?').bind(now, l.id)));
