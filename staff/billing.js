@@ -14,7 +14,7 @@ let bill = null, billMonth = '', openFamily = '', detail = null, fees = null, bi
 let historyRows = null;
 let previewKey = ''; // 受講計画書全体のプレビュー（生徒 × 期間 × 状態のまとまり）。開くだけで何も保存・送信しない
 export function leaveBilling() { historyRows = null; studentOpen = ''; lineOpen = editing = consentFor = addFor = openFamily = feeOpen = previewKey = ''; }
-export function resetBilling() { historyRows = null; studentOpen = ''; lineOpen = feeOpen = previewKey = ''; plans = null; bill = null; detail = null; fees = null; editing = ''; consentFor = ''; addFor = ''; openFamily = ''; }
+export function resetBilling() { sendPreview = null; historyRows = null; studentOpen = ''; lineOpen = feeOpen = previewKey = ''; plans = null; bill = null; detail = null; fees = null; editing = ''; consentFor = ''; addFor = ''; openFamily = ''; }
 
 const yen = n => Number(n || 0).toLocaleString('ja-JP') + '円';
 const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
@@ -88,18 +88,13 @@ export function plansPage(ctx) {
     for (const s of st) { const ls = s.lines.filter(l => l.status === status); if (!ls.length) continue; if (!fams.has(s.familyId)) fams.set(s.familyId, { label: s.familyLabel, rows: [] }); fams.get(s.familyId).rows.push([s, ls]); }
     return [...fams.entries()];
   };
+  // 下書き・承認待ちは契約者ごとに 1 行。押すと契約者ごとのページ（中身・届け先・届く文を見てから送る。2026-11-30 本人「お知らせに向かうためのそれぞれのページが存在しないこと自体が問題」）
+  const famRow = (fid, f, extra = '') => { const all = f.rows.flatMap(([, ls]) => ls), t = planTotals(all);
+    return `<button type="button" class="pl-stu-row" data-action="pl-fam" data-id="${esc(fid)}"><strong>${esc(f.label)}</strong>${extra}<span class="pl-what">${esc(f.rows.map(([s]) => s.name).join('・'))}</span><span class="pl-cnt">計 ${countSum(all)}回</span><span class="pl-amt">${esc(amountText(t))}</span><span class="go" aria-hidden="true">›</span></button>`; };
   const drafts = byFamily('draft');
-  if (drafts.length) h += section(`下書き・お知らせ前（${drafts.length}契約者）`, '', drafts.map(([fid, f]) => {
-    const all = f.rows.flatMap(([, ls]) => ls), picked = all.filter(l => !unpicked.has(l.id));
-    return `<div class="pl-famblock"><div class="pl-fam-head"><strong>${esc(f.label)}</strong><button class="small-btn primary" data-action="pl-send" data-family="${esc(fid)}" data-ids="${esc(picked.map(l => l.id).join(','))}"${picked.length ? ctx.dis() : ' disabled'}>${picked.length === all.length ? 'お知らせする' : `選んだ ${picked.length}件をお知らせする`}</button></div>
-      <div class="pl-rows">${f.rows.map(([s, ls]) => studentRow(ctx, s, ls)).join('')}</div></div>`;
-  }).join(''));
+  if (drafts.length) h += section(`下書き・お知らせ前（${drafts.length}契約者）`, '', `<div class="pl-rows">${drafts.map(([fid, f]) => famRow(fid, f)).join('')}</div>`);
   const asks = byFamily('proposed');
-  if (asks.length) h += section(`承認待ち（${asks.length}契約者）`, '', asks.map(([fid, f]) => {
-    const all = f.rows.flatMap(([, ls]) => ls), sent = all.map(l => l.proposedAt).filter(Boolean).sort()[0] || '', last = all.map(l => l.remindedAt).filter(Boolean).sort().at(-1) || '';
-    return `<div class="pl-famblock"><div class="pl-fam-head"><strong>${esc(f.label)}</strong>${sent ? `<span class="small muted">${md(new Date(Date.parse(sent) + 9 * 3600e3).toISOString().slice(0, 10))} お知らせ</span>` : ''}<span class="grow"></span>${remindButton(ctx, fid, all.length, last)}</div>
-      <div class="pl-rows">${f.rows.map(([s, ls]) => studentRow(ctx, s, ls, all.some(l => l.familyAck === 'inquiry') ? '<span class="tag danger">問い合わせ</span>' : '')).join('')}</div></div>`;
-  }).join(''));
+  if (asks.length) h += section(`承認待ち（${asks.length}契約者）`, '', `<div class="pl-rows">${asks.map(([fid, f]) => famRow(fid, f, f.rows.some(([, ls]) => ls.some(l => l.familyAck === 'inquiry')) ? '<span class="tag danger">問い合わせ</span>' : '')).join('')}</div>`);
   // 5. 承認済み（何もしなくてよい）・休会
   const done = st.filter(s => s.lines.some(l => l.status === 'approved' || l.status === 'declined'));
   const paused = st.filter(s => !s.lines.length && s.status === 'paused');
@@ -107,6 +102,36 @@ export function plansPage(ctx) {
   if (!st.length) h += '<p class="muted">在籍の生徒がいません。</p>';
   h += planSheet(ctx);
   return h;
+}
+// 契約者ごとの受講計画書のページ（#plans/family=<ID>）: 生徒ごとの表・届け先・届く文、いちばん下に「お知らせする」。承認待ちなら「承認のお願いを送る」
+let sendPreview = null; // { key, via, subject, text }
+export function planFamilyPage(ctx, fid) {
+  const { esc } = ctx;
+  needPlans(ctx);
+  let h = `${monthPicker(planMonth, 'pl-month')}${ctx.notice()}`;
+  if (plans.loading) return h + '<p class="muted">読み込んでいます…</p>';
+  const st = plans.students.filter(s => s.familyId === fid);
+  if (!st.length) return h + '<p class="muted">この月の受講計画書はありません。</p><p><a href="#plans">受講計画書の一覧へ</a></p>';
+  h += `<h2 class="pl-fam-title">${esc(st[0].familyLabel)}</h2>`;
+  for (const s of st) h += `<section class="pl-sec"><div class="pl-sec-head"><h3>${esc(s.name)}</h3>${base90Of(s) ? `<button class="small-btn" data-action="pl-add" data-id="${esc(s.id)}"${ctx.dis()}>＋ 足す</button>` : ''}</div>`
+    + (s.lines.length ? planSets(s.lines).map(set => planSetBlock(ctx, s, set)).join('') : '<p class="muted small">この月の受講計画書はまだありません。</p>') + '</section>';
+  // 下書き：届け先と届く文を見てから送る
+  const drafts = st.flatMap(s => s.lines.filter(l => l.status === 'draft')), picked = drafts.filter(l => !unpicked.has(l.id));
+  if (drafts.length) {
+    const key = fid + '|' + picked.map(l => l.id + '.' + l.version).join(',');
+    if (!sendPreview || sendPreview.key !== key) { sendPreview = { key, loading: true }; ctx.call('billing/plans/sendPreview', { familyId: fid, ids: picked.map(l => l.id) }).then(r => { if (sendPreview && sendPreview.key === key) { sendPreview = r.ok ? { key, ...r } : { key, error: r.error.message }; ctx.render(); } }); }
+    const p = sendPreview;
+    h += `<section class="pl-sec pl-send"><div class="pl-sec-head"><h3>お知らせ</h3></div>`
+      + (!picked.length ? '<p class="muted small">お知らせする受講計画書にチェックを付けてください。</p>'
+        : p.loading ? '<p class="muted small">届く文を用意しています…</p>' : p.error ? `<p class="notice error">${esc(p.error)}</p>`
+        : `<p class="small">届け先：<b>${esc(p.via || '届け先がありません（メールも LINE もない）')}</b></p><pre class="rm-text pl-msg">${esc(p.subject + '\n\n' + p.text)}</pre>`)
+      + `<button class="primary wide" data-action="pl-send" data-family="${esc(fid)}" data-ids="${esc(picked.map(l => l.id).join(','))}"${picked.length && p.via ? ctx.dis() : ' disabled'}>${picked.length === drafts.length ? 'お知らせする' : `選んだ ${picked.length}件をお知らせする`}</button></section>`;
+  }
+  // 承認待ち：いつ知らせたか・承認のお願い
+  const asks = st.flatMap(s => s.lines.filter(l => l.status === 'proposed'));
+  if (asks.length) { const sent = asks.map(l => l.proposedAt).filter(Boolean).sort()[0] || '', last = asks.map(l => l.remindedAt).filter(Boolean).sort().at(-1) || '';
+    h += `<section class="pl-sec"><div class="pl-sec-head"><h3>承認待ち</h3>${sent ? `<span class="small muted">${md(new Date(Date.parse(sent) + 9 * 3600e3).toISOString().slice(0, 10))} お知らせ</span>` : ''}</div><div class="row">${remindButton(ctx, fid, asks.length, last)}</div></section>`; }
+  return h + planSheet(ctx);
 }
 // 生徒を押したとき: その月の受講計画書（期間と状態ごとの表）・足す・過去の版
 function studentSheet(ctx, s) {
@@ -392,6 +417,7 @@ export async function billingClick(ctx, a, b) {
   if (a === 'pl-history') { const result = await ctx.call('billing/plans/history', { studentId: b.dataset.student }); if (result.ok) { historyRows = result.plans; } else if (!ctx.handleAuth(result)) ctx.say(result.error.message, 'error'); return true; }
   if (a === 'pl-close') { historyRows = null; editing = consentFor = addFor = lineOpen = previewKey = ''; return true; }
   if (a === 'pl-student') { studentOpen = b.dataset.id; return true; }
+  if (a === 'pl-fam') { location.hash = '#plans/family=' + encodeURIComponent(b.dataset.id); return true; }
   if (a === 'pl-stu-close') { studentOpen = ''; historyRows = null; editing = consentFor = addFor = lineOpen = previewKey = ''; return true; }
   if (a === 'pl-preview') { previewKey = b.dataset.key; editing = consentFor = addFor = lineOpen = ''; return true; }
   if (a === 'bl-open') { openFamily = b.dataset.id; detail = null; ctx.say(''); return true; }
@@ -402,7 +428,7 @@ export async function billingClick(ctx, a, b) {
     const ids = String(b.dataset.ids || '').split(',').filter(Boolean);
     if (!ids.length) { ctx.say('お知らせする受講計画書にチェックを付けてください', 'error'); return true; }
     if (!confirm(`この契約者に、チェックした ${ids.length}件の受講計画書をお知らせしますか？ 保護者ページに出て、承認をお願いするお知らせが${await viaFor(ctx, { familyId: b.dataset.family })}で 1 通届きます。`)) return true;
-    r = await ctx.call('billing/plans/send', { familyId: b.dataset.family, ids }); msg = r.ok ? `${r.sent}件をお知らせしました` : ''; if (r.ok) { plans = null; ids.forEach(x => unpicked.delete(x)); }
+    r = await ctx.call('billing/plans/send', { familyId: b.dataset.family, ids }); msg = r.ok ? `${r.sent}件をお知らせしました` : ''; if (r.ok) { plans = null; sendPreview = null; ids.forEach(x => unpicked.delete(x)); }
   } else if (a === 'pl-remind') {
     if (!confirm(`この契約者に、承認待ちの受講計画書の「承認のお願い」を${await viaFor(ctx, { familyId: b.dataset.family })}で送りますか？`)) return true;
     r = await ctx.call('billing/plans/remind', { familyId: b.dataset.family }); msg = r.ok ? `承認のお願いを送りました（${r.reminded}件）` : ''; if (r.ok) { plans = null; bill = null; }

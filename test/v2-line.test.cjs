@@ -393,3 +393,19 @@ test('reporting a transfer gets a LINE acknowledgement for linked parents only',
   assert.match(pushes().at(-1).body.messages[0].text, /^【ステップワイズ】振込のご連絡を受け付けました\n\n9月分の授業料（8,000円）の振込のご連絡を受け付けました。[\s\S]*改めてこの LINE でお知らせします/);
   assert.equal(h.mails().filter(m => m.to === 'aoki@example.invalid').length, h.mails().slice(0, mails).filter(m => m.to === 'aoki@example.invalid').length, '保護者へのメールは増やさない');
 });
+
+// 受講計画書のお知らせの下見（契約者ごとのページ。何も書かない）：届け先と届く文
+test('plan send preview shows the recipient and the message without writing anything', async () => {
+  const { h, auth, fam, fauth, hook } = await world();
+  const kid = h.rows('select id from students where familyId = ?', fam.id)[0];
+  const line = (await h.ok('billing/plans/save', { auth, studentId: kid.id, subject: '数学', kind: '通常', startDate: '2026-11-01', endDate: '2026-11-30', count: 4, minutes: 90, fee: 4500 })).line;
+  let p = await h.ok('billing/plans/sendPreview', { auth, familyId: fam.id, ids: [line.id] });
+  assert.equal(p.via, 'メール（aoki@example.invalid）');
+  assert.match(p.subject, /受講計画書/);
+  assert.match(p.text, /数学/);
+  const { code } = await h.ok('family/line/code', { auth: fauth });
+  await hook([{ type: 'message', replyToken: 'a', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: code } }]);
+  p = await h.ok('billing/plans/sendPreview', { auth, familyId: fam.id, ids: [line.id] });
+  assert.equal(p.via, 'LINE（青木 花子）');
+  assert.equal(h.rows('select status from planLines where id = ?', line.id)[0].status, 'draft', '下見では何も変えない');
+});
