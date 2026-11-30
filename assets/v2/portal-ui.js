@@ -161,15 +161,23 @@ const planSubjects = (lines, multi, lineHtml) => subjectGroups(lines, l => (mult
   `<div class="pl-subj"><div class="pl-subj-head"><strong>${multi ? esc(given(g.lines[0].studentName)) + ' ' : ''}${esc(g.subject)}</strong><small>${esc(formsText(g.forms))}</small></div>${subjectInfoHtml(g, esc)}${g.lines.map(lineHtml).join('')}</div>`).join('');
 // 承認をお願いしている月。counts: { [lineId]: 承認する回数 }（画面で変えた値）。2026-10-27 作り直し: 生徒・科目ごとの表
 // （科目と 1 回の時間・授業料／回数／金額）と合計、書面、同意する人、承認する。種類のタグ・「見込み」・注意書きの段落は出さない（書面の「取り決め」）
+// 承認の画面で条件を開いている行（科目を押すと開く・閉じる）
+export const planCondOpen = new Set();
+export const togglePlanCond = id => { if (planCondOpen.has(id)) planCondOpen.delete(id); else planCondOpen.add(id); };
 export function planApprovalCard(month, lines, { multi, counts = {}, dis = '', consenterName = '' }) {
   const n = l => counts[l.id] === undefined ? l.count : counts[l.id];
   const total = lines.reduce((s, l) => s + n(l) * l.fee, 0);
-  // 1 科目 1 かたまり。条件（1 回の授業・期間・塾からのひとこと）は名前つきで 1 行ずつ、回数と金額はその下（2026-11-30 本人「条件の部分が分かりづらい」）
-  const rows = lines.map(l => `<div class="pa-line"><div class="pa-head"><strong>${multi ? esc(given(l.studentName)) + ' ' : ''}${esc(l.subject)}</strong>${l.kind && l.kind !== '通常' ? `<span class="tag gray">${esc(l.kind)}</span>` : ''}${l.parentId ? '<span class="tag">追加</span>' : ''}</div>
-      <dl class="pa-cond"><div><dt>1回の授業</dt><dd>${esc(l.minutes)}分・${yen(l.fee)}（税込）</dd></div>${period(l) ? `<div><dt>期間</dt><dd>${period(l)}</dd></div>` : ''}${l.comment ? `<div><dt>塾から</dt><dd>${esc(l.comment)}</dd></div>` : ''}${l.minCount ? `<div><dt>決まっている授業</dt><dd>${l.minCount}回（これより少なくはできません）</dd></div>` : ''}</dl>
-      <div class="pa-count"><select name="count-${esc(l.id)}" data-plan-count="${esc(l.id)}" aria-label="${esc(l.subject)}の回数">${Array.from({ length: l.count - Math.max(l.minCount, 1) + 1 }, (_, i) => l.count - i).map(k => `<option value="${k}"${n(l) === k ? ' selected' : ''}>${k}回</option>`).join('')}${l.minCount === 0 ? `<option value="0"${n(l) === 0 ? ' selected' : ''}>見送る</option>` : ''}</select><span class="amt">${yen(n(l) * l.fee)}</span></div></div>`).join('');
+  // 表は 科目・回数・金額 のまま 1 行。科目を押すと、その下に 期間・時間・単価 と 塾からのひとこと が開く（2026-11-30 本人「回数と料金はもとの形でいい。授業の条件は気になった時に展開できる形に」
+  // 「授業1 回数 金額／期間・時間・単価／コメント／授業2 回数 金額」）
+  const fullPeriod = l => period(l) || `${md(l.startDate)}〜${md(l.endDate)}`;
+  const rows = lines.map(l => { const open = planCondOpen.has(l.id);
+    return `<tr class="pa-row${open ? ' open' : ''}"><th scope="row"><button type="button" class="pa-toggle" data-action="plan-cond" data-id="${esc(l.id)}" aria-expanded="${open}"><strong>${multi ? esc(given(l.studentName)) + ' ' : ''}${esc(l.subject)}</strong>${l.kind && l.kind !== '通常' ? `<span class="tag gray">${esc(l.kind)}</span>` : ''}${l.parentId ? '<span class="tag">追加</span>' : ''}<span class="pa-caret" aria-hidden="true"></span></button></th>
+    <td class="n"><select name="count-${esc(l.id)}" data-plan-count="${esc(l.id)}" aria-label="${esc(l.subject)}の回数">${Array.from({ length: l.count - Math.max(l.minCount, 1) + 1 }, (_, i) => l.count - i).map(k => `<option value="${k}"${n(l) === k ? ' selected' : ''}>${k}回</option>`).join('')}${l.minCount === 0 ? `<option value="0"${n(l) === 0 ? ' selected' : ''}>見送る</option>` : ''}</select></td>
+    <td class="amt">${yen(n(l) * l.fee)}</td></tr>`
+    + (open ? `<tr class="pa-detail"><td colspan="3"><div>${fullPeriod(l)}・1回${esc(l.minutes)}分・${yen(l.fee)}（税込）</div>${l.comment ? `<div class="pa-note">${esc(l.comment)}</div>` : ''}${l.minCount ? `<div class="pa-note">決まっている授業が ${l.minCount}回あります（これより少なくはできません）</div>` : ''}</td></tr>` : ''); }).join('');
   return `<form class="pcard plan-ask" data-form="plan-approve" data-refs="${esc(JSON.stringify(lines.map(l=>({id:l.id,version:l.version}))))}" data-month="${esc(month)}"><div class="pc-head"><strong>${monthLabel(month)}の受講計画書</strong></div>
-    ${rows}<div class="pa-total"><span>合計</span><strong>${yen(total)}</strong></div>
+    <table class="plan-tbl"><thead><tr><th scope="col">科目</th><th scope="col">回数</th><th scope="col">金額</th></tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><th scope="row" colspan="2">合計</th><td class="amt">${yen(total)}</td></tr></tfoot></table>
     <div class="row" style="margin:0 0 12px">${agreementDocumentButtons(lines,{label:'書面を見る',bare:true})}</div>
     ${consenterField(month, consenterName)}<button class="primary wide"${dis}>この内容で承認する</button></form>`;
 }

@@ -1331,15 +1331,11 @@ body.focus .post-slot { display: none; }
 /* 契約者ごとの受講計画書のページ（billing.js の planFamilyPage） */
 .pl-fam-title { font-size: 1.35em; margin: 14px 0 2px; }
 .pl-send .pl-msg { margin: 8px 0 12px; }
-/* 受講計画書の承認（portal-ui.js の planApprovalCard）: 1 科目 1 かたまり、条件は名前つきで 1 行ずつ */
-.pa-line { padding: 12px 0; border-bottom: 1px solid var(--line); }
-.pa-head { display: flex; align-items: center; gap: 6px; font-size: 1.1em; }
-.pa-cond { margin: 6px 0 0; display: grid; gap: 2px; font-size: .95em; }
-.pa-cond div { display: flex; gap: 10px; }
-.pa-cond dt { flex: none; width: 7.5em; color: var(--muted); }
-.pa-cond dd { margin: 0; }
-.pa-count { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
-.pa-count select { width: auto; min-width: 7em; }
-.pa-count .amt { font-weight: 700; font-size: 1.1em; }
-.pa-total { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0 14px; font-weight: 700; }
-.pa-total strong { font-size: 1.25em; }
+/* 受講計画書の承認（portal-ui.js の planApprovalCard）: 科目を押すと、その下に条件の行が開く */
+.pa-toggle { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pa-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.pa-caret::after { content: '▾'; color: var(--muted); font-size: .85em; }
+.pa-row.open .pa-caret::after { content: '▴'; }
+.pa-row.open th, .pa-row.open td { border-bottom: none; }
+.pa-detail td { padding-top: 0; font-size: .9em; color: var(--muted); }
+.pa-detail .pa-note { color: var(--ink); margin-top: 2px; }
