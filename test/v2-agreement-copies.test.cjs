@@ -25,14 +25,14 @@ test('a copy is mailed when the parent agrees to a condition and when the classr
   let m = toParent(n);
   assert.equal(m.length, 1);
   assert.match(m[0].subject, /個別受講条件書の控え/);
-  assert.match(m[0].body, /架空 一郎さんの個別受講条件書（第1版）に同意いただきました。\n同意：10月20日・保護者ページ・架空 保護者\n主な条件：2026年11月から・1回90分 4,500円（税込）・教室/);
+  assert.match(m[0].body, /架空 一郎さんの個別受講条件書（第1版）に同意いただきました。ありがとうございます。\n\n同意：10月20日・保護者ページ・架空 保護者\n\n主な条件：\n・2026年11月から\n・1回90分・4,500円（税込）\n・教室/);
   assert.match(m[0].body, /#contracts/);
   const c2 = (await h.ok('admin/conditions/propose', { auth, studentId: kid.id, minutes: 90, fee: 5000, deliveryMode: 'online', studentContact: true, subjects: '数学', note: '', fromMonth: '2026-12' })).condition;
   n = h.mails().length;
   await h.ok('admin/conditions/record', { auth, id: c2.id, consenterName: '架空 保護者', consentedAt: '2026-10-19T20:00:00+09:00', via: 'LINE' });
   m = toParent(n);
   assert.equal(m.length, 1, '教室が記録したときも控えを送る');
-  assert.match(m[0].body, /第2版）に同意いただきました。\n同意：10月19日・LINE・架空 保護者/);
+  assert.match(m[0].body, /第2版）に同意いただきました。ありがとうございます。\n\n同意：10月19日・LINE・架空 保護者/);
 });
 
 test('a copy is mailed for an approved special rate and an approved plan, but not for a declined plan', async () => {
@@ -45,7 +45,7 @@ test('a copy is mailed for an approved special rate and an approved plan, but no
   let m = toParent(n);
   assert.equal(m.length, 1);
   assert.match(m[0].subject, /特別単価合意書の控え/);
-  assert.match(m[0].body, /「英検準1級対策」を承認いただきました。\n承認：10月20日・保護者ページ・架空 保護者\n主な条件：11\/1〜1\/31・1回90分 7,000円（税込）/);
+  assert.match(m[0].body, /「英検準1級対策」を承認いただきました。ありがとうございます。\n\n承認：10月20日・保護者ページ・架空 保護者\n\n主な条件：\n・11\/1〜1\/31\n・1回90分・7,000円（税込）/);
   // 受講計画書: 保護者の承認は控えを送る。見送りは送らない。教室が記録した承諾も送る
   const line = async subject => (await h.ok('billing/plans/save', { auth, studentId: kid.id, subject, kind: '通常', startDate: '2026-11-01', endDate: '2026-11-30', count: 4, minutes: 90, fee: 4500 })).line;
   const a = await line('数学'), b = await line('英語'), d = await line('国語');
@@ -56,7 +56,7 @@ test('a copy is mailed for an approved special rate and an approved plan, but no
   m = toParent(n);
   assert.equal(m.length, 1);
   assert.match(m[0].subject, /受講計画書の控え/);
-  assert.match(m[0].body, /受講計画書（数学・11\/1〜11\/30）を承認いただきました。\n承認：10月20日・保護者ページ・架空 保護者\n内容：3回・1回90分 4,500円（税込）/);
+  assert.match(m[0].body, /受講計画書（数学・11\/1〜11\/30）を承認いただきました。ありがとうございます。\n\n承認：10月20日・保護者ページ・架空 保護者\n\n内容：\n・数学　3回（1回90分・4,500円）\n予定の合計：13,500円（税込）/);
   n = h.mails().length;
   await h.ok('family/plans/decide', { consenterName: '架空 保護者', auth: parent, id: b.id, version: cur(b.id).version, approvedCount: 0 });
   assert.equal(toParent(n).length, 0, '見送りは控えを送らない');
@@ -64,7 +64,7 @@ test('a copy is mailed for an approved special rate and an approved plan, but no
   await h.ok('billing/plans/consent', { auth, id: d.id, version: cur(d.id).version, consenterName: '架空 保護者', consentedAt: '2026-10-19T21:00:00+09:00', via: '電話' });
   m = toParent(n);
   assert.equal(m.length, 1, '教室が記録した承諾も控えを送る');
-  assert.match(m[0].body, /国語・11\/1〜11\/30）を承認いただきました。\n承認：10月19日・電話・架空 保護者\n内容：4回/);
+  assert.match(m[0].body, /国語・11\/1〜11\/30）を承認いただきました。ありがとうございます。\n\n承認：10月19日・電話・架空 保護者\n\n内容：\n・国語　4回/);
 });
 
 // 書面そのものを付ける（2026-10-29 本人「その形で進めましょう」）。記録には書面の id だけ、送るときに中身を Apps Script に渡す
@@ -118,7 +118,7 @@ test('lines agreed together become one document and one copy mail with the total
   assert.ok(r.lines.every(l => l.status === 'approved'));
   const m = toParent(n);
   assert.equal(m.length, 1, '控えは 1 通');
-  assert.match(m[0].body, /受講計画書（11\/1〜11\/30）を承認いただきました。\n承認：10月19日・LINE・架空 保護者\n内容：\n・英語 17回・1回90分 4,500円（税込）\n・数学 5回・1回90分 4,500円（税込）\n・数学（演習） 6回・1回90分 2,500円（税込）\n予定総額：114,000円（税込）/);
+  assert.match(m[0].body, /受講計画書（11\/1〜11\/30）を承認いただきました。ありがとうございます。\n\n承認：10月19日・LINE・架空 保護者\n\n内容：\n・英語　17回（1回90分・4,500円）\n・数学　5回（1回90分・4,500円）\n・数学（演習）　6回（1回90分・2,500円）\n予定の合計：114,000円（税込）/);
   assert.equal(m[0].attachFiles.length, 1, '書面も 1 つ');
   const file = h.rows("select name from files where id = ?", m[0].attachFiles[0])[0];
   assert.doesNotMatch(file.name, /数学|英語/);

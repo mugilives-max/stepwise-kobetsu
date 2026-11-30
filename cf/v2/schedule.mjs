@@ -138,7 +138,9 @@ export async function familyNotice(c, studentId, subject, text, page = 'money', 
   const { alsoLine, lineOnly, ...mailExtra } = extra; extra = mailExtra;
   const line = (notice && LINE_TYPES.has(notice.type)) || alsoLine ? await lineRecipients(c, s.familyId) : [];
   if (line.length) {
-    c.effects.push({ kind: 'line', to: line.map(x => x.lineId), names: line.map(x => x.displayName), familyId: s.familyId, text: '【ステップワイズ】' + subject + '\n\n' + text + '\n\n▼ 確認する\n' + FAMILY_URL + (page ? '#' + page : ''), notice: alsoLine ? null : notice, audience: 'family', held: !(await isLive(c)) });
+    // 控えの「このメールに添付しています」は、LINE では「メールにも添付してお送りしています」に（2026-11-30。LINE の控えにメールと書いてあった）
+    const lineBody = text.replace('書面の控えを、このメールに添付しています。', '書面の控えは、メールにも添付してお送りしています。');
+    c.effects.push({ kind: 'line', to: line.map(x => x.lineId), names: line.map(x => x.displayName), familyId: s.familyId, text: '【ステップワイズ】' + subject + '\n\n' + lineBody + '\n\n▼ 確認する\n' + FAMILY_URL + (page ? '#' + page : ''), notice: alsoLine ? null : notice, audience: 'family', held: !(await isLive(c)) });
     if (!alsoLine) return true;
   }
   if (lineOnly) return false;
