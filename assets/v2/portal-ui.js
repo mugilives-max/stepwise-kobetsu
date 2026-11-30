@@ -171,20 +171,21 @@ export function planApprovalCard(month, lines, { multi, counts = {}, dis = '', c
   // 「授業1 回数 金額／期間・時間・単価／コメント／授業2 回数 金額」）
   const fullPeriod = l => period(l) || `${md(l.startDate)}〜${md(l.endDate)}`;
   // 2026-11-30 本人「見送るよりも0回の方が意味がはっきり」「展開するときの遷移アニメーションがあると良い」「三角形は展開できる感じが分かりづらい」「期間や単価はただ並んでるだけ」:
-  // 回数は 0回 まで。科目の右に丸い ⌄ のボタン（開くと回る）。開く行はいつも置いておき、高さを 0 から伸ばす。中身は 期間・1回の時間・単価 を名前つきの 3 マス、塾からのひとことは引用の形
+  // 回数は 0回 まで。右端の「詳細」の列のボタンで開く（2026-11-30 本人「科目、回数、金額の３つの行…そこに詳細を加えたら」「vも「詳細」とかにすればかなり分かりやすく」）。開く行はいつも置いておき、高さを 0 から伸ばす。中身は 期間・1回の時間・単価 を名前つきの 3 マス、塾からのひとことは引用の形
   const chevron = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   const rows = lines.map(l => { const open = planCondOpen.has(l.id), id = esc(l.id);
-    return `<tr class="pa-row${open ? ' open' : ''}" data-cond-row="${id}"><th scope="row"><button type="button" class="pa-toggle" data-action="plan-cond" data-id="${id}" aria-expanded="${open}" aria-controls="pa-d-${id}"><span class="pa-subj"><strong>${multi ? esc(given(l.studentName)) + ' ' : ''}${esc(l.subject)}</strong>${l.kind && l.kind !== '通常' ? `<span class="tag gray">${esc(l.kind)}</span>` : ''}${l.parentId ? '<span class="tag">追加</span>' : ''}</span><span class="pa-chev">${chevron}<span class="sr">${open ? '条件を閉じる' : '条件を見る'}</span></span></button></th>
+    return `<tr class="pa-row${open ? ' open' : ''}" data-cond-row="${id}"><th scope="row"><span class="pa-subj"><strong>${multi ? esc(given(l.studentName)) + ' ' : ''}${esc(l.subject)}</strong>${l.kind && l.kind !== '通常' ? `<span class="tag gray">${esc(l.kind)}</span>` : ''}${l.parentId ? '<span class="tag">追加</span>' : ''}</span></th>
     <td class="n"><select name="count-${id}" data-plan-count="${id}" aria-label="${esc(l.subject)}の回数">${Array.from({ length: l.count - l.minCount + 1 }, (_, i) => l.count - i).map(k => `<option value="${k}"${n(l) === k ? ' selected' : ''}>${k}回</option>`).join('')}</select></td>
-    <td class="amt">${yen(n(l) * l.fee)}</td></tr>`
-    + `<tr class="pa-detail${open ? ' open' : ''}" data-cond-row="${id}" id="pa-d-${id}"><td colspan="3"><div class="pa-wrap"><div class="pa-in">`
+    <td class="amt">${yen(n(l) * l.fee)}</td>
+    <td class="pa-dc"><button type="button" class="pa-more-btn" data-action="plan-cond" data-id="${id}" aria-expanded="${open}" aria-controls="pa-d-${id}" aria-label="${esc(l.subject)}の詳細">詳細${chevron}</button></td></tr>`
+    + `<tr class="pa-detail${open ? ' open' : ''}" data-cond-row="${id}" id="pa-d-${id}"><td colspan="4"><div class="pa-wrap"><div class="pa-in">`
     + `<div class="pa-facts"><div><span>期間</span><b>${fullPeriod(l)}</b></div><div><span>1回の時間</span><b>${esc(l.minutes)}分</b></div><div><span>1回の料金</span><b>${yen(l.fee)}</b><small>税込</small></div></div>`
     + (l.comment ? `<blockquote class="pa-note"><span>塾から</span>${esc(l.comment)}</blockquote>` : '')
     + (l.minCount ? `<p class="pa-min">日時が決まっている授業が ${l.minCount}回あるので、${l.minCount}回より少なくはできません。</p>` : '')
     + `</div></div></td></tr>`; }).join('');
   return `<form class="pcard plan-ask" data-form="plan-approve" data-refs="${esc(JSON.stringify(lines.map(l=>({id:l.id,version:l.version}))))}" data-month="${esc(month)}"><div class="pc-head"><strong>${monthLabel(month)}の受講計画書</strong></div>
-    <table class="plan-tbl"><thead><tr><th scope="col">科目</th><th scope="col">回数</th><th scope="col">金額</th></tr></thead><tbody>${rows}</tbody>
-    <tfoot><tr><th scope="row" colspan="2">合計</th><td class="amt">${yen(total)}</td></tr></tfoot></table>
+    <table class="plan-tbl"><thead><tr><th scope="col">科目</th><th scope="col">回数</th><th scope="col">金額</th><th scope="col" class="pa-dc">詳細</th></tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><th scope="row" colspan="2">合計</th><td class="amt">${yen(total)}</td><td></td></tr></tfoot></table>
     <div class="row" style="margin:0 0 12px">${agreementDocumentButtons(lines,{label:'書面を見る',bare:true})}</div>
     ${consenterField(month, consenterName)}<button class="primary wide"${dis}>この内容で承認する</button></form>`;
 }
