@@ -50,7 +50,7 @@ test('作る: 下書き（見えない）・調整中（見えるがメールな
   assert.equal(familyMails().length, 1, '承認のお願いはまとめて 1 通');
   assert.match(familyMails()[0].body, /10\/22\(木\) 17:00〜18:00 数学（受講計画の外・1回 3,000円）\n・10\/29\(木\)[\s\S]*「承認する」を押すと、この日時で確定します/);
   assert.doesNotMatch(familyMails()[0].body, /ご連絡がなければ/, '返事がなくても確定しない');
-  assert.match(r2.lineText, /^【ステップワイズ】架空 一郎さんの授業の日程の承認をお願いします。[\s\S]*https:\/\/www\.stepwise-education\.jp\/family\/#confirm$/);
+  assert.match(r2.lineText, /^【ステップワイズ】架空 一郎さんの授業の日程です。ご確認のうえ、承認をお願いします。\n\n[\s\S]*https:\/\/www\.stepwise-education\.jp\/family\/#confirm$/);
   fl = (await h.ok('family/schedule', { auth: parent, to: '2026-10-31' })).lessons;
   assert.deepEqual(fl.map(l => l.stage), ['adjusting', 'asking', 'asking']);
   assert.equal(ids().length, 4);

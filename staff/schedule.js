@@ -88,6 +88,7 @@ function monthPage(ctx, me, r) {
   // 上の帯: 月の切り替え・今日・対応すること・作る
   let h = `<div class="sch-bar"><button class="icon" data-action="sch-month" data-n="-1" aria-label="前の月">‹</button><strong class="sch-month">${Number(month.slice(0, 4))}年${Number(month.slice(5))}月</strong><button class="icon" data-action="sch-month" data-n="1" aria-label="次の月">›</button>
     <button class="small-btn" data-action="sch-today">今日</button><button class="small-btn" data-action="sch-reload"${loading ? ' disabled' : ''}>${loading ? '読み込み中' : '更新'}</button><span style="flex:1"></span>
+    ${manager && askCount() ? `<button class="small-btn" data-action="ska-list">承認のお願い ${askCount()}</button>` : ''}
     ${todo ? `<button class="small-btn warn" data-action="sch-sheet" data-k="todo">対応すること ${todo}</button>` : ''}
     <button class="small-btn primary" data-action="sch-sheet" data-k="${manager ? 'create' : 'off'}">＋ ${manager ? '授業' : '休み'}</button></div>`;
   if (!data.live) h += '<p class="small muted" style="margin:2px 0 6px">切り替え前：Google カレンダーへの登録と保護者へのメールはしません。</p>';
@@ -481,6 +482,50 @@ function meetingForm(ctx) {
 const yen = n => Number(n).toLocaleString('ja-JP') + '円';
 const lessonById = id => (data && data.lessons ? data.lessons.find(l => l.id === id) : null); // ほかの画面のボタン（data-id つき）でも落ちないように
 const values = el => Object.fromEntries(new FormData(el).entries());
+// ---- 承認のお願い（#schedule/ask・#schedule/ask=<生徒>）----
+// 2026-11-30 本人「対応することってわかりづらいので、それとは別に承諾のお願いを出せるようにしてほしい」。受講計画書の契約者ごとのページと同じ形：
+// 一覧は生徒ごとに 1 行（まだ承認をお願いしていない今日以降の下書き・調整中。体験は除く）。押すと生徒のページで、授業・届け先・届く文を見てから「承認をお願いする」
+let askPrev = null, askDone = ''; // askDone: 送ったあと、一覧に戻って出す一言（画面を移ると消える一言の代わり）
+const askable = () => [...heldLessons(), ...adjustingLessons()].filter(l => l.date >= data.today && !(data.students.find(s => s.id === l.studentId) || {}).trial);
+const askCount = () => new Set(askable().map(l => l.studentId)).size;
+export function scheduleAskPage(ctx, sid = '') {
+  const { esc } = ctx;
+  if (!month) month = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
+  if ((!data || loadedFor !== month) && cache[month]) { data = cache[month]; loadedFor = month; }
+  if (!data || loadedFor !== month) { if (loadedFor !== month) load(ctx); return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>'; }
+  const all = askable().sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start)), nameOf = Object.fromEntries(data.students.map(s => [s.id, s.name]));
+  let h = ctx.notice() + (askDone && !sid ? `<p class="notice ok" role="status">${esc(askDone)}</p>` : '');
+  if (sid) askDone = '';
+  if (!sid) {
+    const by = new Map(); for (const l of all) (by.get(l.studentId) || by.set(l.studentId, []).get(l.studentId)).push(l);
+    if (!by.size) return h + '<p class="muted" style="margin-top:16px">承認をお願いする授業はありません。</p>';
+    return h + `<div class="pl-rows" style="margin-top:12px">${[...by].map(([id, ls]) => `<button type="button" class="pl-stu-row" data-action="ska-open" data-sid="${esc(id)}"><strong>${esc(nameOf[id] || '')}</strong><span class="pl-what">${esc(mdw(ls[0].date))}${ls.length > 1 ? '〜' + esc(mdw(ls[ls.length - 1].date)) : ''}</span><span class="pl-cnt">${ls.length}件</span><span class="go" aria-hidden="true">›</span></button>`).join('')}</div>`;
+  }
+  const mine = all.filter(l => l.studentId === sid), picked = mine.filter(l => !unpicked.has(l.id));
+  h += `<h2 class="pl-fam-title">${esc(nameOf[sid] || '')}</h2>`;
+  if (!mine.length) return h + '<p class="muted">承認をお願いする授業はありません。</p><p><a href="#schedule/ask">一覧へ</a></p>';
+  h += `<div class="list ska-list">${mine.map(l => `<label class="ska-row"><input type="checkbox" data-hpick="${esc(l.id)}"${unpicked.has(l.id) ? '' : ' checked'}><span class="ska-when">${esc(mdw(l.date))} ${l.start}〜${endOf(l.start, l.minutes)}</span><span class="ska-what">${esc(l.subject)}${l.kind && l.kind !== '通常' ? ` <span class="tag gray">${esc(l.kind)}</span>` : ''}</span><span class="tag ${l.status === 'held' ? 'gray' : 'warn'}">${l.status === 'held' ? '下書き' : '調整中'}</span></label>`).join('')}</div>`;
+  const key = sid + '|' + picked.map(l => l.id + '.' + l.version).join(',');
+  if (picked.length && (!askPrev || askPrev.key !== key)) { askPrev = { key, loading: true }; ctx.call('schedule/lessons/askPreview', { studentId: sid, lessonIds: picked.map(l => l.id) }).then(r => { if (askPrev && askPrev.key === key) { askPrev = r.ok ? { key, ...r } : { key, error: r.error.message }; ctx.render(); } }); }
+  const p = askPrev || {};
+  h += `<section class="pl-sec pl-send"><div class="pl-sec-head"><h3>承認のお願い</h3></div>`
+    + (!picked.length ? '<p class="muted small">お願いする授業にチェックを付けてください。</p>'
+      : p.loading ? '<p class="muted small">届く文を用意しています…</p>' : p.error ? `<p class="notice error">${esc(p.error)}</p>`
+      : `<p class="small">届け先：<b>${esc(p.via || '届け先がありません（メールも LINE もない）')}</b></p><pre class="rm-text pl-msg">${esc(p.subject + '\n\n' + p.text)}</pre>`)
+    + `<button class="primary wide" data-action="ska-send" data-sid="${esc(sid)}"${picked.length && p.via ? ctx.dis() : ' disabled'}>選んだ ${picked.length}件の承認をお願いする</button></section>`;
+  return h;
+}
+async function askSend(ctx, sid) {
+  const ids = askable().filter(l => l.studentId === sid && !unpicked.has(l.id)).map(l => l.id), name = (data.students.find(s => s.id === sid) || {}).name || '';
+  if (!ids.length) return true;
+  if (!confirm(`${name}さんの授業 ${ids.length}件の承認を、保護者に${(askPrev && askPrev.via) || 'メール'}でお願いしますか？`)) return true;
+  let r = await ctx.call('schedule/lessons/ask', { studentId: sid, lessonIds: ids });
+  if (!r.ok && r.error && r.error.needForce && confirm(r.error.message)) r = await ctx.call('schedule/lessons/ask', { studentId: sid, lessonIds: ids, force: true });
+  if (!r.ok) { if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error'); return true; }
+  ids.forEach(x => unpicked.delete(x)); data = null; loadedFor = ''; cache = {};
+  askDone = `${name}さんの授業 ${r.asked}件の承認をお願いしました（${(askPrev && askPrev.via) || ''}）`.replace('（）', ''); location.hash = '#schedule/ask'; askPrev = null;
+  return true;
+}
 async function after(ctx, r, okMessage) {
   if (r.ok) { data = null; loadedFor = ''; cache = {}; if (sheet && sheet.kind === 'lesson') sheet = null; if (okMessage) ctx.say(okMessage, 'ok'); return true; }
   if (r.error && r.error.needForce && confirm(r.error.message)) return 'force';
@@ -500,7 +545,7 @@ async function stageMove(ctx, how, sid, ids, rest) {
   if (!r.ok && r.error && r.error.needForce && confirm(r.error.message)) r = await ctx.call('schedule/lessons/ask', { studentId: sid, lessonIds: ids, force: true });
   if (r.ok) ids.forEach(x => unpicked.delete(x));
   await after(ctx, r, r.ok ? (r.trial ? `${r.sent}件を確定にしました` : how === 'show' ? `${r.shown}件を調整中として見せました（メールなし）` : `${r.asked}件の承認をお願いしました${askNote(r)}`) + (r.left ? `（下書き ${r.left}件は残っています）` : '') : '');
-  if (r.ok && r.lineText) sheet = { kind: 'line', title: '承認をお願いしました', text: r.lineText };
+  if (r.ok && r.lineText && !st.notifyVia) sheet = { kind: 'line', title: '承認をお願いしました', text: r.lineText }; // LINE でつながった家族には LINE が自動で届くので、貼る文は出さない
   return true;
 }
 
@@ -564,6 +609,9 @@ export async function scheduleSubmit(ctx, kind, el) {
 
 export async function scheduleClick(ctx, a, b) {
   const id = b.dataset.id, l = id ? lessonById(id) : null;
+  if (a === 'ska-list') { location.hash = '#schedule/ask'; return true; }
+  if (a === 'ska-open') { location.hash = '#schedule/ask=' + encodeURIComponent(b.dataset.sid); return true; }
+  if (a === 'ska-send') return askSend(ctx, b.dataset.sid);
   if (a === 'sch-month') { month = addMonths(month, Number(b.dataset.n)); sel = month + '-01'; data = null; sheet = null; slideIn = Number(b.dataset.n) > 0 ? 'next' : 'prev'; calOpen = true; wasOpen = true; calH = calTop = null; return true; } // 矢印でもスワイプと同じく滑って替わる
   if (a === 'sch-today') { const t = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); sel = t; if (ymOf(t) !== month) { month = ymOf(t); data = null; } return true; }
   if (a === 'sch-day') {
