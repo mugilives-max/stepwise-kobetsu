@@ -1393,3 +1393,9 @@ html.doc-ov-open, html.doc-ov-open body { overflow: hidden; }
 .ska-row { display: grid; grid-template-columns: auto auto 1fr auto; gap: 10px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .ska-row input { width: auto; margin: 0; }
 .ska-when { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 保護者からの連絡のページ（staff/schedule.js の scheduleRequestsPage）: 1 件 1 かたまり */
+.skr-list { margin-top: 12px; display: grid; gap: 10px; }
+.skr-row { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--white); }
+.skr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.skr-when { font-variant-numeric: tabular-nums; }
+.skr-note { margin: 8px 0 0; white-space: pre-wrap; }

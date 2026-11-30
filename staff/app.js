@@ -7,10 +7,10 @@ import { openAgreementDocument } from '/assets/v2/agreement-document.js?v=202610
 import { call, session, esc } from '/assets/v2/api.js';
 import { moveView, isMoving } from '/assets/v2/motion.js?v=20261128-onemotion';
 import { familiesPage, familyDetailPage, familyBar, familiesBar, familiesSubmit, familiesClick, familiesInput, resetFamilies, leaveFamilies } from '/staff/families.js?v=20261130-planfam';
-import { schedulePage, scheduleAskPage, scheduleSubmit, scheduleClick, resetSchedule, schedulePick, scheduleCreateChange, scheduleIgnores } from '/staff/schedule.js?v=20261130-calign';
+import { schedulePage, scheduleAskPage, scheduleRequestsPage, scheduleSubmit, scheduleClick, resetSchedule, schedulePick, scheduleCreateChange, scheduleIgnores } from '/staff/schedule.js?v=20261130-requests';
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261124-noauto';
 import { plansPage, planFamilyPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261130-planfam';
-import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261130-calign';
+import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261130-requests';
 import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, lineInboxPage, resetLineInbox, postSlot, postNavItem } from '/staff/home.js?v=20261129-meetremind';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-tests';
@@ -29,7 +29,7 @@ let lastPage = '';
 let me = null, busy = false, notice = null, staffList = null, shownLink = null, bootstrap = null, staffOpen = '';
 
 // 上の帯に出す画面の名前（本文には大見出しを置かない）
-const PAGE_TITLE = { line: 'LINE の連絡', remind: '明日の知らせ', prep: 'テスト前', tests: 'テストの日程', clerk: '事務員から', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '室長業務', settings: '設定', plans: '受講計画書', plansFamily: '受講計画書', scheduleAsk: '承認のお願い', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
+const PAGE_TITLE = { line: 'LINE の連絡', remind: '明日の知らせ', prep: 'テスト前', tests: 'テストの日程', clerk: '事務員から', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '室長業務', settings: '設定', plans: '受講計画書', plansFamily: '受講計画書', scheduleAsk: '承認のお願い', scheduleRequests: '保護者からの連絡', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
 const legacyToken = () => { try { return localStorage.getItem('sw_admt') || ''; } catch { return ''; } };
 function route() {
   const h = location.hash;
@@ -43,6 +43,7 @@ function route() {
   if (h.startsWith('#family=')) { const [id, tab, kind] = h.slice(8).split('/'); return { page: 'family', id: decodeURIComponent(id), tab: tab || 'basic', kind: kind || '' }; }
   if (h.startsWith('#record=')) return { page: 'record', id: decodeURIComponent(h.slice(8)) };
   if (h.startsWith('#grades=')) return { page: 'gradesOf', id: decodeURIComponent(h.slice(8)) };
+  if (h === '#schedule/requests') return { page: 'scheduleRequests' }; // 保護者からの連絡
   if (h === '#schedule/ask') return { page: 'scheduleAsk', id: '' }; // 承認のお願い（生徒の一覧）
   if (h.startsWith('#schedule/ask=')) return { page: 'scheduleAsk', id: decodeURIComponent(h.slice(14)) }; // 生徒ごとの承認のお願い
   if (h.startsWith('#schedule/day=')) return { page: 'schedule', day: h.slice(14, 24) }; // アラート（重複）から: その日を開く
@@ -86,7 +87,7 @@ function tabOf(page) {
   if (['student', 'gradesOf', 'grades'].includes(page)) return 'students';
   if (['records', 'record', 'clerk', 'prep', 'remind', 'line'].includes(page)) return 'home';
   if (['plans', 'plansFamily', 'billing', 'tests'].includes(page)) return 'monthly';
-  if (page === 'scheduleAsk') return 'schedule';
+  if (page === 'scheduleAsk' || page === 'scheduleRequests') return 'schedule';
   if (page === 'payroll') return m ? 'monthly' : 'payroll';
   if (me && me.employmentAccess === false && ['bank', 'employment', 'work'].includes(page)) return 'employment'; // 入職の手続き中は、手続きの画面が入口（振込先・勤務の日はその下）
   if (['rules','bank','employment','work','staff','staff-stopped','employment-stopped','employment-new', 'account', 'rates', 'terms', 'effects'].includes(page)) return 'settings';
@@ -101,6 +102,7 @@ function parentOf(r) {
   if (r.page === 'tests' && r.id) return '#tests';
   if (r.page === 'plansFamily') return '#plans';
   if (r.page === 'scheduleAsk') return r.id ? '#schedule/ask' : '#schedule';
+  if (r.page === 'scheduleRequests') return '#schedule';
   const t = tabOf(r.page);
   return t === r.page ? '' : '#' + t;
 }
@@ -256,6 +258,7 @@ function render() {
   else if(me.employmentAccess===false&&!['account','settings','payroll'].includes(r.page))h=employmentPage(ctx,me);
   else if (r.page === 'schedule' && (me.roles.includes('manager') || me.roles.includes('teacher'))) h = schedulePage(ctx, me, r);
   else if (r.page === 'scheduleAsk' && me.roles.includes('manager')) h = scheduleAskPage(ctx, r.id);
+  else if (r.page === 'scheduleRequests' && me.roles.includes('manager')) h = scheduleRequestsPage(ctx);
   else if (r.page === 'records' && (me.roles.includes('manager') || me.roles.includes('teacher'))) h = recordsPage(ctx);
   else if (r.page === 'record' && (me.roles.includes('manager') || me.roles.includes('teacher'))) h = recordPage(ctx, r.id);
   else if (r.page === 'students' && (me.roles.includes('manager') || me.roles.includes('teacher'))) h = studentsPage(ctx);

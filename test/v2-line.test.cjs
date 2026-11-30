@@ -426,3 +426,24 @@ test('schedule ask preview shows the recipient and the message without asking', 
   assert.equal(p.via, 'LINE（青木 花子）');
   assert.equal(h.rows('select status from lessons where id = ?', id)[0].status, 'held', '下見では何も変えない');
 });
+
+// お休み・変更の連絡を受けたら、LINE でつながった保護者に受け付けを返す（2026-11-30 本人「両方作る」）。メールは増やさない
+test('a lesson request from the family gets a LINE acknowledgement for linked parents only', async () => {
+  const { h, auth, fam, fauth, sent, hook } = await world();
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  const kid = h.rows('select id from students where familyId = ?', fam.id)[0];
+  const me = (await h.ok('staff/me', { auth })).me;
+  for (const d of ['2026-10-20', '2026-10-27']) await h.ok('schedule/lessons/create', { auth, studentId: kid.id, date: d, start: '17:00', minutes: 60, subject: '数学', deliveryMode: 'in_person', staffId: me.id, send: 'decide', force: true });
+  const [a, b] = h.rows("select id from lessons where studentId = ? order by date", kid.id).map(r => r.id);
+  const pushes = () => sent.filter(x => x.url.endsWith('/message/push'));
+  const p0 = pushes().length;
+  await h.ok('family/lessons/request', { auth: fauth, lessonId: a, kind: 'rest', note: 'test' });
+  assert.equal(pushes().length, p0, 'LINE がつながっていなければ送らない');
+  const { code } = await h.ok('family/line/code', { auth: fauth });
+  await hook([{ type: 'message', replyToken: 'x', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: code } }]);
+  const mails = h.mails().filter(m => m.to === 'aoki@example.invalid').length, p1 = pushes().length;
+  await h.ok('family/lessons/request', { auth: fauth, lessonId: b, kind: 'move', note: '11/1 の同じ時間にできますか' });
+  assert.equal(pushes().length, p1 + 1);
+  assert.match(pushes().at(-1).body.messages[0].text, /^【ステップワイズ】日時の変更のお願いを受け付けました\n\n青木 一郎さんの授業\n・10\/27\(火\) 17:00〜18:00 数学\n内容：11\/1 の同じ時間にできますか\n\n塾から代わりの日時をお知らせします。/);
+  assert.equal(h.mails().filter(m => m.to === 'aoki@example.invalid').length, mails, '保護者へのメールは増やさない');
+});

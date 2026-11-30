@@ -90,6 +90,7 @@ function monthPage(ctx, me, r) {
   // 上の帯: 月の切り替え・今日・対応すること・作る
   let h = `<div class="sch-bar"><button class="icon" data-action="sch-month" data-n="-1" aria-label="前の月">‹</button><strong class="sch-month">${Number(month.slice(0, 4))}年${Number(month.slice(5))}月</strong><button class="icon" data-action="sch-month" data-n="1" aria-label="次の月">›</button>
     <button class="small-btn" data-action="sch-today">今日</button><button class="small-btn" data-action="sch-reload"${loading ? ' disabled' : ''}>${loading ? '読み込み中' : '更新'}</button><span style="flex:1"></span>
+    ${manager && data.openRequests.length ? `<button class="small-btn warn" data-action="skr-list">保護者からの連絡 ${data.openRequests.length}</button>` : ''}
     ${manager && askCount() ? `<button class="small-btn" data-action="ska-list">承認のお願い ${askCount()}</button>` : ''}
     ${todo ? `<button class="small-btn warn" data-action="sch-sheet" data-k="todo">対応すること ${todo}</button>` : ''}
     <button class="small-btn primary" data-action="sch-sheet" data-k="${manager ? 'create' : 'off'}">＋ ${manager ? '授業' : '休み'}</button></div>`;
@@ -341,7 +342,7 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
   else if (sheet.kind === 'todo') {
     title = '対応すること';
     body = (data.openRequests.length ? `<h2 style="margin-top:0">生徒・保護者からの連絡（${data.openRequests.length}件）</h2><div class="list">` + data.openRequests.map(r => `<div><div><span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}">${REQUEST[r.kind]}</span> <strong>${esc(r.studentName)}</strong> ${mdw(r.date)} ${r.start} ${esc(r.subject)}
-      <div class="small">${esc(r.note || '')}<span class="muted">（${r.fromKind === 'family' ? '保護者' : r.fromKind === 'student' ? '生徒' : 'スタッフ'}・${esc(r.receivedAt.slice(5, 16).replace('T', ' '))}）</span></div>
+      <div class="small">${esc(r.note || '')}<span class="muted">（${r.fromKind === 'family' ? '保護者' : r.fromKind === 'student' ? '生徒' : 'スタッフ'}・${esc(new Date(Date.parse(r.receivedAt) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' '))}）</span></div>
       ${r.kind === 'cancel' ? `<div class="small muted">${rateRule(r) ? 'キャンセル料は連絡の時刻で計算済み（請求）' : 'キャンセル料は請求で決める'}</div>` : ''}</div>
       <div class="row"><button data-action="sch-goto" data-date="${r.date}" data-id="${esc(r.lessonId || '')}">授業を開く</button><button data-action="sch-resolve" data-id="${esc(r.id)}"${ctx.dis()}>済みにする</button></div></div>`).join('') + '</div>' : '')
       + (unsettledLessons().length ? `<h2${data.openRequests.length ? '' : ' style="margin-top:0"'}>まだ確定していない授業</h2><div class="list">` + unsettledLessons().map(l => `<div><div><strong>${esc(l.studentName)}</strong> ${mdw(l.date)} ${l.start}〜${endOf(l.start, l.minutes)} ${esc(l.subject)} <span class="tag ${l.date < data.today ? 'danger' : 'warn'}">${l.date < data.today ? '日付を過ぎた' : '確認待ち'}</span></div>
@@ -517,6 +518,20 @@ export function scheduleAskPage(ctx, sid = '') {
     + `<button class="primary wide" data-action="ska-send" data-sid="${esc(sid)}"${picked.length && p.via ? ctx.dis() : ' disabled'}>選んだ ${picked.length}件の承認をお願いする</button></section>`;
   return h;
 }
+// ---- 保護者からの連絡（#schedule/requests）----
+// 2026-11-30 本人（「対応すること」が分かりづらい）→「両方作る」。生徒・保護者からの、まだ済んでいない連絡（日時の変更・遅れる・キャンセル）を 1 件ずつ。
+// 授業を開いて日時を直すか、「済みにする」。お休みは受け付けた時点で済みになるので出ない
+export function scheduleRequestsPage(ctx) {
+  const { esc } = ctx;
+  if (!month) month = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
+  if ((!data || loadedFor !== month) && cache[month]) { data = cache[month]; loadedFor = month; }
+  if (!data || loadedFor !== month) { if (loadedFor !== month) load(ctx); return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>'; }
+  const rs = data.openRequests;
+  if (!rs.length) return ctx.notice() + '<p class="muted" style="margin-top:16px">対応する連絡はありません。</p>';
+  return ctx.notice() + `<div class="skr-list">${rs.map(r => `<div class="skr-row"><div class="skr-head"><span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}">${REQUEST[r.kind]}</span><strong>${esc(r.studentName)}</strong><span class="skr-when">${mdw(r.date)} ${r.start} ${esc(r.subject)}</span></div>`
+    + `${r.note ? `<p class="skr-note">${esc(r.note)}</p>` : ''}<p class="small muted" style="margin:2px 0 8px">${r.fromKind === 'family' ? '保護者' : r.fromKind === 'student' ? '生徒' : 'スタッフ'}・${esc(new Date(Date.parse(r.receivedAt) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/'))}</p>`
+    + `<div class="row"><button class="primary" data-action="skr-goto" data-date="${r.date}" data-id="${esc(r.lessonId || '')}">授業を開く</button><button data-action="skr-resolve" data-id="${esc(r.id)}"${ctx.dis()}>済みにする</button></div></div>`).join('')}</div>`;
+}
 async function askSend(ctx, sid) {
   const ids = askable().filter(l => l.studentId === sid && !unpicked.has(l.id)).map(l => l.id), name = (data.students.find(s => s.id === sid) || {}).name || '';
   if (!ids.length) return true;
@@ -612,6 +627,9 @@ export async function scheduleSubmit(ctx, kind, el) {
 export async function scheduleClick(ctx, a, b) {
   const id = b.dataset.id, l = id ? lessonById(id) : null;
   if (a === 'ska-list') { location.hash = '#schedule/ask'; return true; }
+  if (a === 'skr-list') { location.hash = '#schedule/requests'; return true; }
+  if (a === 'skr-goto') { sel = b.dataset.date; sheet = b.dataset.id ? { kind: 'lesson', id: b.dataset.id } : null; if (ymOf(sel) !== month) { month = ymOf(sel); data = null; } location.hash = '#schedule'; return true; }
+  if (a === 'skr-resolve') { const r = await ctx.call('schedule/requests/resolve', { id }); if (r.ok) { data = null; loadedFor = ''; cache = {}; ctx.say('済みにしました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error'); return true; }
   if (a === 'ska-open') { location.hash = '#schedule/ask=' + encodeURIComponent(b.dataset.sid); return true; }
   if (a === 'ska-send') return askSend(ctx, b.dataset.sid);
   if (a === 'sch-month') { month = addMonths(month, Number(b.dataset.n)); sel = month + '-01'; data = null; sheet = null; slideIn = Number(b.dataset.n) > 0 ? 'next' : 'prev'; calOpen = true; wasOpen = true; calH = calTop = null; return true; } // 矢印でもスワイプと同じく滑って替わる
