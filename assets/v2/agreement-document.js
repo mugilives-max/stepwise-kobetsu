@@ -15,10 +15,21 @@ export function agreementDocumentButtons(lines,{label='印刷・PDF保存',bare=
   }).join('');
 }
 // Reserve a tab synchronously from the click; keep unsaved inputs in the source page.
-// LINE などのアプリの中のブラウザは新しいタブを黙って開かないので、同じタブで開く（戻るで元の画面へ）
+// LINE などのアプリの中のブラウザは新しいタブを黙って開かず、blob: の URL へ移ると「外部アプリケーションを開こうとしています」になって開けない
+// （2026-11-30 本人「『書面を見る』から『許可する』で表示できない」）。そこで、その画面の上に書面を重ねて見せ、「閉じる」で元の画面に戻る（入力も残る）
+function showInPage(html){
+  const box=document.createElement('div');box.className='doc-overlay';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-label','書面');
+  box.innerHTML='<div class="doc-ov-bar"><button type="button" class="doc-ov-close">閉じる</button></div>';
+  const f=document.createElement('iframe');f.className='doc-ov-frame';f.title='書面';f.srcdoc=html;box.appendChild(f);
+  const close=()=>{box.remove();document.documentElement.classList.remove('doc-ov-open');};
+  box.querySelector('.doc-ov-close').addEventListener('click',close);
+  // 書面は A4 の幅なので、画面の幅に縮めて見せる（入塾の手続きの書面の見せ方と同じ）
+  f.addEventListener('load',()=>{const el=f.contentDocument&&f.contentDocument.documentElement;if(el&&el.scrollWidth>f.clientWidth)el.style.zoom=String(f.clientWidth/el.scrollWidth);});
+  document.documentElement.classList.add('doc-ov-open');document.body.appendChild(box);box.querySelector('.doc-ov-close').focus();
+}
 const inApp=()=>/\bLine\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(navigator.userAgent||'');
 export function openAgreementDocument(request,onError) {
-  if(inApp()){Promise.resolve().then(request).then(r=>{if(!r.ok)throw new Error(r.error?.message||'書面を開けませんでした');location.href=URL.createObjectURL(new Blob([r.html],{type:'text/html'}));}).catch(e=>onError(e.message||'通信できませんでした。もう一度お試しください。'));return;}
+  if(inApp()){Promise.resolve().then(request).then(r=>{if(!r.ok)throw new Error(r.error?.message||'書面を開けませんでした');showInPage(r.html);}).catch(e=>onError(e.message||'通信できませんでした。もう一度お試しください。'));return;}
   const win=window.open('','_blank');
   if(!win){onError('書面のタブを開けませんでした。ポップアップを許可して、もう一度お試しください。');return;}
   win.opener=null;
