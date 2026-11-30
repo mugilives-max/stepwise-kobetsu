@@ -105,7 +105,8 @@ export function lessonSheet(l, state, { names = {}, canRequest = true, canAgree 
       // 今の予定から案へ変わることを、間の下向きの印で見せる（2026-11-30 本人「v v 的な記号があると変わるよってのが分かりやすいかも」）
       + '<div class="mv-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l6 5 6-5M6 13l6 5 6-5"/></svg></div>'
       + `<div class="mv-row now"><span class="mv-l">変更の案</span><strong>${mdw(o.date)} ${o.start}〜${endOf(o.start, o.minutes)}</strong></div>`
-      + (o.note ? `<p class="mv-note">${esc(o.note)}</p>` : '')
+      // 塾の一言は、誰の言葉か分かるように名前を添えて吹き出しで（2026-11-30 本人「何なのか分からない。「教室からのメッセージ」とかあるといいかな。吹き出しとか」）
+      + (o.note ? `<div class="mv-msg"><span class="mv-msg-k">塾からのメッセージ</span><p class="mv-note">${esc(o.note)}</p></div>` : '')
       + (declining
         ? `<input id="change-note" maxlength="500" value="${esc(state.note || '')}" placeholder="ご都合のよい日時など" autocomplete="off"><div class="row" style="margin-top:10px"><button class="primary wide" data-action="move-decline-send" data-id="${esc(o.id)}"${busy ? ' disabled' : ''}>${busy ? '送っています…' : '塾に伝える'}</button></div>`
         : `<button class="primary wide" data-action="move-accept" data-id="${esc(o.id)}"${busy ? ' disabled' : ''}>この日時で承認する</button><button class="wide" data-action="move-decline" style="margin-top:8px"${busy ? ' disabled' : ''}>ほかの日時にしてほしい</button>`)
