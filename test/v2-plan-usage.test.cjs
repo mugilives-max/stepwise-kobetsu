@@ -133,7 +133,7 @@ test('consent: the dry run shows the lines, the copy mail and its address; it ne
   assert.equal(dry.total, 27000);
   assert.equal(dry.consent.consentedAtJst, '2026-11-01 20:45');
   assert.equal(dry.mail.subject, '【ステップワイズ】受講計画書の控え');
-  assert.match(dry.mail.body, /承認：11月1日・LINE・架空 保護者\n内容：\n・英語 4回・1回90分 4,500円（税込）\n・数学 2回・1回90分 4,500円（税込）\n予定総額：27,000円（税込）/);
+  assert.match(dry.mail.body, /承認：11月1日・LINE・架空 保護者\n\n内容：\n・英語　4回（1回90分・4,500円）\n・数学　2回（1回90分・4,500円）\n予定の合計：27,000円（税込）/);
   assert.match(dry.mail.to, /^ao\*\*\*@example\.invalid$/);
   assert.equal(h.rows("select count(*) n from planLines where status = 'approved'")[0].n, 0, 'dry_run は何も書かない');
   assert.equal((await write('mcp/plans/consent', { ...base, requestId: 'plan-consent-0001' })).error.code, 'needConfirm');
