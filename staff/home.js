@@ -1,6 +1,6 @@
 // スタッフの「ホーム」（docs/UX_STRUCTURE.md 3。2026-11-27 に「今日」から改名）。上の帯に「ホーム」と日付。事務員から（代表の番）、対応すること（色つきのアイコンと件数）と、今週の授業（7 日のカレンダー）。
 // 今日・明日の授業の一覧は、週のカレンダーと重なるので外した（2026-11-27 本人「今日の授業・明日の授業は不要」）。授業を押すとその日の予定の画面が開き、実施済み・記録はそこで
-import { mdw, endOf, statusTag } from '/assets/v2/schedule-view.js?v=20261028-r16b';
+import { mdw, endOf, statusTag } from '/assets/v2/schedule-view.js?v=20261130-late';
 import { iconBox, ICON } from '/staff/ui.js?v=20261124-noauto';
 import { classWeekBox, weekDates } from '/staff/student-week.js?v=20261127-nextbold';
 import { uploadFile } from '/assets/v2/grades-view.js?v=20261105-glatest';

@@ -11,8 +11,8 @@ import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
 import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nexttent';
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261130-calign';
-import { EVENT_KIND, endOf, mdw } from '/assets/v2/schedule-view.js?v=20261028-r16b';
-import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261130-moveback';
+import { EVENT_KIND, endOf, mdw } from '/assets/v2/schedule-view.js?v=20261130-late';
+import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261130-late';
 
 // スタッフのプレビュー（#preview=pv2.…）: 本物のログイン（sw2_family）には触れず、このタブだけで使う。書き込みはサーバーが断る
 const PV_KEY = 'sw2_family_preview';
@@ -440,7 +440,7 @@ const changeDone = r => { const k = r.request ? r.request.kind : 'move';
   return { href: '#schedule', label: '予定を見る', ...{
     move: { title: '日時の変更をお願いしました', lines: ['塾から代わりの日時をお知らせします。'] },
     rest: { title: 'お休みにしました', lines: ['塾にも伝わりました。'] },
-    late: { title: '遅れる連絡を受け付けました', lines: ['塾に伝わりました。'] },
+    late: { title: '遅刻の連絡を受け付けました', lines: r.late ? [`${r.late.start}〜${r.late.end} の授業になります。`, r.fee ? `遅れる${r.late.minutes}分の取消料 ${yen(r.fee.amount)} は、次の請求に入ります。` : '塾にも伝わりました。'] : ['塾にも伝わりました。'] },
     cancel: { title: 'キャンセルの連絡を受け付けました', lines: [r.fee ? `キャンセル料 ${yen(r.fee.amount)} は、次の請求に入ります。` : '塾にも伝わりました。'] },
   }[k] }; };
 function donePage(v) {
@@ -536,6 +536,7 @@ app.addEventListener('click', ev => {
     return render();
   }
   if (a === 'pick') { captureSheetInputs(); sheetState.pick = b.dataset.c; return render(); }
+  if (a === 'late-min') { captureSheetInputs(); sheetState.lateMin = Number(b.dataset.m); return render(); }
   if (a === 'move-decline') { captureSheetInputs(); sheetState.pick = 'decline-offer'; sheetState.note = ''; return render(); }
   // 間違えて「ほかの日時を希望する」を押したら、承認のボタンに戻れる（2026-11-30 本人「承諾するボタンにアクセスできなくなる」）
   if (a === 'move-decline-back') { sheetState.pick = ''; sheetState.note = ''; return render(); }
@@ -578,7 +579,8 @@ app.addEventListener('click', ev => {
         : { title: 'お返事を塾に伝えました', lines: ['塾から別の日時をお知らせします。', 'それまでは今の予定のままです。'], href: '#schedule', label: '予定を見る' }); return; }
     } else if (a === 'send-change') {
       const s = sheetState; if (!s || s.kind !== 'lesson' || !s.pick) return;
-      r = await call('family/lessons/request', { lessonId: s.id, kind: s.pick, note: (s.note || '').trim() }, store.get());
+      if (s.pick === 'late' && !s.lateMin) return say('遅れる分数を選んでください', 'error');
+      r = await call('family/lessons/request', { lessonId: s.id, kind: s.pick, note: (s.note || '').trim(), ...(s.pick === 'late' ? { lateMinutes: s.lateMin } : {}) }, store.get());
       if (r.ok) { closeSheet(); sched = null; calData = {}; showDone(changeDone(r)); return; }
     } else if (a === 'withdraw') { if (!confirm('この連絡を取り下げますか？')) return; r = await call('family/lessons/withdraw', { requestId: b.dataset.id }, store.get()); if (r.ok) { closeSheet(); sched = null; calData = {}; showDone({ title: '連絡を取り下げました', lines: ['この授業は、もとの予定のままです。'], href: '#schedule', label: '予定を見る' }); return; } }
     else if (a === 'hw-done' || a === 'hw-undo') { r = await call('family/homework/report', { id: b.dataset.id, undo: a === 'hw-undo' }, store.get()); if (r.ok) { learning = null; return say(a === 'hw-done' ? 'できたと先生に知らせました' : '取り消しました', 'ok'); } }

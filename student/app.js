@@ -8,8 +8,8 @@ import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
 import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nexttent';
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261130-calign';
-import { EVENT_KIND } from '/assets/v2/schedule-view.js?v=20261028-r16b';
-import { lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261130-moveback';
+import { EVENT_KIND } from '/assets/v2/schedule-view.js?v=20261130-late';
+import { lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261130-late';
 
 const app = document.getElementById('app'), nav = document.getElementById('nav');
 const KEY = 'sw2_student_k';
@@ -145,13 +145,14 @@ app.addEventListener('click', ev => {
   if (a === 'lesson') { sheetState = { kind: 'lesson', id: b.dataset.id, pick: '', note: '' }; return render(); }
   if (a === 'pwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return render(); }
   if (a === 'pick') { captureSheetInputs(); sheetState.pick = b.dataset.c; return render(); }
+  if (a === 'late-min') { captureSheetInputs(); sheetState.lateMin = Number(b.dataset.m); return render(); }
   if (a === 'close-sheet') { closeSheet(); return render(); }
   if (a === 'add-event') { sheetState = { kind: 'event' }; return render(); }
   if (a === 'gr-open') { const win = newTab(); run(async () => { const r = await openFile(() => call('files/link', { k, id: b.dataset.id }), win); if (!r.ok) say(r.error.message, 'error'); }); return; }
   captureSheetInputs();
   run(async () => {
     let r;
-    if (a === 'send-change') { const s = sheetState; if (!s || s.kind !== 'lesson' || !s.pick) return; r = await call('student/lessons/request', { k, lessonId: s.id, kind: s.pick, note: (s.note || '').trim() }); if (r.ok) { closeSheet(); sched = null; calData = {}; return say('先生に連絡しました' + (r.fee ? `（キャンセル料 ${Number(r.fee.amount).toLocaleString('ja-JP')}円）` : ''), 'ok'); } }
+    if (a === 'send-change') { const s = sheetState; if (!s || s.kind !== 'lesson' || !s.pick) return; if (s.pick === 'late' && !s.lateMin) return say('遅れる分数を選んでください', 'error'); r = await call('student/lessons/request', { k, lessonId: s.id, kind: s.pick, note: (s.note || '').trim(), ...(s.pick === 'late' ? { lateMinutes: s.lateMin } : {}) }); if (r.ok) { closeSheet(); sched = null; calData = {}; return say('先生に連絡しました' + (r.fee ? `（キャンセル料 ${Number(r.fee.amount).toLocaleString('ja-JP')}円）` : ''), 'ok'); } }
     else if (a === 'withdraw') { if (!confirm('この連絡を取り下げますか？')) return; r = await call('student/lessons/withdraw', { k, requestId: b.dataset.id }); if (r.ok) { closeSheet(); sched = null; calData = {}; return say('連絡を取り下げました', 'ok'); } }
     else if (a === 'hw-done' || a === 'hw-undo') { r = await call('student/homework/report', { k, id: b.dataset.id, undo: a === 'hw-undo' }); if (r.ok) { learning = null; return say(a === 'hw-done' ? 'できたと先生に知らせました' : '取り消しました', 'ok'); } }
     else if (a === 'del-event') { r = await call('student/events/delete', { k, id: b.dataset.id }); if (r.ok) { sched = null; calData = {}; return say('消しました', 'ok'); } }

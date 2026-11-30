@@ -1,14 +1,14 @@
 // スタッフの「生徒」（docs/UX_STRUCTURE.md 3）。#students（家族ごとの一覧）と #student=<id>/<タブ>（1人の生徒の画面）。
 // タブ: 概要・予定・資料（テスト結果・学校の書類・日程の条件）・計画と請求・基本情報。講師は担当の生徒だけで、計画と請求・基本情報は出ない。
-import { hwSubject } from '/assets/v2/learning-view.js?v=20261028-r16b';
-import { mdw, endOf, statusTag } from '/assets/v2/schedule-view.js?v=20261028-r16b';
+import { hwSubject } from '/assets/v2/learning-view.js?v=20261130-late';
+import { mdw, endOf, statusTag } from '/assets/v2/schedule-view.js?v=20261130-late';
 import { trendBox, seriesPick, uploadFile, jst } from '/assets/v2/grades-view.js?v=20261105-glatest';
 import { weekBox, weekDates } from '/staff/student-week.js?v=20261127-nextbold';
 import { ICON, sheet, rowButton } from '/staff/ui.js?v=20261124-noauto';
 import { gradeOptions } from '/assets/v2/grade-options.js?v=20261114-newformat';
 import { subjectFields, readSubjects } from '/assets/v2/subject-options.js?v=20261026-subjects';
 import { renewalBox } from '/staff/families.js?v=20261130-planfam';
-import { schedulePage } from '/staff/schedule.js?v=20261130-moveoffer'; // app.js と同じ URL（同じ部品の状態を使う）
+import { schedulePage } from '/staff/schedule.js?v=20261130-late'; // app.js と同じ URL（同じ部品の状態を使う）
 
 let list = null, query = '', hub = null, hubFor = '', noteEdit = false;
 let profEdit = false, goalEdit = '', mrEdit = ''; // 生徒のことの文章を書いている・志望校の行（id か 'new'）・面談の記録の行（記録 id・'m:'+面談 id・'new'）

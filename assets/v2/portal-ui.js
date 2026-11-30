@@ -9,8 +9,8 @@ import { agreementDocumentButtons } from '/assets/v2/agreement-document.js?v=202
 // - 受講計画書（月ごとに 1 枚。承認は月に 1 回）、請求、キャンセル料
 // - テスト・行事
 import { esc } from '/assets/v2/api.js';
-import { mdw, endOf, STATUS, REQUEST, choiceOf, EVENT_KIND, eventForm } from '/assets/v2/schedule-view.js?v=20261028-r16b';
-import { hwText, hwSubject } from '/assets/v2/learning-view.js?v=20261028-r16b';
+import { mdw, endOf, STATUS, REQUEST, choiceOf, EVENT_KIND, eventForm, LATE_MINUTES, lateQuote } from '/assets/v2/schedule-view.js?v=20261130-late';
+import { hwText, hwSubject } from '/assets/v2/learning-view.js?v=20261130-late';
 import { partText } from '/assets/v2/cancel-rate.js?v=20261028-r16b';
 import { sheet, ICON } from '/staff/ui.js?v=20261124-noauto';
 import { formOf, subjectGroups, subjectInfoHtml, formsText } from '/assets/v2/plan-view.js?v=20261027-r15';
@@ -123,13 +123,20 @@ export function lessonSheet(l, state, { names = {}, canRequest = true, canAgree 
     if (why) body += `<p class="small muted">${why}</p>`;
     return sheet(esc, title, body, 'close-sheet');
   }
+  // 選んだ連絡の入力（分数・ひとこと・送る）は、その選択肢のすぐ下に出す（2026-11-30。遅刻の分数がキャンセルの下に離れて出ていた）
+  const detail = c => {
+    const offerRest = c === 'rest' && l.status === 'proposed';
+    let d = '';
+    // 遅刻の連絡: 分数を押して選ぶ。選ぶと、授業の時刻と取消料をその場で出す
+    if (c === 'late') {
+      d += `<div class="late-mins">${LATE_MINUTES.filter(m => m < Number(l.minutes)).map(m => `<button type="button" class="${state.lateMin === m ? 'on' : ''}" data-action="late-min" data-m="${m}" aria-pressed="${state.lateMin === m}">${m}分</button>`).join('')}</div>`;
+      if (state.lateMin) { const q = lateQuote(l, state.lateMin); d += `<p class="late-sum"><b>${q.start}〜${q.end}</b> の授業になります。${q.amount !== null ? `遅れる${state.lateMin}分の取消料は <b>${Number(q.amount).toLocaleString('ja-JP')}円</b>です。` : ''}</p>`; }
+    }
+    d += offerRest ? '' : `<input id="change-note" maxlength="500" value="${esc(state.note || '')}" placeholder="${esc(choiceOf(l, c)[3])}" autocomplete="off">`;
+    return `<div class="choice-detail">${d}<div class="row" style="margin-top:10px"><button class="${c === 'cancel' ? 'danger' : 'primary'} wide" data-action="send-change"${busy ? ' disabled' : ''}>${busy ? '送っています…' : sendLabel}</button></div></div>`;
+  };
   body += `<h3>連絡する</h3><div class="choice-list">` + choices.map(c => { const [label, cost, how] = choiceOf(l, c); const on = state.pick === c;
-    return `<button type="button" class="choice${on ? ' on' : ''}${c === 'cancel' ? ' danger' : ''}" data-action="pick" data-c="${c}" aria-pressed="${on}"><span class="b"><b>${esc(label)}</b>${on && how ? `<small>${esc(how)}</small>` : ''}</span><span class="cost">${esc(cost)}</span></button>`; }).join('') + '</div>';
-  if (state.pick) {
-    const offerRest = state.pick === 'rest' && l.status === 'proposed';
-    body += offerRest ? '' : `<input id="change-note" maxlength="500" value="${esc(state.note || '')}" placeholder="${esc(choiceOf(l, state.pick)[3])}" autocomplete="off">`;
-    body += `<div class="row" style="margin-top:10px"><button class="${state.pick === 'cancel' ? 'danger' : 'primary'} wide" data-action="send-change"${busy ? ' disabled' : ''}>${busy ? '送っています…' : sendLabel}</button></div>`;
-  }
+    return `<button type="button" class="choice${on ? ' on' : ''}${c === 'cancel' ? ' danger' : ''}" data-action="pick" data-c="${c}" aria-pressed="${on}"><span class="b"><b>${esc(label)}</b>${on && how ? `<small>${esc(how)}</small>` : ''}</span><span class="cost">${esc(cost)}</span></button>${on ? detail(c) : ''}`; }).join('') + '</div>';
   return sheet(esc, title, body, 'close-sheet');
 }
 
