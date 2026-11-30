@@ -335,6 +335,89 @@ async function withdrawRequest(c, studentIds, b) {
   return { lesson: lessonView(next) };
 }
 
+// ---- 日時の変更の案（確定した授業。2026-11-30 本人「こちらが一方的に日時を変える形になってしまいましたね」→ 案 1） ----
+// 塾が新しい日時を案として出し、保護者が「この日時で承認する」を押したら授業が動く。承認されるまで、授業はもとの日時で確定のまま
+const offerView = o => ({ id: o.id, date: o.date, start: o.start, minutes: Number(o.minutes), note: o.note, status: o.status, answerNote: o.answerNote, createdAt: o.createdAt, answeredAt: o.answeredAt });
+// 今の授業に効く案: 出したときの版のまま・確定のまま・どちらの日時も始まっていない
+export const offerLive = (o, l, now) => !!o && !!l && o.status === 'open' && Number(o.lessonVersion) === Number(l.version) && l.status === 'decided' && startMs(l.date, l.start) > now && startMs(o.date, o.start) > now;
+export const MOVE_OFFER_SUBJECT = '授業の日時の変更の案';
+export const moveOfferText = (name, l, n, note) => `${name}さんの授業の日時について、変更の案をお送りします。\n\n今の予定\n${lessonLine(l)}\n\n変更の案\n${lessonLine({ ...l, date: n.date, start: n.start, minutes: n.minutes })}${note ? '\n\n塾から：' + note : ''}\n\n下のリンクから「この日時で承認する」を押すと、変更が確定します。承認いただくまでは、今の予定のままです。`;
+async function offerMove(c, b) {
+  await requireStaff(c, b, 'manager');
+  const l = await getLesson(c, b.id); sameVersion(l, b);
+  if (l.status !== 'decided') fail('badStatus', '確定した授業だけ、変更の案を出せます（調整中・確認待ちは「日時・内容を直す」）');
+  if (startMs(l.date, l.start) <= c.now) fail('started', '始まった授業には、変更の案を出せません');
+  const n = lessonFields({ date: b.date, start: b.start, minutes: b.minutes }, l);
+  if (n.date === l.date && n.start === l.start && n.minutes === Number(l.minutes)) fail('same', '今の日時と同じです');
+  if (startMs(n.date, n.start) <= c.now) fail('past', '変更の案は、これからの日時にしてください');
+  await checkConflicts(c, [{ ...n, studentId: l.studentId }], { force: !!b.force, exceptId: l.id });
+  const note = String(b.note || '').trim().slice(0, 500), now = iso(c.now), id = newId('mv');
+  const req = await c.db.prepare("select id from lessonRequests where lessonId = ? and kind = 'move' and status = 'open' order by receivedAt desc").bind(l.id).first();
+  // 前に出した案は取り下げて、新しい案だけを残す
+  await c.db.batch([
+    c.db.prepare("update lessonMoves set status = 'withdrawn', updatedAt = ?, version = version + 1 where lessonId = ? and status = 'open'").bind(now, l.id),
+    c.db.prepare('insert into lessonMoves (id, lessonId, studentId, requestId, lessonVersion, date, start, minutes, note, createdBy, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, l.id, l.studentId, req ? req.id : '', l.version, n.date, n.start, n.minutes, note, 'staff:' + c.actor.id, now, now)]);
+  const text = moveOfferText(fullName(await studentRow(c, l.studentId)), l, n, note);
+  const sent = await familyNotice(c, l.studentId, MOVE_OFFER_SUBJECT, text,
+    familyTarget('schedule', { student: l.studentId, month: l.date.slice(0, 7), kind: 'lesson', refs: l.id + '.' + l.version }), { type: 'moveOffer', targets: [{ id }] });
+  await audit(c, 'lessonMoveOffer', l.id, { offer: id, date: n.date, start: n.start, minutes: n.minutes });
+  return { offer: offerView({ id, date: n.date, start: n.start, minutes: n.minutes, note, status: 'open', answerNote: '', createdAt: now, answeredAt: '' }), sent, lineText: `【ステップワイズ】${MOVE_OFFER_SUBJECT}\n\n${text}\n${FAMILY_URL}#schedule` };
+}
+async function withdrawMove(c, b) {
+  await requireStaff(c, b, 'manager');
+  const o = await c.db.prepare('select * from lessonMoves where id = ?').bind(String(b.offerId || '')).first();
+  if (!o) fail('notFound', '案が見つかりません', 404);
+  await c.db.prepare("update lessonMoves set status = 'withdrawn', updatedAt = ?, version = version + 1 where id = ? and status = 'open'").bind(iso(c.now), o.id).run();
+  await audit(c, 'lessonMoveWithdraw', o.lessonId, { offer: o.id });
+  return {};
+}
+// 保護者の返事: accept=true で授業を案の日時に動かす。見送るときは、ご都合のよい日時などを添える（連絡は開いたまま。塾が次の案を出す）
+async function answerMove(c, me, b) {
+  const mine = (await c.db.prepare('select id from students where familyId = ?').bind(me.id).all()).results.map(r => r.id);
+  const o = await c.db.prepare('select * from lessonMoves where id = ?').bind(String(b.offerId || '')).first();
+  if (!o || !mine.includes(o.studentId)) fail('notFound', '案が見つかりません', 404);
+  const l = await getLesson(c, o.lessonId);
+  if (!offerLive(o, l, c.now)) fail('stale', o.status === 'accepted' ? 'この案は承認済みです' : 'この案は使えなくなりました（塾が取り下げたか、授業が変わりました）。画面を読み直してください', 409);
+  const name = fullName(await studentRow(c, l.studentId)), now = iso(c.now), who = 'family:' + me.id;
+  const n = { ...l, date: o.date, start: o.start, minutes: Number(o.minutes) };
+  if (b.accept !== true) {
+    const note = String(b.note || '').trim().slice(0, 500);
+    if (!note) fail('needNote', 'ご都合のよい日時などを書いてください');
+    const r = await c.db.prepare("update lessonMoves set status = 'declined', answerNote = ?, answeredAt = ?, answeredBy = ?, updatedAt = ?, version = version + 1 where id = ? and status = 'open'").bind(note, now, who, now, o.id).run();
+    if (!r.meta?.changes) fail('conflict', 'この案は使えなくなりました。画面を読み直してください', 409);
+    await staffNotice(c, `【日時の変更の案】${name}さん`, `${name}さんの保護者が、日時の変更の案を見送りました。\n今の予定: ${lessonLine(l).slice(1)}\n案: ${lessonLine(n).slice(1)}\n保護者から: ${note}`);
+    await audit(c, 'lessonMoveDecline', l.id, { offer: o.id });
+    return { declined: true };
+  }
+  // 案を出したあとに、ほかの授業が入って重なったら確定しない（講師の休みなどの確かめは、案を出すときに塾が済ませている）
+  try { await checkConflicts(c, [n], { force: true, exceptId: l.id }); }
+  catch (e) { if (e && e.code === 'overlap') fail('taken', 'この日時はほかの予定と重なったため、承認できませんでした。塾からの連絡をお待ちください', 409); throw e; }
+  let next = await setLesson(c, l, { date: n.date, start: n.start, minutes: n.minutes });
+  await c.db.prepare("update lessonMoves set status = 'accepted', answeredAt = ?, answeredBy = ?, updatedAt = ?, version = version + 1 where id = ? and status = 'open'").bind(now, who, now, o.id).run();
+  next = await setLesson(c, next, { calendarEventId: await calendarEffect(c, 'patch', next, name) });
+  await closeRequests(c, l.id, ['move', 'late'], who);
+  await staffNotice(c, `【日時の変更】${name}さん`, `${name}さんの保護者が、日時の変更の案を承認しました。授業を動かしました。\n変更前: ${lessonLine(l).slice(1)}\n変更後: ${lessonLine(next).slice(1)}`);
+  // LINE に記録を残す（押したあとの完了の画面とは別に。メールは増やさない）
+  await familyNotice(c, l.studentId, '授業の日時を変更しました', `${name}さんの授業の日時を、承認いただいた日時に変更しました。\n\n変更後\n${lessonLine(next)}\n\n変更前\n${lessonLine(l)}`,
+    familyTarget('schedule', { student: l.studentId, month: next.date.slice(0, 7), kind: 'lesson', refs: next.id + '.' + next.version }), { type: 'lesson', targets: [{ id: l.id, version: next.version }] }, { lineOnly: true });
+  await audit(c, 'lessonMoveAccept', l.id, { offer: o.id, before: { date: l.date, start: l.start, minutes: l.minutes } });
+  return { accepted: true, lesson: lessonView(next) };
+}
+// 授業ごとの案（保護者には今効く案だけ。スタッフには返事待ちと、見送られた最後の案も）
+async function offersFor(c, lessonIds, lessons, staff) {
+  if (!lessonIds.length) return {};
+  const set = new Set(lessonIds), byId = Object.fromEntries(lessons.map(l => [l.id, l])), out = {};
+  const first = lessons.map(l => l.date).sort()[0];
+  const rows = (await c.db.prepare(`select m.* from lessonMoves m join lessons l on l.id = m.lessonId where m.status in ('open', 'declined') and l.date >= ? order by m.createdAt`).bind(first).all()).results.filter(o => set.has(o.lessonId));
+  for (const o of rows) {
+    const l = byId[o.lessonId];
+    if (o.status === 'open' && offerLive(o, l, c.now)) out[o.lessonId] = offerView(o);
+    else if (staff && o.status === 'declined') out[o.lessonId] = offerView(o);
+  }
+  return out;
+}
+
 // 生徒・保護者が見る予定（未送信の仮予定は見せない。講師名・メモは出さない）
 async function familyScheduleOf(c, studentIds, from, to) {
   if (!studentIds.length) return { lessons: [], events: [], requests: [] };
@@ -349,9 +432,10 @@ async function familyScheduleOf(c, studentIds, from, to) {
   for (const l of lessons) if (choicesFor(l, c.now).includes('cancel') && await usesRate(c.db, l)) quote[l.id] = await lessonFee(c.db, l);
   // 承認待ちの授業のうち、受講計画書の回数を超える分（承認すると追加になる。1回の授業料）
   const extra = {};
+  const offers = await offersFor(c, ids, lessons, false);
   for (const sid of studentIds) { const asking = lessons.filter(l => l.studentId === sid && stageOf(l) === 'asking'); if (asking.length) Object.assign(extra, await extrasFor(c.db, sid, asking)); }
   return {
-    lessons: lessons.map(l => { const v = lessonView(l, { choices: choicesFor(l, c.now), requests: requests.filter(r => r.lessonId === l.id).map(requestView), ...(l.id in quote ? { feeBase: quote[l.id] } : {}), ...(extra[l.id] && extra[l.id].fee ? { extraFee: extra[l.id].fee, ...(extra[l.id].inPeriod ? { overPlan: true } : {}) } : {}), ...(extra[l.id] && extra[l.id].pending ? { planPending: true } : {}) }); delete v.staffId; return v; }),
+    lessons: lessons.map(l => { const v = lessonView(l, { choices: choicesFor(l, c.now), requests: requests.filter(r => r.lessonId === l.id).map(requestView), ...(l.id in quote ? { feeBase: quote[l.id] } : {}), ...(extra[l.id] && extra[l.id].fee ? { extraFee: extra[l.id].fee, ...(extra[l.id].inPeriod ? { overPlan: true } : {}) } : {}), ...(extra[l.id] && extra[l.id].pending ? { planPending: true } : {}), ...(offers[l.id] ? { offer: offers[l.id] } : {}) }); delete v.staffId; return v; }),
     events: events.map(eventView),
   };
 }
@@ -517,6 +601,9 @@ export const scheduleRoutes = {
     const requests = ids.length ? (await c.db.prepare("select r.* from lessonRequests r join lessons l on l.id = r.lessonId where l.date between ? and ? and r.status <> 'withdrawn'").bind(from, to).all()).results.filter(r => shownIds.has(r.lessonId)) : [];
     const openRequests = manager ? (await c.db.prepare("select r.*, l.date, l.start, l.subject, l.status lessonStatus from lessonRequests r join lessons l on l.id = r.lessonId where r.status = 'open' order by r.receivedAt").all()).results : [];
     const nameOf = Object.fromEntries(students.map(s => [s.id, fullName(s)]));
+    const offers = manager ? await offersFor(c, ids, lessons, true) : {};
+    const reqLessons = manager && openRequests.length ? (await c.db.prepare("select l.* from lessons l join lessonRequests r on r.lessonId = l.id where r.status = 'open' and r.kind = 'move'").all()).results : [];
+    const reqOffers = await offersFor(c, reqLessons.map(l => l.id), reqLessons, true);
     // 確認のお願いが LINE で届く家族（代表の確認の一言に出す。docs/LINE.md 段 2）
     const lineBy = {};
     if (manager) for (const f of [...new Set(students.map(s => s.familyId))]) { const l = await lineRecipients(c, f); if (l.length) lineBy[f] = l; }
@@ -543,8 +630,8 @@ export const scheduleRoutes = {
       adjustingAll: adjustingAll.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note })),
       unsettledAll: unsettledAll.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note })),
       usual,
-      lessons: lessons.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note, agreement: l.agreement || '', decidedBy: l.decidedBy || '', requests: requests.filter(r => r.lessonId === l.id).map(requestView) })),
-      openRequests: openRequests.map(r => ({ ...requestView(r), studentId: r.studentId, studentName: nameOf[r.studentId] || '', date: r.date, start: r.start, subject: r.subject, lessonStatus: r.lessonStatus })),
+      lessons: lessons.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note, agreement: l.agreement || '', decidedBy: l.decidedBy || '', requests: requests.filter(r => r.lessonId === l.id).map(requestView), ...(offers[l.id] ? { offer: offers[l.id] } : {}) })),
+      openRequests: openRequests.map(r => ({ ...requestView(r), studentId: r.studentId, studentName: nameOf[r.studentId] || '', date: r.date, start: r.start, subject: r.subject, lessonStatus: r.lessonStatus, ...(reqOffers[r.lessonId] && r.kind === 'move' ? { offer: reqOffers[r.lessonId] } : {}) })),
       events: events.map(e => ({ ...eventView(e), studentName: nameOf[e.studentId] || '' })),
       unavailability: offs.map(o => ({ id: o.id, staffId: o.staffId, date: o.date, start: o.start, end: o.end, note: o.note })),
       // 誰との面談か（2026-10-27 本人「カレンダーで、誰の面談か書かれていない」）: 書いた相手 → 生徒 → 保護者の氏名 → 家族の表示名
@@ -822,6 +909,9 @@ export const scheduleRoutes = {
     await audit(c, 'lessonDelete', l.id, { date: l.date, start: l.start, status: l.status });
     return {};
   },
+  // 確定した授業の日時の変更の案（保護者が承認したら動く）
+  'schedule/lessons/offerMove': async (c, b) => offerMove(c, b),
+  'schedule/lessons/withdrawMove': async (c, b) => withdrawMove(c, b),
   'schedule/requests/resolve': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const r = await c.db.prepare('select * from lessonRequests where id = ?').bind(String(b.id || '')).first();
@@ -901,6 +991,7 @@ export const scheduleRoutes = {
   },
   'family/lessons/request': async (c, b) => { const me = await requireFamily(c, b); const ids = (await c.db.prepare('select id from students where familyId = ?').bind(me.id).all()).results.map(r => r.id); return lessonRequest(c, ids, { kind: 'family', id: me.id }, b); },
   'family/lessons/agree': async (c, b) => agreeLessons(c, await requireFamily(c, b), b),
+  'family/lessons/answerMove': async (c, b) => answerMove(c, await requireFamily(c, b), b),
   'family/lessons/withdraw': async (c, b) => { const me = await requireFamily(c, b); const ids = (await c.db.prepare('select id from students where familyId = ?').bind(me.id).all()).results.map(r => r.id); return withdrawRequest(c, ids, b); },
   'family/events/add': async (c, b) => { const me = await requireFamily(c, b); const s = await studentRow(c, b.studentId); if (s.familyId !== me.id) fail('notFound', '生徒が見つかりません', 404); return addEvent(c, s.id, { kind: 'family', id: me.id }, b); },
   'family/events/delete': async (c, b) => { const me = await requireFamily(c, b); const ids = (await c.db.prepare('select id from students where familyId = ?').bind(me.id).all()).results.map(r => r.id); return deleteEvent(c, ids, null, b); },

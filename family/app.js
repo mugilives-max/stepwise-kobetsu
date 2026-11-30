@@ -11,8 +11,8 @@ import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
 import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nexttent';
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261130-calign';
-import { EVENT_KIND, endOf } from '/assets/v2/schedule-view.js?v=20261028-r16b';
-import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261130-docicon';
+import { EVENT_KIND, endOf, mdw } from '/assets/v2/schedule-view.js?v=20261028-r16b';
+import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261130-moveoffer';
 
 // スタッフのプレビュー（#preview=pv2.…）: 本物のログイン（sw2_family）には触れず、このタブだけで使う。書き込みはサーバーが断る
 const PV_KEY = 'sw2_family_preview';
@@ -165,6 +165,8 @@ function homePage() {
   const asking = askingLessons(sched.lessons);
   const askBy = asking.map(automaticDeadline).filter(Boolean).sort()[0];
   if (asking.length) todo.push(['#confirm', 'calendar', '#e0a100', '授業日時の承認', askBy ? md(askBy) + 'まで' : '', asking.length]);
+  const offered = sched.lessons.filter(l => l.offer && l.offer.status === 'open');
+  if (offered.length) todo.push(['#' + familyTarget('schedule', { student: offered[0].studentId, month: offered[0].date.slice(0, 7), kind: 'lesson', refs: offered[0].id + '.' + offered[0].version }), 'calendar', '#e0a100', '日時の変更の案', offered.map(l => md(l.date)).join('・'), offered.length]);
   const due = money.invoices.filter(v => v.status === 'confirmed');
   if (due.length) todo.push(['#money', 'yen', '#c0392b', '入金待ちのお支払い', due.map(v => monthLabel(v.month)).join('・'), due.length]);
   // 宿題は保護者が対応することではないので、ここに置かない（下の「授業記録」と並べる。2026-10-27 本人）。見出しは「対応が必要なこと」（同日 本人「やることっていうのが名前として微妙」）
@@ -534,6 +536,7 @@ app.addEventListener('click', ev => {
     return render();
   }
   if (a === 'pick') { captureSheetInputs(); sheetState.pick = b.dataset.c; return render(); }
+  if (a === 'move-decline') { captureSheetInputs(); sheetState.pick = 'decline-offer'; sheetState.note = ''; return render(); }
   if (a === 'close-sheet') { closeSheet(); return render(); }
   if (a === 'add-event') { sheetState = { kind: 'event' }; return render(); }
   if (a === 'invoice') { const v = money && money.invoices.find(x => x.id === b.dataset.id); if (v) location.hash = '#' + familyTarget('money', { kind: 'invoice', refs: v.id + '.' + v.version }); return; } // 1 枚のページへ
@@ -560,6 +563,17 @@ app.addEventListener('click', ev => {
       if (!confirm(`${list.length === 1 ? 'この授業' : list.length + '件の授業'}をこの日時で承認しますか？（予約になります。前日23時まではお休みにできます）` + overText(list.map(x => ((sched && sched.lessons) || []).find(l => l.id === x.id))))) return;
       r = await call('family/lessons/agree', { lessons: list.map(l => ({ id: l.id, version: l.version })) }, store.get());
       if (r.ok) { closeSheet(); sched = null; calData = {}; showDone(lessonsAgreed(r.decided)); return; }
+    } else if (a === 'move-accept' || a === 'move-decline-send') {
+      // 塾からの日時の案への返事（2026-11-30 本人 案 1）。承認すると授業が案の日時に動く
+      const l = sheetState && findLesson(sheetState.id), o = l && l.offer; if (!o) return;
+      const when = `${mdw(o.date)} ${o.start}〜${endOf(o.start, o.minutes)}`;
+      if (a === 'move-accept' && !confirm(`${when} に変更します。よろしいですか？`)) return;
+      const note = a === 'move-decline-send' ? (sheetState.note || '').trim() : '';
+      if (a === 'move-decline-send' && !note) return say('ご都合のよい日時などを書いてください', 'error');
+      r = await call('family/lessons/answerMove', { offerId: o.id, accept: a === 'move-accept', note }, store.get());
+      if (r.ok) { closeSheet(); sched = null; calData = {}; showDone(a === 'move-accept'
+        ? { title: '日時の変更を承認しました', lines: [`${when} の授業になりました。`, 'ありがとうございます。'], href: '#schedule', label: '予定を見る' }
+        : { title: 'お返事を塾に伝えました', lines: ['塾から別の日時をお知らせします。', 'それまでは今の予定のままです。'], href: '#schedule', label: '予定を見る' }); return; }
     } else if (a === 'send-change') {
       const s = sheetState; if (!s || s.kind !== 'lesson' || !s.pick) return;
       r = await call('family/lessons/request', { lessonId: s.id, kind: s.pick, note: (s.note || '').trim() }, store.get());

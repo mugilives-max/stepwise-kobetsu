@@ -292,6 +292,10 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
       const ask = manager ? (l.requests || []).filter(r => r.status === 'open' && r.note) : [];
       body += ask.map(r => `<blockquote class="req-note" style="margin:4px 0"><span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}" style="margin-right:6px">${REQUEST[r.kind]}</span>${esc(r.note)}</blockquote>`).join('') + editForm(ctx, l);
     }
+    else if (sheet.offer) {
+      const ask = (l.requests || []).filter(r => r.status === 'open' && r.kind === 'move' && r.note);
+      body += ask.map(r => `<blockquote class="req-note" style="margin:4px 0"><span class="tag warn" style="margin-right:6px">${REQUEST[r.kind]}</span>${esc(r.note)}</blockquote>`).join('') + offerForm(ctx, l);
+    }
     else if (sheet.decide) body += decideForm(ctx, l);
     else if (sheet.cancel) body += cancelForm(ctx, l);
     else if (sheet.tardy) body += tardyForm(ctx, l);
@@ -320,11 +324,18 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
       const open = manager ? (l.requests || []).filter(r => r.status === 'open') : [];
       if (open.length) {
         const jst = t => new Date(Date.parse(t) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/');
-        const acts = r => r.kind === 'move' ? `<button class="primary" data-action="sch-edit" data-id="${esc(l.id)}"${ctx.dis()}>日時を直す</button><button data-action="sch-resolve" data-id="${esc(r.id)}"${ctx.dis()}>このままにして済みにする</button>`
+        const o = l.offer, when = x => `${mdw(x.date)} ${x.start}〜${endOf(x.start, x.minutes)}`;
+        const offerState = r => r.kind !== 'move' || l.status !== 'decided' || !o ? ''
+          : o.status === 'open' ? `<div class="req-offer"><span class="tag ask">返事待ち</span> 案 <b>${esc(when(o))}</b> を送りました</div>`
+          : `<div class="req-offer"><span class="tag danger">見送り</span> 案 ${esc(when(o))} は見送られました${o.answerNote ? `<blockquote class="req-note">${esc(o.answerNote)}</blockquote>` : ''}</div>`;
+        const acts = r => r.kind === 'move' && l.status === 'decided' ? (o && o.status === 'open'
+            ? `<button data-action="sch-offer" data-id="${esc(l.id)}"${ctx.dis()}>別の案を出す</button><button data-action="sch-offer-withdraw" data-id="${esc(o.id)}"${ctx.dis()}>案を取り下げる</button>`
+            : `<button class="primary" data-action="sch-offer" data-id="${esc(l.id)}"${ctx.dis()}>${o ? '別の日時を提案する' : '新しい日時を提案する'}</button><button data-action="sch-resolve" data-id="${esc(r.id)}"${ctx.dis()}>このままにして済みにする</button>`)
+          : r.kind === 'move' ? `<button class="primary" data-action="sch-edit" data-id="${esc(l.id)}"${ctx.dis()}>日時を直す</button><button data-action="sch-resolve" data-id="${esc(r.id)}"${ctx.dis()}>このままにして済みにする</button>`
           : r.kind === 'late' ? `<button class="primary" data-action="sch-edit" data-id="${esc(l.id)}"${ctx.dis()}>開始の時刻を直す</button><button data-action="sch-resolve" data-id="${esc(r.id)}"${ctx.dis()}>了解して済みにする</button>`
           : `<button class="primary" data-action="sch-resolve" data-id="${esc(r.id)}"${ctx.dis()}>確認して済みにする</button>`;
         body += open.map(r => `<section class="req-focus"><div class="req-title"><span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}">${REQUEST[r.kind]}</span><span class="small muted">${r.fromKind === 'family' ? '保護者' : r.fromKind === 'student' ? '生徒' : 'スタッフ'}・${esc(jst(r.receivedAt))}</span></div>`
-          + `${r.note ? `<blockquote class="req-note">${esc(r.note)}</blockquote>` : ''}<div class="row">${acts(r)}</div></section>`).join('')
+          + `${r.note ? `<blockquote class="req-note">${esc(r.note)}</blockquote>` : ''}${offerState(r)}<div class="row">${acts(r)}</div></section>`).join('')
           + `<details class="small req-more"><summary class="muted">この授業のそのほかの操作</summary><div class="stack" style="margin-top:8px">${[...main, ...sub, ...danger].length ? `<div class="row">${[...main, ...sub, ...danger].join('')}</div>` : ''}</div></details>`;
       } else
       body += (main.length ? `<div class="row">${main.join('')}</div>` : '') + (sub.length ? `<div class="row">${sub.join('')}</div>` : '')
@@ -449,12 +460,21 @@ function editForm(ctx, l) {
       <label style="flex:1">形式<select name="deliveryMode"><option value="in_person"${l.deliveryMode === 'in_person' ? ' selected' : ''}>対面</option><option value="online"${l.deliveryMode === 'online' ? ' selected' : ''}>オンライン</option></select></label></div>
     <label>担当<select name="staffId">${staffOptions(ctx, l.staffId)}</select></label>
     <label>メモ（スタッフだけ）<input name="note" maxlength="1000" value="${ctx.esc(l.note || '')}"></label>
-    ${l.status === 'proposed' && l.asked ? '<p class="small muted" style="margin:0">日時を変えると調整中に戻ります（締め切りを外す・メールなし）。</p>' : l.status === 'proposed' ? '<p class="small muted" style="margin:0">日時を変えても保護者へのメールは出ません。</p>' : l.status === 'decided' ? '<p class="small muted" style="margin:0">日時を変えると保護者にお知らせが届きます。</p>' : ''}
+    ${l.status === 'proposed' && l.asked ? '<p class="small muted" style="margin:0">日時を変えると調整中に戻ります（締め切りを外す・メールなし）。</p>' : l.status === 'proposed' ? '<p class="small muted" style="margin:0">日時を変えても保護者へのメールは出ません。</p>' : l.status === 'decided' ? '<p class="small muted" style="margin:0">日時を変えると、その場で確定し、保護者にお知らせが届きます（LINE・電話などで合意済みのとき）。合意がまだなら「新しい日時を提案する」。</p>' : ''}
     ${l.status === 'decided' && after ? (rateRule(l)
       ? `<label class="checks"><label><input type="checkbox" name="lateStart"> 生徒の申し出で開始を遅らせる（遅らせた分の取消料がかかります）</label></label>
         <label>申し出を受けた時刻（空なら連絡の時刻か今）<input type="datetime-local" name="receivedAt"></label>`
       : '<label class="checks"><label><input type="checkbox" name="lateStart"> 当日の開始時刻の変更として記録する（料金は変えない）</label></label>') : ''}
     <div class="row"><button class="primary"${ctx.dis()}>保存</button><button type="button" data-action="sch-edit-cancel">やめる</button></div></form>`;
+}
+// 日時の変更の案（確定した授業）。保護者が承認したら日時が変わる。承認までは今の日時のまま
+function offerForm(ctx, l) {
+  const o = l.offer && l.offer.status === 'open' ? l.offer : null, d = o || l;
+  return `<form class="stack sch-edit" data-form="sch-offer" data-id="${ctx.esc(l.id)}" data-version="${l.version}" style="margin:8px 0 0">
+    <div class="row"><label>日付<input type="date" name="date" value="${d.date}"></label><label>開始<input type="time" name="start" value="${d.start}" step="300"></label><label>長さ<select name="minutes">${minutesOptions(d.minutes)}</select></label></div>
+    <label>保護者への一言（なくてもよい）<input name="note" maxlength="500" value="" placeholder="例：27日は空きがないため、28日はいかがでしょうか"></label>
+    <p class="small muted" style="margin:0">保護者に案が届き、承認されると日時が変わります。承認までは今の日時のままです。${o ? '前の案は取り下げます。' : ''}</p>
+    <div class="row"><button class="primary"${ctx.dis()}>案を送る</button><button type="button" data-action="sch-edit-cancel">やめる</button></div></form>`;
 }
 // キャンセル（新しい決まり）: 連絡を受けた時刻で取消料が決まる。LINE などで受けた時刻を入れる
 function cancelForm(ctx, l) {
@@ -544,7 +564,7 @@ export function scheduleRequestsPage(ctx) {
   const rs = data.openRequests;
   if (!rs.length) return ctx.notice() + '<p class="muted" style="margin-top:16px">対応する連絡はありません。</p>';
   return ctx.notice() + `<div class="skr-list">${rs.map(r => `<div class="skr-row"><div class="skr-head"><span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}">${REQUEST[r.kind]}</span><strong>${esc(r.studentName)}</strong><span class="skr-when">${mdw(r.date)} ${r.start} ${esc(r.subject)}</span></div>`
-    + `${r.note ? `<p class="skr-note">${esc(r.note)}</p>` : ''}<p class="small muted" style="margin:2px 0 8px">${r.fromKind === 'family' ? '保護者' : r.fromKind === 'student' ? '生徒' : 'スタッフ'}・${esc(new Date(Date.parse(r.receivedAt) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/'))}</p>`
+    + `${r.note ? `<p class="skr-note">${esc(r.note)}</p>` : ''}${r.offer ? `<p class="small" style="margin:2px 0">${r.offer.status === 'open' ? `<span class="tag ask">返事待ち</span> 案 ${mdw(r.offer.date)} ${r.offer.start} を送りました` : `<span class="tag danger">見送り</span> 案 ${mdw(r.offer.date)} ${r.offer.start} は見送られました${r.offer.answerNote ? '：' + esc(r.offer.answerNote) : ''}`}</p>` : ''}<p class="small muted" style="margin:2px 0 8px">${r.fromKind === 'family' ? '保護者' : r.fromKind === 'student' ? '生徒' : 'スタッフ'}・${esc(new Date(Date.parse(r.receivedAt) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/'))}</p>`
     + `<div class="row"><button class="primary" data-action="skr-goto" data-date="${r.date}" data-id="${esc(r.lessonId || '')}">授業を開く</button><button data-action="skr-resolve" data-id="${esc(r.id)}"${ctx.dis()}>済みにする</button></div></div>`).join('')}</div>`;
 }
 async function askSend(ctx, sid) {
@@ -602,6 +622,16 @@ export async function scheduleSubmit(ctx, kind, el) {
     const saved = x => x.ok && x.fee ? `保存しました（開始を遅らせた分の取消料 ${yen(x.fee.amount)}）` : x.ok && x.backToAdjusting ? '保存しました（調整中に戻しました）' : '保存しました';
     if ((await after(ctx, r, saved(r))) === 'force') { r = await ctx.call('schedule/lessons/update', { ...body, force: true }); await after(ctx, r, saved(r)); }
     if (r.ok) { sel = v.date; sheet = null; }
+    return true;
+  }
+  if (kind === 'sch-offer') {
+    const l = lessonById(el.dataset.id) || {}, via = ((data.students || []).find(x => x.id === l.studentId) || {}).notifyVia || 'メール';
+    const body = { id: el.dataset.id, version: Number(el.dataset.version), date: v.date, start: v.start, minutes: Number(v.minutes), note: v.note || '' };
+    if (!confirm(`保護者に日時の変更の案を${via}で送りますか？`)) return true;
+    let r = await ctx.call('schedule/lessons/offerMove', body);
+    const msg = x => x.ok ? (x.sent ? '変更の案を送りました（承認されると日時が変わります）' : '案を作りましたが、保護者の連絡先がないため届いていません') : '';
+    if ((await after(ctx, r, msg(r))) === 'force') { r = await ctx.call('schedule/lessons/offerMove', { ...body, force: true }); await after(ctx, r, msg(r)); }
+    if (r.ok) sheet = { kind: 'lesson', id: el.dataset.id };
     return true;
   }
   if (kind === 'sch-swap') {
@@ -665,6 +695,8 @@ export async function scheduleClick(ctx, a, b) {
   if (a === 'sch-open') { sheet = { kind: 'lesson', id }; return true; }
   if (a === 'sch-close') { sheet = null; return true; }
   if (a === 'sch-edit') { sheet = { kind: 'lesson', id, edit: true }; return true; }
+  if (a === 'sch-offer') { sheet = { kind: 'lesson', id, offer: true }; return true; }
+  if (a === 'sch-offer-withdraw') { if (!confirm('この案を取り下げますか？（保護者へのお知らせは出ません）')) return true; const keep = sheet && sheet.kind === 'lesson' ? sheet.id : ''; await after(ctx, await ctx.call('schedule/lessons/withdrawMove', { offerId: id }), '案を取り下げました'); if (keep) sheet = { kind: 'lesson', id: keep }; return true; }
   if (a === 'sch-tardy') { sheet = { kind: 'lesson', id, tardy: true }; return true; }
   if (a === 'sch-swap') { sheet = { kind: 'lesson', id, swap: true }; return true; }
   if (a === 'sch-cancel' && l && rateRule(l)) { sheet = { kind: 'lesson', id, cancel: true }; return true; } // 新しい決まり: 連絡を受けた時刻を入れる画面

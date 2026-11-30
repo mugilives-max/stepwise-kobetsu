@@ -1413,3 +1413,15 @@ html.doc-ov-open, html.doc-ov-open body { overflow: hidden; }
 .sch-edit input, .sch-edit select { box-sizing: border-box; width: 100%; min-width: 0; height: 44px; }
 .sch-edit input[type=date], .sch-edit input[type=time] { -webkit-appearance: none; appearance: none; text-align: left; padding-right: 6px; }
 .sch-edit input[type=date]::-webkit-date-and-time-value, .sch-edit input[type=time]::-webkit-date-and-time-value { text-align: left; }
+/* 日時の変更の案の状態（staff/schedule.js の連絡のかたまり） */
+.req-offer { margin: 6px 0 2px; font-size: 14px; }
+.req-offer .req-note { margin: 6px 0 0; }
+/* 塾からの日時の案（保護者の授業の画面。assets/v2/portal-ui.js lessonSheet） */
+.mv-offer { border: 1px solid var(--warn-soft); background: var(--warn-soft); border-radius: 12px; padding: 14px; margin: 4px 0 12px; }
+.mv-k { font-weight: 700; margin-bottom: 8px; }
+.mv-row { display: flex; align-items: baseline; gap: 10px; margin: 4px 0; }
+.mv-l { flex: 0 0 4.5em; font-size: 13px; color: var(--muted); }
+.mv-row.was span:last-child { color: var(--muted); }
+.mv-row.now strong { font-size: 18px; }
+.mv-note { margin: 10px 0; padding: 8px 12px; background: var(--white); border-radius: 6px; white-space: pre-wrap; font-size: 15px; }
+.mv-offer .primary.wide { margin-top: 10px; }
