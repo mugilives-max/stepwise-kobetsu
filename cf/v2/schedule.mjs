@@ -174,9 +174,10 @@ export const overPlanWarnings = (lessons, extras) => lessons.filter(l => extras[
 // 確認のお願いの本文（メールと LINE で同じ）。lessons は締め切り（confirmBy）を付けたあとの行
 export function askText(name, lessons) {
   const extra = lessons.filter(l => l.extraFee);
-  let t = `${name}さんの授業の日程の承認をお願いします。\n` + lessons.map(l => lessonLine(l) + (l.extraFee ? `（受講計画の外・1回 ${Number(l.extraFee).toLocaleString('ja-JP')}円）` : '')).join('\n') + '\n';
-  if (extra.length) t += '「受講計画の外」の授業は、承認すると、この授業料で受講します。\n';
-  return t + '保護者ページで「承認する」を押すと、この日時で確定します。ご都合の悪い授業は、その授業を押してお知らせください。';
+  // 段落を分ける（2026-11-30 本人。LINE のお知らせは改行で見やすく）
+  let t = `${name}さんの授業の日程です。ご確認のうえ、承認をお願いします。\n\n` + lessons.map(l => lessonLine(l) + (l.extraFee ? `（受講計画の外・1回 ${Number(l.extraFee).toLocaleString('ja-JP')}円）` : '')).join('\n') + '\n\n';
+  if (extra.length) t += '「受講計画の外」の授業は、承認すると、この授業料で受講します。\n\n';
+  return t + '下のリンクから「承認する」を押すと、この日時で確定します。\nご都合の悪い授業は、その授業を押してお知らせください。';
 }
 // スタッフ（教室管理者）あてのお知らせ
 export async function staffNotice(c, subject, text) {
@@ -616,6 +617,17 @@ export const scheduleRoutes = {
   },
   // 確認をお願いする（下書き・調整中 → 確認待ち）。選んだ授業に締め切りを 1 つ付けて、保護者に 1 通。LINE に貼る文も返す
   'schedule/lessons/ask': async (c, b) => askLessons(c, b),
+  // 承認のお願いの下見（代表の「承認のお願い」のページ。何も書かない・送らない）：届け先と届く文
+  'schedule/lessons/askPreview': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const { s, rows, today } = await pickedLessons(c, b, ['draft', 'adjusting']);
+    const fam = await c.db.prepare('select email from families where id = ?').bind(s.familyId).first();
+    const line = await lineRecipients(c, s.familyId);
+    const via = line.length ? lineLabel(line) : fam && fam.email ? 'メール（' + fam.email + '）' : '';
+    if (s.trial) return { via: '', trial: true, subject: '', text: '' };
+    const extras = await extrasFor(c.db, s.id, rows), bys = confirmByFor(rows.map(l => l.date), today, b.confirmBy || '');
+    return { via, subject: '授業の日程の承認のお願い', text: askText(fullName(s), rows.map((l, i) => ({ ...l, confirmBy: bys[i], extraFee: (extras[l.id] || {}).fee || 0 }))) };
+  },
   'schedule/lessons/sendHeld': async (c, b) => askLessons(c, b), // 古い画面（予定表を送る）。確認のお願いと同じ
   // 下書きに戻す（調整中・確認待ち → 下書き）。保護者・生徒のページから消える。メールなし。開いている「日時の変更のお願い」は済みにする
   'schedule/lessons/unsend': async (c, b) => {

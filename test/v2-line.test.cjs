@@ -409,3 +409,20 @@ test('plan send preview shows the recipient and the message without writing anyt
   assert.equal(p.via, 'LINE（青木 花子）');
   assert.equal(h.rows('select status from planLines where id = ?', line.id)[0].status, 'draft', '下見では何も変えない');
 });
+
+// 日程の承認のお願いの下見（代表の「承認のお願い」のページ。何も書かない）
+test('schedule ask preview shows the recipient and the message without asking', async () => {
+  const { h, auth, fam, fauth, hook } = await world();
+  const kid = h.rows('select id from students where familyId = ?', fam.id)[0];
+  const me = (await h.ok('staff/me', { auth })).me;
+  await h.ok('schedule/lessons/create', { auth, studentId: kid.id, date: '2026-10-10', start: '17:00', minutes: 60, subject: '数学', deliveryMode: 'in_person', staffId: me.id, send: 'hold', force: true });
+  const id = h.rows("select id from lessons where studentId = ? and date = '2026-10-10'", kid.id)[0].id;
+  let p = await h.ok('schedule/lessons/askPreview', { auth, studentId: kid.id, lessonIds: [id] });
+  assert.equal(p.via, 'メール（aoki@example.invalid）');
+  assert.match(p.text, /^青木 一郎さんの授業の日程です。ご確認のうえ、承認をお願いします。\n\n・10\/10\(土\) 17:00〜18:00 数学[^\n]*\n\n[\s\S]*下のリンクから「承認する」を押すと/);
+  const { code } = await h.ok('family/line/code', { auth: fauth });
+  await hook([{ type: 'message', replyToken: 'a', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: code } }]);
+  p = await h.ok('schedule/lessons/askPreview', { auth, studentId: kid.id, lessonIds: [id] });
+  assert.equal(p.via, 'LINE（青木 花子）');
+  assert.equal(h.rows('select status from lessons where id = ?', id)[0].status, 'held', '下見では何も変えない');
+});

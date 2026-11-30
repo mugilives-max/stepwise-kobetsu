@@ -1388,3 +1388,8 @@ html.doc-ov-open, html.doc-ov-open body { overflow: hidden; }
 /* 書面を縮めて見せる箱（agreement-document.js の fitDocFrame）。中の iframe はスクロールせず、この箱がスクロールする */
 .doc-fit { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; background: var(--white); }
 .doc-fit iframe { display: block; border: 0; }
+/* 承認のお願いの生徒のページ（staff/schedule.js の scheduleAskPage）: 1 授業 1 行 */
+.ska-list { margin: 8px 0 4px; }
+.ska-row { display: grid; grid-template-columns: auto auto 1fr auto; gap: 10px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.ska-row input { width: auto; margin: 0; }
+.ska-when { font-variant-numeric: tabular-nums; white-space: nowrap; }
