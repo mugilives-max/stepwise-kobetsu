@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- 公式 LINE のリッチメニューの画像の元（2500×1686、2 行 2 列）。scripts/line-richmenu-image.mjs が Chrome で PNG にする（assets/line/richmenu.png）。
+     ボタンの並びと押したときの行き先は cf/v2/line-richmenu.mjs の AREAS。2026-11-30 本人「予定・連絡」「お支払い」「ホーム」「ログイン」、友だち全員 -->
+<html lang="ja"><head><meta charset="utf-8"><style>
+  html, body { margin: 0; width: 2500px; height: 1686px; background: #ddd6c8; font-family: "Yu Gothic", "YuGothic", "Meiryo", sans-serif; color: #1f2f57; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 6px; width: 100%; height: 100%; }
+  .cell { background: #fffdf8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 38px; }
+  .cell svg { width: 230px; height: 230px; stroke: #1f2f57; stroke-width: 1.6; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .cell b { font-size: 120px; font-weight: 700; letter-spacing: .06em; line-height: 1; }
+  .cell small { font-size: 62px; color: #6b6558; letter-spacing: .04em; line-height: 1; }
+</style></head><body><div class="grid">
+  <div class="cell"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2"/></svg><b>予定・連絡</b><small>遅刻・お休み・日時の変更</small></div>
+  <div class="cell"><svg viewBox="0 0 24 24"><path d="M5 2.5h14v19l-2.3-1.6-2.3 1.6-2.4-1.6-2.4 1.6-2.3-1.6L5 21.5z"/><path d="M8.5 7.5l3.5 4 3.5-4M12 11.5v6M9 12.5h6M9 15h6"/></svg><b>お支払い</b><small>請求書・領収書</small></div>
+  <div class="cell"><svg viewBox="0 0 24 24"><path d="M3 11l9-7.5 9 7.5"/><path d="M5.5 9.5v11h13v-11"/><path d="M10 20.5v-6h4v6"/></svg><b>ホーム</b><small>対応が必要なこと</small></div>
+  <div class="cell"><svg viewBox="0 0 24 24"><path d="M14 3.5h4.5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H14"/><path d="M3.5 12h11M10.5 7.5L15 12l-4.5 4.5"/></svg><b>ログイン</b><small>保護者ページ</small></div>
+</div></body></html>
