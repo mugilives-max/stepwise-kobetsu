@@ -1,5 +1,7 @@
 // 公式 LINE のリッチメニュー（トーク画面の下のボタンの板）。2026-11-30 本人「公式ラインってリッチメニューとかあると思うんだけど、それ追加できないかな」
-// → 「予定・連絡」「お支払い」「ホーム」「ログイン」の 4 つ、友だち全員（保護者ページはログインが要るので、つないでいない人に見えても困らない）。
+// → 友だち全員（保護者ページはログインが要るので、つないでいない人に見えても困らない）。同じ日に本人「ログインがあるだけでも十分…遅刻の連絡とかがショートカットできるとかそういうありがたさがほしい」
+// → 「遅刻の連絡」「お休み・変更」「保護者ページ」の 3 つ（横 1 列）。押すと、その連絡ができるいちばん近い授業が開く（family/app.js の schedulePage、#schedule?do=late|change）。
+// 生徒用のメニュー（生徒の LINE を結びつけ、自分のページの専用リンクを返す）は、1 月の公式 LINE の規約のまとめと一緒に決める（本人「その形で進めて」）。
 // 画像は assets/line/richmenu.png（元は assets/line/richmenu.html、scripts/line-richmenu-image.mjs で作る）。本番の Pages から読んで LINE に上げる。
 // 代表が「出す」を押すと、新しいメニューを作って全員の既定にし、前に出したメニュー（同じ名前）を消す。トークンは Worker の中だけで使う
 import { fail, audit } from './util.mjs';
@@ -9,17 +11,16 @@ import { lineReady } from './line.mjs';
 
 export const RICHMENU_NAME = 'stepwise-main';
 export const RICHMENU_IMAGE = 'https://www.stepwise-education.jp/assets/line/richmenu.png';
-const W = 2500, H = 1686, half = { w: 1250, h: 843 };
-// ボタンの場所と行き先（画像の 2 行 2 列と同じ並び）
+const W = 2500, H = 843;
+// ボタンの場所と行き先（画像の横 1 列と同じ並び。幅 833・834・833）
 export const AREAS = [
-  { label: '予定・連絡', x: 0, y: 0, page: 'schedule' },
-  { label: 'お支払い', x: 1, y: 0, page: 'money' },
-  { label: 'ホーム', x: 0, y: 1, page: 'home' },
-  { label: 'ログイン', x: 1, y: 1, page: '' },
+  { label: '遅刻の連絡', x: 0, width: 833, page: 'schedule?do=late' },
+  { label: 'お休み・変更', x: 833, width: 834, page: 'schedule?do=change' },
+  { label: '保護者ページ', x: 1667, width: 833, page: '' },
 ];
 export const richMenuBody = () => ({
   size: { width: W, height: H }, selected: true, name: RICHMENU_NAME, chatBarText: 'メニュー',
-  areas: AREAS.map(a => ({ bounds: { x: a.x * half.w, y: a.y * half.h, width: half.w, height: half.h }, action: { type: 'uri', label: a.label, uri: FAMILY_URL + (a.page ? '#' + a.page : '') } })),
+  areas: AREAS.map(a => ({ bounds: { x: a.x, y: 0, width: a.width, height: H }, action: { type: 'uri', label: a.label, uri: FAMILY_URL + (a.page ? '#' + a.page : '') } })),
 });
 
 async function call(env, method, url, body, type = 'application/json') {
