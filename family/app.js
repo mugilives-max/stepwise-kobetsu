@@ -12,7 +12,7 @@ import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nex
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261103-shortbars2';
 import { EVENT_KIND, endOf } from '/assets/v2/schedule-view.js?v=20261028-r16b';
-import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261130-approve2';
+import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261130-approve3';
 
 // スタッフのプレビュー（#preview=pv2.…）: 本物のログイン（sw2_family）には触れず、このタブだけで使う。書き込みはサーバーが断る
 const PV_KEY = 'sw2_family_preview';
@@ -500,7 +500,7 @@ app.addEventListener('submit', ev => {
       if(lines.length!==refs.length){money=null;return say('表示後に内容が変わりました。もう一度ご確認ください','error');}
       if (!lines?.length) return;
       const zero = lines.filter(l => (planCounts[l.id] === undefined ? l.count : planCounts[l.id]) === 0);
-      if (zero.length && !confirm(`${zero.map(l => l.subject).join('・')}を見送りにします。よろしいですか？`)) return;
+      if (zero.length && !confirm(`${zero.map(l => l.subject).join('・')}を0回にします（この月はその授業を受けません）。よろしいですか？`)) return;
       let okCount = 0;
       for (const l of lines) {
         const n = planCounts[l.id] === undefined ? l.count : planCounts[l.id];
@@ -539,7 +539,7 @@ app.addEventListener('click', ev => {
   if (a === 'invoice') { const v = money && money.invoices.find(x => x.id === b.dataset.id); if (v) location.hash = '#' + familyTarget('money', { kind: 'invoice', refs: v.id + '.' + v.version }); return; } // 1 枚のページへ
   if (a === 'estimate') { sheetState = { kind: 'estimate', month: b.dataset.month }; return render(); }
   if (a === 'fee') { sheetState = { kind: 'fee', id: b.dataset.id, note: '' }; return render(); }
-  if (a === 'plan-cond') { togglePlanCond(b.dataset.id); return render(); } // 受講計画書の承認：授業の条件を開く・閉じる
+  if (a === 'plan-cond') { const id = b.dataset.id, open = togglePlanCond(id); app.querySelectorAll('[data-cond-row]').forEach(el => { if (el.dataset.condRow === id) el.classList.toggle('open', open); }); b.setAttribute('aria-expanded', String(open)); const sr = b.querySelector('.sr'); if (sr) sr.textContent = open ? '条件を閉じる' : '条件を見る'; return; } // 受講計画書の承認：授業の条件を開く・閉じる（描き直さず、伸びて開く）
   if (a === 'plan-inquiry') { sheetState = { kind: 'inquiry', month: b.dataset.month, refs:JSON.parse(b.dataset.refs||'[]'), note: '' }; return render(); }
   if (a === 'agreement-doc') { openAgreementDocument(() => call('family/plans/document', { refs: JSON.parse(b.dataset.refs) }, store.get()), message => { say(message, 'error'); render(); }); return; }
   if (a === 'gr-open') { const win = newTab(); run(async () => { const r = await openFile(() => call('files/link', { id: b.dataset.id }, store.get()), win); if (!r.ok) say(r.error.message, 'error'); }); return; }

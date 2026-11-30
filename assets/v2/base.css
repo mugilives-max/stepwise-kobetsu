@@ -1331,11 +1331,28 @@ body.focus .post-slot { display: none; }
 /* 契約者ごとの受講計画書のページ（billing.js の planFamilyPage） */
 .pl-fam-title { font-size: 1.35em; margin: 14px 0 2px; }
 .pl-send .pl-msg { margin: 8px 0 12px; }
-/* 受講計画書の承認（portal-ui.js の planApprovalCard）: 科目を押すと、その下に条件の行が開く */
-.pa-toggle { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.pa-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
-.pa-caret::after { content: '▾'; color: var(--muted); font-size: .85em; }
-.pa-row.open .pa-caret::after { content: '▴'; }
-.pa-row.open th, .pa-row.open td { border-bottom: none; }
-.pa-detail td { padding-top: 0; font-size: .9em; color: var(--muted); }
-.pa-detail .pa-note { color: var(--ink); margin-top: 2px; }
+/* 受講計画書の承認（portal-ui.js の planApprovalCard）: 科目の右の丸いボタンで、その下に条件が伸びて開く */
+.pa-toggle { all: unset; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; }
+.pa-subj strong { white-space: nowrap; }
+.pa-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+.pa-subj { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pa-chev { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); background: var(--white); display: grid; place-items: center; color: var(--primary); transition: transform .25s ease, background-color .2s; }
+.pa-chev svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pa-toggle:hover .pa-chev { background: var(--soft); }
+.pa-row.open .pa-chev { transform: rotate(180deg); background: var(--soft); }
+.pa-chev .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.pa-row.open th, .pa-row.open td { border-bottom-color: transparent; }
+.pa-detail td { padding: 0 !important; }
+.pa-detail:not(.open) td { border-bottom: none; }
+.pa-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .28s ease, opacity .22s ease; }
+.pa-detail.open .pa-wrap { grid-template-rows: 1fr; opacity: 1; }
+.pa-in { overflow: hidden; }
+.pa-facts { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; margin: 2px 0 10px; }
+.pa-facts div { background: var(--soft); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.pa-facts span { font-size: .78em; color: var(--muted); }
+.pa-facts b { font-size: .98em; white-space: nowrap; }
+.pa-facts small { font-size: .72em; color: var(--muted); }
+.pa-note { margin: 0 0 10px; padding: 6px 10px; border-left: 3px solid var(--primary); background: var(--white); font-size: .92em; }
+.pa-note span { display: block; font-size: .78em; color: var(--muted); }
+.pa-min { margin: 0 0 10px; font-size: .85em; color: var(--warn); }
+@media (prefers-reduced-motion: reduce) { .pa-wrap, .pa-chev { transition: none; } }
