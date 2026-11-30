@@ -29,9 +29,9 @@ export async function serviceWriteActor(c, key) {
 }
 
 // 事務員（AI）の鍵（V2_CLERK_KEY。読み取り・書き込みの鍵とは別。docs/CLERK.md 6 章、2026-11-27）。
-// 通すのは CLERK_WRITES だけ: 下書きの保存・未送信の直し・読み戻し・お知らせのプレビュー（送らない）・実行記録・受講計画の下書き（新しい行だけ。docs/CLERK.md 4-9）。メールが届く道・保護者のページに出す道は通さない。
+// 通すのは CLERK_WRITES だけ（基本 NG で、限定した範囲から少しずつ広げる。2026-11-30 本人）: 代表の依頼の済み・戻し（mcp/clerk/work/finish）と、代表が請求のページで頼んだ請求の確定（mcp/clerk/work/confirmInvoice。保護者にお知らせが届く唯一の道。cf/v2/clerk.mjs）。ほかは 下書きの保存・未送信の直し・読み戻し・お知らせのプレビュー（送らない）・実行記録・受講計画の下書き（新しい行だけ。docs/CLERK.md 4-9）。メールが届く道・保護者のページに出す道は通さない。
 // 対象の範囲は書き込みと同じ V2_SERVICE_WRITE_SCOPE。
-export const CLERK_WRITES = new Set(['mcp/lessons/save', 'mcp/lessons/fix', 'mcp/lessons/get', 'mcp/notices/preview', 'mcp/requests/get', 'mcp/plans/draft', 'mcp/exams/save', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/inbox/list', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/prep', 'mcp/line/messages/list', 'mcp/line/messages/draft']); // テストの日程は読むだけ（登録は会話の AI か管理画面） // 提出箱の振り分けは塾の中だけ（2026-11-27。cf/v2/inbox.mjs）
+export const CLERK_WRITES = new Set(['mcp/lessons/save', 'mcp/lessons/fix', 'mcp/lessons/get', 'mcp/notices/preview', 'mcp/requests/get', 'mcp/plans/draft', 'mcp/exams/save', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/clerk/work/finish', 'mcp/clerk/work/confirmInvoice', 'mcp/inbox/list', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/prep', 'mcp/line/messages/list', 'mcp/line/messages/draft']); // テストの日程は読むだけ（登録は会話の AI か管理画面） // 提出箱の振り分けは塾の中だけ（2026-11-27。cf/v2/inbox.mjs）
 export async function serviceClerkActor(c, key) {
   const expected = String(c.env.V2_CLERK_KEY || '');
   if (expected.length < 32 || typeof key !== 'string' || !same(key, expected)) return null;

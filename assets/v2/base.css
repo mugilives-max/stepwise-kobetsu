@@ -1435,3 +1435,13 @@ html.doc-ov-open, html.doc-ov-open body { overflow: hidden; }
 .late-mins button.on { background: var(--primary); color: var(--white); border-color: transparent; font-weight: 700; }
 .late-sum { margin: 6px 0 10px; font-size: 15px; }
 .choice-detail { margin: 2px 0 8px; }
+/* 事務作業：事務員に頼む欄と、頼んでいること（staff/home.js の workPart） */
+.cw-form { display: grid; gap: 8px; }
+.cw-form .cw-date { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.cw-form .cw-date input { width: auto; }
+.cw-form button { justify-self: start; }
+.cw-row { display: flex; align-items: center; gap: 10px; }
+.cw-row .b { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.cw-row .t .tag { margin-left: 8px; }
+.cw-row .d { color: var(--muted); white-space: pre-wrap; }
+.cw-add { margin-bottom: 18px; }

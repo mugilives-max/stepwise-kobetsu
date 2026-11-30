@@ -321,6 +321,8 @@ function detailPart(ctx) {
   const ended = billMonth < thisMonth();
   if (p.canConfirm && ended) h += `<p><button class="primary" data-action="bl-confirm" data-total="${p.total}" data-due="${p.dueDate || p.normalDue || ''}"${ctx.dis()}>この内容で確定する（${yen(p.total)}）</button></p>`;
   else if (!ended) h += '<p class="small muted">月が終わってから確定できます。</p>';
+  // 事務員に確定を頼む（2026-11-30 本人「今回のように事前に確認している場合はok」）: 今の金額で依頼を固め、事務員が月が終わってから（日付を入れたらその日から）確定する。金額が変わっていたら事務員は確定せず戻す
+  if (p.canConfirm) h += `<p><button data-action="bl-delegate" data-total="${p.total}"${ctx.dis()}>事務員に確定を頼む（${yen(p.total)}）</button></p>`;
   return h + '</div>';
 }
 function feesPart(ctx, month) {
@@ -450,6 +452,12 @@ export async function billingClick(ctx, a, b) {
     if(dueDate&&!dueNote)return true;
     if(!confirm('支払期限までに無理なく支払える期間があることを確認しましたか？'))return true;
     r = await ctx.call('billing/confirm', { familyId: openFamily, month: billMonth, expectedTotal: Number(b.dataset.total),dueDate,dueNote,dueReviewed:true }); msg = '請求を確定しました'; if (r.ok) { bill = null; detail = null; fees = null; }
+  } else if (a === 'bl-delegate') {
+    const f = ((bill && bill.families) || []).find(x => x.familyId === openFamily) || {};
+    const day = prompt(`この内容（${Number(b.dataset.total).toLocaleString('ja-JP')}円）で、事務員に請求の確定を頼みます。\n事務員は${billMonth < thisMonth() ? '次の朝に' : '月が終わってから'}確定し、保護者に${f.notifyVia || 'メール'}でお知らせします。支払期限は通常どおりです。\n確定する日を決めるときだけ YYYY-MM-DD で入力してください（空ならいちばん早く）。`, '');
+    if (day === null) return true;
+    if (!confirm('支払期限までに無理なく支払える期間があることを確認しましたか？')) return true;
+    r = await ctx.call('billing/confirm/delegate', { familyId: openFamily, month: billMonth, expectedTotal: Number(b.dataset.total), dueDate: day.trim() }); msg = '事務員に確定を頼みました（「事務員から」の事務作業に出ます）';
   } else return false;
   if (r.ok) ctx.say(msg, 'ok'); else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
   return true;
