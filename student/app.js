@@ -7,7 +7,7 @@ import { sideHead, wireSide } from '/assets/v2/side-nav.js?v=20261128-portalside
 import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
 import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nexttent';
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
-import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261130-handletap';
+import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261130-calign';
 import { EVENT_KIND } from '/assets/v2/schedule-view.js?v=20261028-r16b';
 import { lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261130-docicon';
 
@@ -140,7 +140,7 @@ app.addEventListener('submit', ev => {
 app.addEventListener('click', ev => {
   const b = ev.target.closest('[data-action]'); if (!b) return;
   const a = b.dataset.action;
-  if (cal && cal.click(a, b)) return render();
+  if (cal) { const c = cal.click(a, b); if (c === 'ignore') return; if (c) return render(); } // 'ignore': 取っ手・スワイプの直後の押し（描き直さない）
   if (gradesClickShared(a, b)) return render();
   if (a === 'lesson') { sheetState = { kind: 'lesson', id: b.dataset.id, pick: '', note: '' }; return render(); }
   if (a === 'pwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return render(); }
