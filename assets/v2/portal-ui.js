@@ -164,13 +164,12 @@ const planSubjects = (lines, multi, lineHtml) => subjectGroups(lines, l => (mult
 export function planApprovalCard(month, lines, { multi, counts = {}, dis = '', consenterName = '' }) {
   const n = l => counts[l.id] === undefined ? l.count : counts[l.id];
   const total = lines.reduce((s, l) => s + n(l) * l.fee, 0);
-  const rows = lines.map(l => `<tr><th scope="row"><strong>${multi ? esc(given(l.studentName)) + ' ' : ''}${esc(l.subject)}</strong>${l.kind && l.kind !== '通常' ? `<span class="tag gray">${esc(l.kind)}</span>` : ''}${l.parentId ? '<span class="tag">追加</span>' : ''}
-      <small>1回 ${esc(l.minutes)}分・${yen(l.fee)}${period(l) ? `・${period(l)}` : ''}</small>${l.comment ? `<small>${esc(l.comment)}</small>` : ''}</th>
-    <td class="n"><select name="count-${esc(l.id)}" data-plan-count="${esc(l.id)}" aria-label="${esc(l.subject)}の回数">${Array.from({ length: l.count - l.minCount + 1 }, (_, i) => l.count - i).map(k => `<option value="${k}"${n(l) === k ? ' selected' : ''}>${k}回</option>`).join('')}${l.minCount === 0 ? `<option value="0"${n(l) === 0 ? ' selected' : ''}>見送る</option>` : ''}</select>${l.minCount ? `<small>決まっている授業 ${l.minCount}回</small>` : ''}</td>
-    <td class="amt">${yen(n(l) * l.fee)}</td></tr>`).join('');
+  // 1 科目 1 かたまり。条件（1 回の授業・期間・塾からのひとこと）は名前つきで 1 行ずつ、回数と金額はその下（2026-11-30 本人「条件の部分が分かりづらい」）
+  const rows = lines.map(l => `<div class="pa-line"><div class="pa-head"><strong>${multi ? esc(given(l.studentName)) + ' ' : ''}${esc(l.subject)}</strong>${l.kind && l.kind !== '通常' ? `<span class="tag gray">${esc(l.kind)}</span>` : ''}${l.parentId ? '<span class="tag">追加</span>' : ''}</div>
+      <dl class="pa-cond"><div><dt>1回の授業</dt><dd>${esc(l.minutes)}分・${yen(l.fee)}（税込）</dd></div>${period(l) ? `<div><dt>期間</dt><dd>${period(l)}</dd></div>` : ''}${l.comment ? `<div><dt>塾から</dt><dd>${esc(l.comment)}</dd></div>` : ''}${l.minCount ? `<div><dt>決まっている授業</dt><dd>${l.minCount}回（これより少なくはできません）</dd></div>` : ''}</dl>
+      <div class="pa-count"><select name="count-${esc(l.id)}" data-plan-count="${esc(l.id)}" aria-label="${esc(l.subject)}の回数">${Array.from({ length: l.count - Math.max(l.minCount, 1) + 1 }, (_, i) => l.count - i).map(k => `<option value="${k}"${n(l) === k ? ' selected' : ''}>${k}回</option>`).join('')}${l.minCount === 0 ? `<option value="0"${n(l) === 0 ? ' selected' : ''}>見送る</option>` : ''}</select><span class="amt">${yen(n(l) * l.fee)}</span></div></div>`).join('');
   return `<form class="pcard plan-ask" data-form="plan-approve" data-refs="${esc(JSON.stringify(lines.map(l=>({id:l.id,version:l.version}))))}" data-month="${esc(month)}"><div class="pc-head"><strong>${monthLabel(month)}の受講計画書</strong></div>
-    <table class="plan-tbl"><thead><tr><th scope="col">科目</th><th scope="col">回数</th><th scope="col">金額</th></tr></thead><tbody>${rows}</tbody>
-    <tfoot><tr><th scope="row" colspan="2">合計</th><td class="amt">${yen(total)}</td></tr></tfoot></table>
+    ${rows}<div class="pa-total"><span>合計</span><strong>${yen(total)}</strong></div>
     <div class="row" style="margin:0 0 12px">${agreementDocumentButtons(lines,{label:'書面を見る',bare:true})}</div>
     ${consenterField(month, consenterName)}<button class="primary wide"${dis}>この内容で承認する</button></form>`;
 }
