@@ -1399,3 +1399,10 @@ html.doc-ov-open, html.doc-ov-open body { overflow: hidden; }
 .skr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .skr-when { font-variant-numeric: tabular-nums; }
 .skr-note { margin: 8px 0 0; white-space: pre-wrap; }
+/* 授業の画面で、済んでいない連絡を主題にする（staff/schedule.js） */
+.req-focus { border: 1px solid var(--warn-soft); background: var(--warn-soft); border-radius: 10px; padding: 12px 14px; margin: 4px 0 2px; }
+.req-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.req-title .tag { font-size: 14px; font-weight: 700; }
+.req-note { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--warn); background: var(--white); border-radius: 4px; font-size: 15px; white-space: pre-wrap; }
+.req-focus .row { margin-top: 6px; }
+.req-more { margin-top: 6px; }

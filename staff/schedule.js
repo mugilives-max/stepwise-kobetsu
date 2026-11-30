@@ -286,7 +286,7 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
     const past = l.date <= data.today, mine = manager || l.staffId === me.id;
     title = `${mdw(l.date)} ${l.start}〜${endOf(l.start, l.minutes)}`;
     body = `<div class="stack" style="margin:0"><div><strong style="font-size:17px">${esc(nameOf[l.studentId] || '')}</strong> ${esc(l.subject)}${l.kind !== '通常' ? '（' + esc(l.kind) + '）' : ''}</div>
-      <div>${statusTag(l)}${requestTags(l)}${l.lateStart ? '<span class="tag gray">当日の時間変更</span>' : ''}${l.lostMinutes ? `<span class="tag warn">遅刻 ${l.lostMinutes}分</span>` : ''}${l.noCharge ? '<span class="tag gray">請求しない</span>' : ''}</div>
+      <div>${statusTag(l)}${manager && (l.requests || []).some(r => r.status === 'open') && !sheet.edit ? '' : requestTags(l)}${l.lateStart ? '<span class="tag gray">当日の時間変更</span>' : ''}${l.lostMinutes ? `<span class="tag warn">遅刻 ${l.lostMinutes}分</span>` : ''}${l.noCharge ? '<span class="tag gray">請求しない</span>' : ''}</div>
       <div class="small muted">担当 ${esc(staffOf[l.staffId] || '未定')}・${l.deliveryMode === 'online' ? 'オンライン' : '対面'}${l.meetUrl ? `・<a href="${esc(l.meetUrl)}" target="_blank" rel="noopener">Meet を開く</a>` : ''}${l.note ? '<br>メモ：' + esc(l.note) : ''}${['decided', 'done'].includes(l.status) && l.agreement ? '<br>確定のもと：' + esc(l.agreement) : ''}</div>`;
     if (sheet.edit) body += editForm(ctx, l);
     else if (sheet.decide) body += decideForm(ctx, l);
@@ -312,6 +312,18 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
       if (manager && ['decided', 'done'].includes(l.status) && !l.locked) sub.push(`<button data-action="sch-charge" data-id="${esc(l.id)}" data-v="${l.noCharge ? '' : '1'}"${ctx.dis()}>${l.noCharge ? '請求に戻す' : '請求しない'}</button>`);
       if (manager && (l.status === 'decided' || (l.status === 'done' && !l.locked))) danger.push(`<button class="danger" data-action="sch-cancel" data-id="${esc(l.id)}"${ctx.dis()}>キャンセルにする</button>`);
       if (manager && l.status !== 'done') danger.push(`<button class="danger" data-action="sch-delete" data-id="${esc(l.id)}"${ctx.dis()}>削除（入力ミス）</button>`);
+      // 済んでいない連絡（日時の変更・遅れる・キャンセル）があれば、それを主題にする（2026-11-30 本人「いま日時変更をお願いされてるんだから、それを主題とした内容が表示されるべき」）。
+      // 連絡の中身・誰から・いつと、その連絡への操作を上に。授業のほかの操作は下に畳む
+      const open = manager ? (l.requests || []).filter(r => r.status === 'open') : [];
+      if (open.length) {
+        const jst = t => new Date(Date.parse(t) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/');
+        const acts = r => r.kind === 'move' ? `<button class="primary" data-action="sch-edit" data-id="${esc(l.id)}"${ctx.dis()}>日時を直す</button><button data-action="sch-resolve" data-id="${esc(r.id)}"${ctx.dis()}>このままにして済みにする</button>`
+          : r.kind === 'late' ? `<button class="primary" data-action="sch-edit" data-id="${esc(l.id)}"${ctx.dis()}>開始の時刻を直す</button><button data-action="sch-resolve" data-id="${esc(r.id)}"${ctx.dis()}>了解して済みにする</button>`
+          : `<button class="primary" data-action="sch-resolve" data-id="${esc(r.id)}"${ctx.dis()}>確認して済みにする</button>`;
+        body += open.map(r => `<section class="req-focus"><div class="req-title"><span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}">${REQUEST[r.kind]}</span><span class="small muted">${r.fromKind === 'family' ? '保護者' : r.fromKind === 'student' ? '生徒' : 'スタッフ'}・${esc(jst(r.receivedAt))}</span></div>`
+          + `${r.note ? `<blockquote class="req-note">${esc(r.note)}</blockquote>` : ''}<div class="row">${acts(r)}</div></section>`).join('')
+          + `<details class="small req-more"><summary class="muted">この授業のそのほかの操作</summary><div class="stack" style="margin-top:8px">${[...main, ...sub, ...danger].length ? `<div class="row">${[...main, ...sub, ...danger].join('')}</div>` : ''}</div></details>`;
+      } else
       body += (main.length ? `<div class="row">${main.join('')}</div>` : '') + (sub.length ? `<div class="row">${sub.join('')}</div>` : '')
         + (danger.length ? `<details class="small"><summary class="muted">そのほかの操作</summary><div class="row" style="margin-top:8px">${danger.join('')}</div></details>` : '');
     }
@@ -693,7 +705,7 @@ export async function scheduleClick(ctx, a, b) {
     if (off && !confirm('この授業を請求しないようにしますか？ 授業の記録と回数はそのまま残ります。')) return true;
     await after(ctx, await ctx.call('schedule/lessons/charge', { id: l.id, version: l.version, noCharge: off }), off ? '請求しないにしました' : '請求に戻しました'); return true;
   }
-  if (a === 'sch-resolve') { await after(ctx, await ctx.call('schedule/requests/resolve', { id }), '済みにしました'); return true; }
+  if (a === 'sch-resolve') { const keep = sheet && sheet.kind === 'lesson' ? sheet.id : ''; await after(ctx, await ctx.call('schedule/requests/resolve', { id }), '済みにしました'); if (keep) sheet = { kind: 'lesson', id: keep }; return true; }
   if (a === 'sch-show' || a === 'sch-ask') {
     const sid = b.dataset.sid, stage = a === 'sch-show' ? 'held' : b.dataset.stage;
     const mine = (stage === 'adjusting' ? adjustingLessons() : heldLessons()).filter(l => l.studentId === sid && inScope(l)), ids = mine.filter(l => !unpicked.has(l.id)).map(l => l.id);
