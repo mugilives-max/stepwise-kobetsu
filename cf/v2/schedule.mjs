@@ -905,7 +905,7 @@ export const scheduleRoutes = {
     if (l.status === 'done') fail('badStatus', '実施済みの授業は消せません');
     if ((await c.db.prepare("select 1 from cancellationFees where lessonId = ? and invoiceId <> ''").bind(l.id).first())) fail('invoiced', 'キャンセル料を請求した授業は消せません', 409);
     if (l.status === 'decided') await calendarEffect(c, 'delete', l, '');
-    await c.db.batch([c.db.prepare('delete from lessonRequests where lessonId = ?').bind(l.id), c.db.prepare('delete from cancellationFees where lessonId = ?').bind(l.id), c.db.prepare('delete from lessons where id = ?').bind(l.id)]);
+    await c.db.batch([c.db.prepare('delete from lessonMoves where lessonId = ?').bind(l.id), c.db.prepare('delete from lessonRequests where lessonId = ?').bind(l.id), c.db.prepare('delete from cancellationFees where lessonId = ?').bind(l.id), c.db.prepare('delete from lessons where id = ?').bind(l.id)]);
     await audit(c, 'lessonDelete', l.id, { date: l.date, start: l.start, status: l.status });
     return {};
   },
