@@ -8,6 +8,7 @@
 // 入口は 事務員の鍵（V2_CLERK_KEY。cf/v2/service.mjs の CLERK_WRITES）か書き込みの鍵か、代表のログイン。
 import { fail, audit, newId, iso } from './util.mjs';
 import { requireStaff } from './staff.mjs';
+import { monthPreview, confirmInvoice } from './billing.mjs';
 
 const MAX = 30, KEY = /^[A-Za-z0-9._:-]{1,80}$/;
 const text = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -33,7 +34,58 @@ export async function openClerkAsks(c) {
 async function listNotes(c, b) {
   const asks = await openClerkAsks(c);
   const log = (await c.db.prepare('select * from clerkNotes where createdAt >= ? or closedAt >= ? order by createdAt desc limit 200').bind(since(c, b.days), since(c, b.days)).all()).results.map(view);
-  return { asks, log };
+  // 代表からの依頼（事務作業）。work は事務員の番（期日の早い順、期日なしは後）、workDone は近い日に閉じたもの
+  const work = (await c.db.prepare("select * from clerkWork where status = 'open' order by case when dueDate = '' then 1 else 0 end, dueDate, createdAt").all()).results.map(workView);
+  const workDone = (await c.db.prepare("select * from clerkWork where status <> 'open' and closedAt >= ? order by closedAt desc limit 100").bind(since(c, b.days)).all()).results.map(workView);
+  return { work, asks, log, workDone };
+}
+
+// ---- 事務作業の依頼（代表 → 事務員。0051_clerk_work.sql）----
+// 2026-11-30 本人「aiにやってほしい内容を基本的に入れていきたいね。その器が欲しい」「事務員（つまり単なる定期実行）が起動して何に取り組むべきかしっかりと把握できる」。
+// 事務員の権限は「基本 NG で、少しずつ権限を限定された範囲で広げていく」。文だけの依頼は、事務員が自分の道具でできる範囲で進め、できなければ戻す。
+// お金が動く仕事は action の決まった形だけ（今は請求の確定：家族・月・金額を代表が依頼したときに固め、事務員は金額が同じときだけ確定する）
+const parseAction = v => { try { const a = JSON.parse(v || 'null'); return a && typeof a === 'object' ? a : null; } catch { return null; } };
+const workView = w => ({ id: w.id, title: w.title, body: w.body, dueDate: w.dueDate, action: parseAction(w.action), status: w.status, result: w.result,
+  createdBy: w.createdBy, createdAt: w.createdAt, closedAt: w.closedAt, closedBy: w.closedBy, version: w.version });
+const validDay = d => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false; const t = new Date(d + 'T00:00:00Z'); return !isNaN(t) && t.toISOString().slice(0, 10) === d; };
+async function addWork(c, by, { title, body = '', dueDate = '', action = null }) {
+  title = text(title, 120); body = text(body, 2000); dueDate = text(dueDate, 10);
+  if (!title) fail('needTitle', '何をしてほしいかを入れてください');
+  if (dueDate && !validDay(dueDate)) fail('badDate', '日付は YYYY-MM-DD で入れてください');
+  const id = newId('cw'), now = iso(c.now);
+  await c.db.prepare('insert into clerkWork (id, title, body, dueDate, action, createdBy, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, title, body, dueDate, action ? JSON.stringify(action) : '', by, now, now).run();
+  await audit(c, 'clerkWorkAdd', id, { by, action: action ? action.type : '' });
+  return workView(await c.db.prepare('select * from clerkWork where id = ?').bind(id).first());
+}
+async function closeWork(c, w, status, result, by) {
+  const now = iso(c.now);
+  const r = await c.db.prepare("update clerkWork set status = ?, result = ?, closedAt = ?, closedBy = ?, updatedAt = ?, version = version + 1 where id = ? and status = 'open'").bind(status, text(result, 1000), now, by, now, w.id).run();
+  if (!r.meta?.changes) fail('closed', 'この依頼はもう閉じています', 409);
+  await audit(c, 'clerkWorkClose', w.id, { by, status });
+  return workView(await c.db.prepare('select * from clerkWork where id = ?').bind(w.id).first());
+}
+async function openWork(c, id) {
+  const w = await c.db.prepare('select * from clerkWork where id = ?').bind(String(id || '')).first();
+  if (!w) fail('notFound', '依頼が見つかりません', 404);
+  if (w.status !== 'open') fail('closed', 'この依頼はもう閉じています（' + w.status + '）', 409);
+  return w;
+}
+// 請求の確定の依頼（代表が請求のページで「事務員に確定を頼む」）。今の見込みの金額で固める。同じ家族・月の依頼が開いていれば足さない
+async function delegateInvoice(c, me, b) {
+  const familyId = String(b.familyId || ''), month = String(b.month || ''), total = Number(b.expectedTotal);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) fail('badMonth', '月を選んでください');
+  const f = await c.db.prepare('select * from families where id = ?').bind(familyId).first();
+  if (!f) fail('notFound', '家族が見つかりません', 404);
+  if (await c.db.prepare("select 1 from invoices where familyId = ? and month = ? and status <> 'void'").bind(familyId, month).first()) fail('already', 'この月の請求はもう確定しています', 409);
+  const p = await monthPreview(c, familyId, month);
+  if (!p.canConfirm) fail('notReady', '請求するものがありません', 409);
+  if (!Number.isInteger(total) || total !== p.total) fail('changed', '金額が変わりました。画面を更新して確かめてください', 409);
+  const open = (await c.db.prepare("select * from clerkWork where status = 'open' and action <> ''").all()).results.find(w => { const a = parseAction(w.action); return a && a.type === 'confirmInvoice' && a.familyId === familyId && a.month === month; });
+  if (open) fail('alreadyAsked', 'この月の請求は、もう事務員に頼んでいます', 409);
+  const name = String(f.guardianFamilyName || f.name || '');
+  return addWork(c, 'staff:' + me.id, { title: `${name}さんの ${Number(month.slice(5))}月分の請求を確定（${total.toLocaleString('ja-JP')}円）`, body: text(b.note, 2000), dueDate: text(b.dueDate, 10),
+    action: { type: 'confirmInvoice', familyId, month, total } });
 }
 async function closeNotes(c, b, by) {
   const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(String))].slice(0, MAX) : [];
@@ -109,7 +161,47 @@ export const clerkRoutes = {
     return { note: view(await c.db.prepare('select * from clerkNotes where id = ?').bind(n.id).first()) };
   },
 
+  // 事務作業の依頼を足す（会話の AI が本人の言葉で。事務員の鍵では足せない＝事務員が自分に仕事を足して権限を広げない）
+  'mcp/clerk/work/add': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    if (c.clerk) fail('service', '依頼は代表（管理画面か会話の AI）が入れます。事務員の鍵では入れられません');
+    return { work: await addWork(c, 'owner', { title: b.title, body: b.body, dueDate: b.dueDate }) };
+  },
+  // 事務員が依頼を済み（done）か、できずに戻す（returned。result に理由と、代表にしてほしいこと）
+  'mcp/clerk/work/finish': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const w = await openWork(c, b.id), status = b.status === 'returned' ? 'returned' : 'done', result = text(b.result, 1000);
+    if (!result) fail('needResult', status === 'done' ? '何をしたかを result に書いてください' : 'できなかった理由と、代表にしてほしいことを result に書いてください');
+    const a = parseAction(w.action);
+    if (status === 'done' && a && a.type === 'confirmInvoice') fail('useTool', '請求の確定の依頼は confirm_invoice で進めます（済みはそこで付きます）');
+    return { work: await closeWork(c, w, status, result, c.clerk ? 'clerk' : 'service') };
+  },
+  // 請求の確定（事務員に足した最初のお金の権限。2026-11-30 本人「今回のように事前に確認している場合はok…確認してないのに請求まで行うのは現時点ではNG」）。
+  // 代表が請求のページで頼んだ依頼（action=confirmInvoice）だけ。月が終わっていて、期日（あれば）が来ていて、金額が依頼のときと同じときだけ確定する。ずれていたら確定せず代表に戻す
+  'mcp/clerk/work/confirmInvoice': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const w = await openWork(c, b.id), a = parseAction(w.action);
+    if (!a || a.type !== 'confirmInvoice') fail('notInvoice', 'この依頼は請求の確定ではありません');
+    if (!String(w.createdBy).startsWith('staff:')) fail('notOwner', '代表が請求のページで頼んだ依頼だけ確定できます');
+    const today = new Date(c.now + 9 * 3600e3).toISOString().slice(0, 10);
+    if (a.month >= today.slice(0, 7)) fail('tooEarly', `${Number(a.month.slice(5))}月が終わってから確定します（依頼はそのまま）`, 409);
+    if (w.dueDate && w.dueDate > today) fail('tooEarly', `${w.dueDate} になってから確定します（依頼はそのまま）`, 409);
+    const by = c.clerk ? 'clerk' : 'service';
+    const p = await monthPreview(c, a.familyId, a.month);
+    if (p.total !== Number(a.total)) {
+      const back = await closeWork(c, w, 'returned', `金額が依頼のとき（${Number(a.total).toLocaleString('ja-JP')}円）から ${p.total.toLocaleString('ja-JP')}円 に変わったので、確定していません。請求のページで確かめて、確定するか頼み直してください。`, by);
+      return { confirmed: false, work: back };
+    }
+    // 支払期限は通常どおり。期限までに支払える期間があるかは、代表が頼むときに確かめた（reviewed）
+    const r = await confirmInvoice(c, a.familyId, a.month, 'clerk:' + w.id, Number(a.total), { reviewed: true });
+    const done = await closeWork(c, w, 'done', `請求を確定しました（${Number(a.total).toLocaleString('ja-JP')}円）。保護者にお知らせしました。`, by);
+    return { confirmed: true, invoice: r.invoice || null, work: done };
+  },
+
   // 管理画面（代表）
   'clerk/notes/list': async (c, b) => { await requireStaff(c, b, 'manager'); return listNotes(c, b); },
+  'clerk/work/add': async (c, b) => { const me = await requireStaff(c, b, 'manager'); return { work: await addWork(c, 'staff:' + me.id, { title: b.title, body: b.body, dueDate: b.dueDate }) }; },
+  'clerk/work/withdraw': async (c, b) => { const me = await requireStaff(c, b, 'manager'); return { work: await closeWork(c, await openWork(c, b.id), 'withdrawn', text(b.note, 400) || '代表が取り下げた', 'staff:' + me.id) }; },
+  'billing/confirm/delegate': async (c, b) => { const me = await requireStaff(c, b, 'manager'); return { work: await delegateInvoice(c, me, b) }; },
   'clerk/notes/close': async (c, b) => { const me = await requireStaff(c, b, 'manager'); return closeNotes(c, b, 'staff:' + me.id); },
 };

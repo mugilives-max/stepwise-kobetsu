@@ -90,7 +90,7 @@ function homeWeek(ctx, day) {
 // 上の帯の右にポスト（提出箱）。押すとファイルを選んでそのまま提出箱へ。振り分け待ちがあれば件数の印（2026-11-27 本人「ポストのアイコンにして、画面の上の方に」）
 const POST_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9.5C2 7 4 5 6.5 5H18c2.2 0 4 1.8 4 4v8Z"/><path d="M15 9h3v2"/><path d="M6.5 5C9 5 11 7 11 9.5V17a2 2 0 0 1-2 2"/><path d="M6 10h1"/></svg>'; // 郵便受け（Lucide の mailbox。ISC）
 // 事務員から（お願い・提出箱・実行記録）はポストにまとめる（2026-11-27 本人「事務員からも、ポストのマークに統合」）。押すと #clerk。件数はお願いと振り分け待ちの合計
-const postButton = (asks, inbox) => { const n = asks + inbox, what = [asks ? `お願い ${asks}件` : '', inbox ? `提出箱 振り分け待ち ${inbox}件` : ''].filter(Boolean).join('・');
+const postButton = (asks, inbox) => { const n = asks + inbox, what = [asks ? `確認待ち ${asks}件` : '', inbox ? `提出箱 振り分け待ち ${inbox}件` : ''].filter(Boolean).join('・');
   return `<a class="ibtn post-btn" href="#clerk" title="事務員から${what ? '（' + what + '）' : ''}" aria-label="事務員から${what ? '（' + what + '）' : ''}">${POST_ICON}${n ? `<span class="post-n">${n}</span>` : ''}</a>`; };
 export const todayBar = () => today && today.today ? { title: 'ホーム', sub: '', right: '' } : null;
 // ポストはどの画面にも（2026-11-27 本人「ポストはどの画面にも出しておいて」）。件数はホームの読み込み（home/today）から。
@@ -212,6 +212,12 @@ export async function todayClick(ctx, a, b) {
     try { await navigator.clipboard.writeText(ask); ctx.say('頼み方をコピーしました。Claude の会話に貼って答えてください', 'ok'); } catch { ctx.say(ask, ''); }
     ctx.render(); return true;
   }
+  if (a === 'clerk-work-withdraw') {
+    if (!confirm('この依頼を取り下げますか？')) return true;
+    const r = await ctx.call('clerk/work/withdraw', { id: b.dataset.id });
+    if (r.ok) { clerkLog = null; ctx.say('取り下げました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    ctx.render(); return true;
+  }
   if (a === 'clerk-done') {
     const r = await ctx.call('clerk/notes/close', { ids: [b.dataset.id], status: 'done' });
     if (r.ok) { today = null; clerkLog = null; ctx.render(); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
@@ -226,6 +232,29 @@ const clerkOpen = new Set(); // 開いているお願い（題を押して中身
 export function resetClerk() { clerkLog = null; inboxList = null; }
 const KIND_LABEL = { did: 'やったこと', ask: '確認' }, STATUS_LABEL = { open: '未済', done: '済み', dismissed: '見送り' };
 let inboxList = null;
+// 代表から事務員への依頼（cf/v2/clerk.mjs の clerkWork）。頼んだ時点で承認済み。事務員は毎朝、上から進め、済んだら実行記録に、できなければ理由をつけて戻す
+const WORK_KIND = a => a && a.type === 'confirmInvoice' ? '請求の確定' : '';
+function workPart(ctx, work, back) {
+  const { esc } = ctx;
+  let h = `<section class="ha-sec cw-add" aria-labelledby="cw-h"><div class="ha-head"><h2 id="cw-h">事務員に頼む</h2></div>`
+    + `<form class="cw-form" data-form="clerk-work-add"><input name="title" id="cw-title" maxlength="120" placeholder="例：北辰の成績票を取り込んで、テストの結果を登録して" autocomplete="off"><input name="body" id="cw-body" maxlength="2000" placeholder="詳しく（任意）" autocomplete="off">`
+    + `<label class="cw-date">この日に<input name="dueDate" id="cw-date" type="date"></label><button class="primary"${ctx.dis()}>頼む</button></form></section>`;
+  if (work.length || back.length) h += `<section class="ha-sec" aria-labelledby="cw-list">${head('cw-list', '頼んでいること', work.length)}<div class="ha-box">`
+    + back.map(w => `<div class="ha-row cw-row back"><div class="b"><span class="t">${esc(w.title)}<span class="tag danger">戻ってきた</span></span><span class="d small">${esc(w.result)}</span></div></div>`).join('')
+    + work.map(w => `<div class="ha-row cw-row"><div class="b"><span class="t">${esc(w.title)}${WORK_KIND(w.action) ? `<span class="tag">${WORK_KIND(w.action)}</span>` : ''}</span>`
+      + `<span class="d small">${w.dueDate ? `${mdw(w.dueDate)}に・` : ''}事務員が次の朝に進めます${w.body ? '　' + esc(w.body) : ''}</span></div><button type="button" class="small-btn" data-action="clerk-work-withdraw" data-id="${esc(w.id)}"${ctx.dis()}>取り下げる</button></div>`).join('')
+    + '</div></section>';
+  return h;
+}
+// 事務員に頼む（フォームの送信。staff/app.js の送信の振り分けから）
+export async function homeSubmit(ctx, kind, el) {
+  if (kind !== 'clerk-work-add') return false;
+  const v = Object.fromEntries(new FormData(el).entries());
+  if (!String(v.title || '').trim()) { ctx.say('何をしてほしいかを入れてください', 'error'); return true; }
+  const r = await ctx.call('clerk/work/add', { title: v.title, body: v.body || '', dueDate: v.dueDate || '' });
+  if (r.ok) { clerkLog = null; ctx.say('事務員に頼みました。次の朝から進めます', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+  return true;
+}
 export function clerkPage(ctx, tab = '') {
   const clerkTab = tab === 'log' || tab === 'inbox' ? tab : 'asks';
   const { esc } = ctx;
@@ -233,10 +262,15 @@ export function clerkPage(ctx, tab = '') {
   if (clerkLog.loading) return '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
   if (clerkLog.error) return `<p class="notice error">${esc(clerkLog.error)}</p>`;
   const asks = clerkLog.asks || [], log = clerkLog.log || [];
-  let h = ctx.notice() + `<div class="seg" style="margin-top:12px"><a href="#clerk" class="${clerkTab === 'asks' ? 'on' : ''}">お願い ${asks.length}</a><a href="#clerk/inbox" class="${clerkTab === 'inbox' ? 'on' : ''}">提出箱</a><a href="#clerk/log" class="${clerkTab === 'log' ? 'on' : ''}">実行記録</a></div>`;
+  // 「お願い」は「事務作業」に（2026-11-30 本人「名前だけは『事務作業』とか…」「aiにやってほしい内容を基本的に入れていきたいね。その器が欲しい」）。
+  // 上に代表から事務員への依頼（頼む欄と、頼んでいること・戻ってきたこと）、下に事務員からの確認待ち（今までのお願い）
+  const work = clerkLog.work || [], back = (clerkLog.workDone || []).filter(w => w.status === 'returned');
+  let h = ctx.notice() + `<div class="seg" style="margin-top:12px"><a href="#clerk" class="${clerkTab === 'asks' ? 'on' : ''}">事務作業 ${asks.length + work.length}</a><a href="#clerk/inbox" class="${clerkTab === 'inbox' ? 'on' : ''}">提出箱</a><a href="#clerk/log" class="${clerkTab === 'log' ? 'on' : ''}">実行記録</a></div>`;
   if (clerkTab === 'inbox') return h + inboxTab(ctx);
   if (clerkTab === 'asks') {
-    if (!asks.length) return h + '<p class="small" style="margin-top:20px">事務員からのお願いはありません。</p>';
+    h += workPart(ctx, work, back);
+    if (!asks.length) return h + '<p class="small" style="margin-top:20px">事務員からの確認待ちはありません。</p>';
+    h += head('cg-asks', '確認待ち', asks.length);
     // 種類ごとに見出し。1 件ずつ題だけ（2026-11-28 本人「表示するのはタイトルだけにしてほしい」）。題を押すとその場で開いて、選択肢（推すものに ★）・おすすめ・経緯・対象の画面へのリンク
     // 答えは会話で（2026-11-29 本人「web からの入力は極力減らし、web 入力はあくまでも補助的に」。Kura と同じ形）: 画面は見るだけ。「話で答える」で頼み方をコピーし、会話の AI が mcp/clerk/notes/answer で書く
     return h + '<div class="home-a" style="padding-top:8px">' + clerkGroups(asks).map(g => `<section class="ha-sec">${head('cg-' + g.id, g.label, g.items.length)}<div class="ha-box">` + g.items.map(x => {
