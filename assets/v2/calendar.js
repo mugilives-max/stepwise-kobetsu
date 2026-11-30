@@ -28,13 +28,16 @@ export function monthCalendar({ today, onChange }) {
     <button class="small-btn" data-action="cal-today">今日</button><span style="flex:1"></span>${extra}</div>`;
 
   // 月の表 + 選んだ日の一覧。cell(d) は { lines: [html…], count } を返す。day(d, first) はその日の一覧（HTML）
-  cal.html = (esc, { cell, day, dayTitle = true }) => {
+  // listAll: 日を選んでいない（スマホで月全体を出している）ときも、表の下にこの月の予定のある日を並べる（2026-11-30 本人「何も選択していない状態でも、カレンダーの更に下に授業を表示してほしい」）
+  cal.html = (esc, { cell, day, dayTitle = true, listAll = false }) => {
+    const busy = [];
     const start = gridStart(cal.month);
     let h = '<div class="sch"><div class="cal-win"><div class="month2">' + WD.map((w, i) => `<div class="wd${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}">${w}</div>`).join('');
     for (let i = 0; i < 42; i++) {
       const d = addDays(start, i);
       if (i === 35 && ymOf(d) !== cal.month) break;
       const { lines = [], count = 0 } = cell(d) || {};
+      if (lines.length && ymOf(d) === cal.month) busy.push(d);
       // マスに出す行の数（2026-10-27 本人「授業が多すぎて表示がうまくできない」）: パソコンは5つ、スマホは2つまで出し、それより多いときは「+n」（途中で切らない）
       const cap = phone() ? 3 : 6, shown = lines.length > cap ? lines.slice(0, cap - 1) : lines, more = lines.length - shown.length, wd = new Date(d + 'T00:00:00Z').getUTCDay();
       h += `<button type="button" class="cell${ymOf(d) !== cal.month ? ' out' : ''}${d === cal.sel ? ' sel' + (cal.shownSel && cal.shownSel !== cal.sel ? ' enter' : '') : ''}${d === cal.today ? ' today' : ''}" data-action="cal-day" data-date="${d}" aria-label="${mdw(d)} 予定${count}件">`
@@ -49,6 +52,12 @@ export function monthCalendar({ today, onChange }) {
       let body = day(cal.sel, true);
       for (let i = 1; i <= 6; i++) { const d = addDays(cal.sel, i); if (d > last) break; body += day(d, false); }
       h += `<div class="sch-day${changed && showDay && !cal.wasOpen ? ' enter' : ''}${leaving ? ' leaving' : ''}">${body}</div>`;
+    }
+    else if (listAll && busy.length) {
+      // 今日より前は出さない（過ぎた月なら月全体）。日の帯を押すと、その日を選んだ表示に移る
+      const from = cal.month === ymOf(cal.today) ? cal.today : cal.month < ymOf(cal.today) ? '' : '0000';
+      const days = busy.filter(d => from === '' || d >= from);
+      if (days.length) h += `<div class="sch-day sch-all">${days.map(d => day(d, false)).join('')}</div>`;
     }
     return h + '</div>';
   };
