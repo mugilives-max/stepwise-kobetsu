@@ -9,7 +9,7 @@ import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nex
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261130-calign';
 import { EVENT_KIND } from '/assets/v2/schedule-view.js?v=20261028-r16b';
-import { lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261130-movebubble';
+import { lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261130-movelabel';
 
 const app = document.getElementById('app'), nav = document.getElementById('nav');
 const KEY = 'sw2_student_k';
