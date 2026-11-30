@@ -10,7 +10,7 @@ import { familiesPage, familyDetailPage, familyBar, familiesBar, familiesSubmit,
 import { schedulePage, scheduleAskPage, scheduleRequestsPage, scheduleSubmit, scheduleClick, resetSchedule, schedulePick, scheduleCreateChange, scheduleIgnores } from '/staff/schedule.js?v=20261130-latelabel';
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261130-latelabel';
 import { plansPage, planFamilyPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261130-planfam';
-import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261130-termswith';
+import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261130-termswith2';
 import { todayPage, todayBar, todayClick, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, lineInboxPage, resetLineInbox, postSlot, postNavItem } from '/staff/home.js?v=20261130-latelabel';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-tests';
