@@ -1340,6 +1340,14 @@ body.focus .post-slot { display: none; }
 .pa-chev svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .pa-toggle:hover .pa-chev { background: var(--soft); }
 .pa-row.open .pa-chev { transform: rotate(180deg); background: var(--soft); }
+.pa-dc { text-align: right; white-space: nowrap; width: 1%; }
+.pa-more-btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; padding: 5px 8px 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--white); color: var(--primary); font-size: .85em; font-weight: 600; white-space: nowrap; }
+.pa-more-btn:hover { background: var(--soft); }
+.pa-more-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.pa-more-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s ease; }
+.pa-row.open .pa-more-btn { background: var(--soft); }
+.pa-row.open .pa-more-btn svg { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .pa-more-btn svg { transition: none; } }
 .pa-chev .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .pa-row.open th, .pa-row.open td { border-bottom-color: transparent; }
 .pa-detail td { padding: 0 !important; }
@@ -1356,3 +1364,10 @@ body.focus .post-slot { display: none; }
 .pa-note span { display: block; font-size: .78em; color: var(--muted); }
 .pa-min { margin: 0 0 10px; font-size: .85em; color: var(--warn); }
 @media (prefers-reduced-motion: reduce) { .pa-wrap, .pa-chev { transition: none; } }
+/* 承認の表に「詳細」の列が入ったので、スマホの幅でも 4 列が収まるように詰める */
+.plan-ask .plan-tbl th, .plan-ask .plan-tbl td { padding-left: 4px; padding-right: 4px; }
+.plan-ask .plan-tbl .n { width: auto; }
+.plan-ask .plan-tbl .n select { width: auto; min-width: 4.6em; padding-left: 8px; padding-right: 22px; background-position: right 6px center; }
+.plan-ask .plan-tbl thead th:nth-child(3) { text-align: right; }
+.plan-ask .plan-tbl .amt { width: auto; }
+.plan-ask .pa-more-btn { padding: 5px 6px 5px 8px; }
