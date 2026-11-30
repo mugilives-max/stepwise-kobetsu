@@ -17,14 +17,24 @@ export function agreementDocumentButtons(lines,{label='印刷・PDF保存',bare=
 // Reserve a tab synchronously from the click; keep unsaved inputs in the source page.
 // LINE などのアプリの中のブラウザは新しいタブを黙って開かず、blob: の URL へ移ると「外部アプリケーションを開こうとしています」になって開けない
 // （2026-11-30 本人「『書面を見る』から『許可する』で表示できない」）。そこで、その画面の上に書面を重ねて見せ、「閉じる」で元の画面に戻る（入力も残る）
+// A4 の書面を画面の幅に縮めて見せる。CSS の zoom は iPhone（WebKit）で行の高さが崩れて文字が重なるので使わず、
+// 書面を元の幅のまま描いて iframe ごと transform で縮め、外側の箱でスクロールする（2026-11-30 本人「表示できたが、書式が乱れている」）
+export function fitDocFrame(f, wrap){
+  f.setAttribute('scrolling','no');
+  const fit=()=>{const d=f.contentDocument;if(!d||!d.documentElement)return;const el=d.documentElement,avail=wrap.clientWidth;el.style.setProperty('-webkit-text-size-adjust','100%');el.style.setProperty('text-size-adjust','100%'); /* iPhone が文字だけ大きくして行が重なるのを止める */
+    f.style.transform='';f.style.margin='0';f.style.width=avail+'px';
+    const W=Math.max(el.scrollWidth,d.body?d.body.scrollWidth:0);
+    if(W>avail){f.style.width=W+'px';const H=el.scrollHeight,s=avail/W;f.style.height=H+'px';f.style.transformOrigin='0 0';f.style.transform='scale('+s+')';f.style.marginBottom=(H*s-H)+'px';f.style.marginRight=(W*s-W)+'px';}
+    else{f.style.height=el.scrollHeight+'px';}};
+  f.addEventListener('load',()=>{fit();setTimeout(fit,300);});
+}
 function showInPage(html){
   const box=document.createElement('div');box.className='doc-overlay';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-label','書面');
   box.innerHTML='<div class="doc-ov-bar"><button type="button" class="doc-ov-close">閉じる</button></div>';
-  const f=document.createElement('iframe');f.className='doc-ov-frame';f.title='書面';f.srcdoc=html;box.appendChild(f);
+  const wrap=document.createElement('div');wrap.className='doc-fit';box.appendChild(wrap);
+  const f=document.createElement('iframe');f.className='doc-ov-frame';f.title='書面';fitDocFrame(f,wrap);f.srcdoc=html;wrap.appendChild(f);
   const close=()=>{box.remove();document.documentElement.classList.remove('doc-ov-open');};
   box.querySelector('.doc-ov-close').addEventListener('click',close);
-  // 書面は A4 の幅なので、画面の幅に縮めて見せる（入塾の手続きの書面の見せ方と同じ）
-  f.addEventListener('load',()=>{const el=f.contentDocument&&f.contentDocument.documentElement;if(el&&el.scrollWidth>f.clientWidth)el.style.zoom=String(f.clientWidth/el.scrollWidth);});
   document.documentElement.classList.add('doc-ov-open');document.body.appendChild(box);box.querySelector('.doc-ov-close').focus();
 }
 const inApp=()=>/\bLine\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(navigator.userAgent||'');
