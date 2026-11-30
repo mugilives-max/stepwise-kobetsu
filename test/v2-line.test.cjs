@@ -447,3 +447,27 @@ test('a lesson request from the family gets a LINE acknowledgement for linked pa
   assert.match(pushes().at(-1).body.messages[0].text, /^【ステップワイズ】日時の変更のお願いを受け付けました\n\n青木 一郎さんの授業\n・10\/27\(火\) 17:00〜18:00 数学\n内容：11\/1 の同じ時間にできますか\n\n塾から代わりの日時をお知らせします。/);
   assert.equal(h.mails().filter(m => m.to === 'aoki@example.invalid').length, mails, '保護者へのメールは増やさない');
 });
+
+// リッチメニュー（2026-11-30 本人。cf/v2/line-richmenu.mjs）: 代表が出すと、画像を読み、作り、上げ、全員の既定にし、前のものを消す
+test('rich menu: the owner publishes 4 buttons to the family page, sets it as default and removes the previous one', async () => {
+  const { h, auth } = await world();
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url); calls.push([init.method || 'GET', u, init.headers && init.headers['Content-Type'] || '']);
+    if (u.endsWith('/assets/line/richmenu.png')) return new Response(new Uint8Array([137, 80, 78, 71]));
+    if (u.endsWith('/richmenu/list')) return new Response(JSON.stringify({ richmenus: [{ richMenuId: 'old1', name: 'stepwise-main' }, { richMenuId: 'other', name: 'manual' }] }));
+    if (u.endsWith('/v2/bot/richmenu')) return new Response(JSON.stringify({ richMenuId: 'new1' }));
+    return new Response('{}');
+  };
+  const r = await h.ok('admin/line/richmenu', { auth });
+  assert.deepEqual([r.richMenuId, r.removed, r.buttons], ['new1', 1, ['予定・連絡', 'お支払い', 'ホーム', 'ログイン']]);
+  const create = calls.find(c => c[1].endsWith('/v2/bot/richmenu'));
+  assert.equal(create[0], 'POST');
+  assert.deepEqual(calls.filter(c => c[1].includes('api-data.line.me')).map(c => [c[0], c[2]]), [['POST', 'image/png']], '画像は api-data に PNG で');
+  assert.ok(calls.some(c => c[0] === 'POST' && c[1].endsWith('/user/all/richmenu/new1')), '全員の既定');
+  assert.deepEqual(calls.filter(c => c[0] === 'DELETE').map(c => c[1].split('/').pop()), ['old1'], '前に出した同じ名前のものだけ消す');
+  const { richMenuBody } = await import('../cf/v2/line-richmenu.mjs');
+  assert.deepEqual(richMenuBody().areas.map(a => a.action.uri), ['https://www.stepwise-education.jp/family/#schedule', 'https://www.stepwise-education.jp/family/#money', 'https://www.stepwise-education.jp/family/#home', 'https://www.stepwise-education.jp/family/']);
+  delete h.env.LINE_CHANNEL_ACCESS_TOKEN;
+  assert.equal((await h.call('admin/line/richmenu', { auth })).error.code, 'notReady');
+});
