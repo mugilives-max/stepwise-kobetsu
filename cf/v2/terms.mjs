@@ -47,6 +47,18 @@ export async function familyTerms(db, f) {
     request: req ? { requestedAt: req.requestedAt, note: req.note } : null, needs: !!req };
 }
 export async function needsTerms(db, f) { return (await familyTerms(db, f)).needs; }
+// 個別受講条件書を出すとき、その家族が今の規約に同意していなければ、規約の同意のお願いも出す（メールなし。保護者ページに出る）。
+// 条件書だけ承認されて、新しい決まりが当たらないままになっていた（2026-11-30 テスト家族で見つけた。本人「消して直す」）。出したら true
+export async function requestTermsWith(c, me, familyId) {
+  const terms = await currentTerms(c.db);
+  if (!terms.version) return false;
+  const f = await c.db.prepare('select * from families where id = ?').bind(familyId).first();
+  if (!f || f.status === 'stopped' || f.termsVersion === terms.version || await openRequest(c.db, f.id, terms.version)) return false;
+  await c.db.prepare('insert into termsRequests (id, familyId, version, note, requestedAt, requestedBy, requestedByName, mailed) values (?, ?, ?, ?, ?, ?, ?, 0)')
+    .bind(newId('treq'), f.id, terms.version, '', iso(c.now), me.id, String(me.name || '')).run();
+  await audit(c, 'termsRequested', terms.version, { families: [f.id], mailed: 0, with: 'condition' });
+  return true;
+}
 const validDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 
 // 規約の同意を書く文（入塾の申込みは、ほかの記録と同じ batch で書く。enrollment.mjs）

@@ -9,7 +9,7 @@ import { fail, newId, iso, audit } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { requireFamily } from './family.mjs';
 import { familyNotice } from './schedule.mjs';
-import { currentTerms, termsForVersion } from './terms.mjs';
+import { currentTerms, termsForVersion, requestTermsWith } from './terms.mjs';
 import { putGenerated } from './files.mjs';
 import { conditionDocHtml } from './condition-doc.mjs';
 import { consentEvidence, evidenceView, consentLine, copyMail } from './consent-evidence.mjs';
@@ -115,9 +115,10 @@ export const conditionRoutes = {
     const s = await studentRow(c, b.studentId); if (!s) fail('notFound', '生徒が見つかりません', 404);
     if (s.status === 'left') fail('left', '退会した生徒には条件を作れません');
     const f = conditionFields(b), { id, no } = await proposeCondition(c, me, s, f);
-    await familyNotice(c, s.id, '個別受講条件書のお知らせ', `${fullName(s)}さんの個別受講条件書${no > 1 ? `（第${no}版）` : ''}をお送りしました。保護者ページの「お支払い」で内容（個別受講条件書）を確かめて、同意をお願いします。\n・基本の授業：1回${f.minutes}分 ${f.fee.toLocaleString('ja-JP')}円（税込）\n・形式：${MODES[f.deliveryMode]}\n・適用開始：${f.fromMonth.replace('-', '年')}月\n未回答・既読だけでは同意になりません。変更のご希望は教室へご連絡ください。`,familyTarget('money',{kind:'condition',refs:id+'.'+no}),{type:'condition',targets:[{id,version:no}]});
+    const withTerms = await requestTermsWith(c, me, s.familyId);
+    await familyNotice(c, s.id, '個別受講条件書のお知らせ', `${fullName(s)}さんの個別受講条件書${no > 1 ? `（第${no}版）` : ''}をお送りしました。保護者ページの「お支払い」で内容（個別受講条件書）を確かめて、同意をお願いします。${withTerms ? 'あわせて、共通規約への同意もお願いします（保護者ページのホームの「対応が必要なこと」から）。' : ''}\n・基本の授業：1回${f.minutes}分 ${f.fee.toLocaleString('ja-JP')}円（税込）\n・形式：${MODES[f.deliveryMode]}\n・適用開始：${f.fromMonth.replace('-', '年')}月\n未回答・既読だけでは同意になりません。変更のご希望は教室へご連絡ください。`,familyTarget('money',{kind:'condition',refs:id+'.'+no}),{type:'condition',targets:[{id,version:no}]});
     await audit(c, 'conditionPropose', id, { studentId: s.id, no, minutes: f.minutes, fee: f.fee, fromMonth: f.fromMonth });
-    return { condition: await withDoc(c.db, conditionView(await c.db.prepare('select * from conditions where id = ?').bind(id).first())) };
+    return { termsRequested: withTerms, condition: await withDoc(c.db, conditionView(await c.db.prepare('select * from conditions where id = ?').bind(id).first())) };
   },
   // 書面・LINE でもらった承諾を記録する
   'admin/conditions/record': async (c, b) => {

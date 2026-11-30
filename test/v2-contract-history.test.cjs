@@ -175,3 +175,20 @@ test('consent after a lesson passes when that lesson has its own agreement; the 
   await h.ok('billing/plans/consent',{auth,id:p.id,version:row(p.id).version,consentedAt:'2026-10-02T09:00:00+09:00',consentDate:'2026-10-02',consenterName:'架空 保護者',via:'LINE'});
   assert.deepEqual([row(p.id).status,row(p.id).consentedAt],['approved','2026-10-02T00:00:00.000Z']);
 });
+
+// 条件書を出すとき、今の規約に同意していない家族には規約の同意のお願いも出す（2026-11-30。条件書だけ承認されて、新しい決まりが当たらないままだった）
+test('proposing conditions to a family without the current terms also asks for the terms (once, no mail)', async () => {
+  const { h, auth, fam, kid, parent } = await world();
+  await h.ok('admin/terms/set', { auth, version: 't1', title: '共通規約', url: 'https://example.invalid/t1', from: '2026-11-01' });
+  const before = (await h.ok('family/terms', { auth: parent })).terms.needs;
+  assert.equal(before, false, 'まだお願いしていない');
+  const mails = h.mails().length;
+  const r = await h.ok('admin/conditions/propose', { auth, studentId: kid.id, minutes: 90, fee: 4500, deliveryMode: 'in_person', fromMonth: '2026-11' });
+  assert.equal(r.termsRequested, true);
+  assert.equal((await h.ok('family/terms', { auth: parent })).terms.needs, true, '保護者ページに規約の同意のお願いが出る');
+  assert.match(h.mails().at(-1).body, /あわせて、共通規約への同意もお願いします/);
+  assert.equal(h.mails().length, mails + 1, '規約のお願いのメールは別に出さない（条件書のお知らせに一言）');
+  const again = await h.ok('admin/conditions/propose', { auth, studentId: kid.id, minutes: 90, fee: 4500, deliveryMode: 'in_person', fromMonth: '2026-12' });
+  assert.equal(again.termsRequested, false, 'お願い中なら重ねない');
+  assert.equal(h.rows('select * from termsRequests where familyId = ?', fam.id).length, 1);
+});
