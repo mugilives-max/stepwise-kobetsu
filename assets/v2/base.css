@@ -1406,3 +1406,10 @@ html.doc-ov-open, html.doc-ov-open body { overflow: hidden; }
 .req-note { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--warn); background: var(--white); border-radius: 4px; font-size: 15px; white-space: pre-wrap; }
 .req-focus .row { margin-top: 6px; }
 .req-more { margin-top: 6px; }
+/* 授業を直す入力欄（staff/schedule.js の editForm）。iPhone の日付・時刻の欄は中身の幅より狭くならず、隣の欄に重なって並びが崩れていた（2026-11-30 本人「表示が乱れてる」）。
+   3 つの欄を同じ幅・同じ高さにそろえ、欄の名前の高さもそろえる */
+.sch-edit .row { align-items: flex-start; flex-wrap: nowrap; gap: 8px; }
+.sch-edit .row > label { flex: 1 1 0; min-width: 0; }
+.sch-edit input, .sch-edit select { box-sizing: border-box; width: 100%; min-width: 0; height: 44px; }
+.sch-edit input[type=date], .sch-edit input[type=time] { -webkit-appearance: none; appearance: none; text-align: left; padding-right: 6px; }
+.sch-edit input[type=date]::-webkit-date-and-time-value, .sch-edit input[type=time]::-webkit-date-and-time-value { text-align: left; }

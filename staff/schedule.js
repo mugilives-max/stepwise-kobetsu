@@ -288,7 +288,10 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
     body = `<div class="stack" style="margin:0"><div><strong style="font-size:17px">${esc(nameOf[l.studentId] || '')}</strong> ${esc(l.subject)}${l.kind !== '通常' ? '（' + esc(l.kind) + '）' : ''}</div>
       <div>${statusTag(l)}${manager && (l.requests || []).some(r => r.status === 'open') && !sheet.edit ? '' : requestTags(l)}${l.lateStart ? '<span class="tag gray">当日の時間変更</span>' : ''}${l.lostMinutes ? `<span class="tag warn">遅刻 ${l.lostMinutes}分</span>` : ''}${l.noCharge ? '<span class="tag gray">請求しない</span>' : ''}</div>
       <div class="small muted">担当 ${esc(staffOf[l.staffId] || '未定')}・${l.deliveryMode === 'online' ? 'オンライン' : '対面'}${l.meetUrl ? `・<a href="${esc(l.meetUrl)}" target="_blank" rel="noopener">Meet を開く</a>` : ''}${l.note ? '<br>メモ：' + esc(l.note) : ''}${['decided', 'done'].includes(l.status) && l.agreement ? '<br>確定のもと：' + esc(l.agreement) : ''}</div>`;
-    if (sheet.edit) body += editForm(ctx, l);
+    if (sheet.edit) {
+      const ask = manager ? (l.requests || []).filter(r => r.status === 'open' && r.note) : [];
+      body += ask.map(r => `<blockquote class="req-note" style="margin:4px 0"><span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}" style="margin-right:6px">${REQUEST[r.kind]}</span>${esc(r.note)}</blockquote>`).join('') + editForm(ctx, l);
+    }
     else if (sheet.decide) body += decideForm(ctx, l);
     else if (sheet.cancel) body += cancelForm(ctx, l);
     else if (sheet.tardy) body += tardyForm(ctx, l);
@@ -440,7 +443,7 @@ function createForm(ctx, me) {
 }
 function editForm(ctx, l) {
   const after = Date.now() > Date.parse(l.date + 'T23:00:00+09:00') - 86400e3;
-  return `<form class="stack" data-form="sch-update" data-id="${ctx.esc(l.id)}" data-version="${l.version}"${l.status === 'decided' ? ` data-mail-if-moved="${ctx.esc(l.date)}|${ctx.esc(l.start)}|${l.minutes}"` : ''} style="margin:8px 0 0">
+  return `<form class="stack sch-edit" data-form="sch-update" data-id="${ctx.esc(l.id)}" data-version="${l.version}"${l.status === 'decided' ? ` data-mail-if-moved="${ctx.esc(l.date)}|${ctx.esc(l.start)}|${l.minutes}"` : ''} style="margin:8px 0 0">
     <div class="row"><label style="flex:1">日付<input type="date" name="date" value="${l.date}"></label><label style="flex:1">開始<input type="time" name="start" value="${l.start}" step="300"></label><label style="flex:1">長さ<select name="minutes">${minutesOptions(l.minutes)}</select></label></div>
     <div class="row"><label style="flex:1">科目<input name="subject" maxlength="30" value="${ctx.esc(l.subject)}"></label><label style="flex:1">種類<select name="kind">${kindOptions(ctx, l.kind)}</select></label>
       <label style="flex:1">形式<select name="deliveryMode"><option value="in_person"${l.deliveryMode === 'in_person' ? ' selected' : ''}>対面</option><option value="online"${l.deliveryMode === 'online' ? ' selected' : ''}>オンライン</option></select></label></div>
