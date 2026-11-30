@@ -101,3 +101,12 @@ test('案は確定した授業だけ・これからの日時だけ・今と違�
   const other = (await h.ok('family/invite/accept', { token: h.linkFrom((await h.ok('admin/families/invite', { auth, id: fam2.id }), h.mails().at(-1))), password: 'family password 2' })).auth;
   assert.equal((await h.call('family/lessons/answerMove', { auth: other, offerId: r.offer.id, accept: true })).error.code, 'notFound');
 });
+
+test('delete removes the lesson together with its offers (lessonMoves points at lessons)', async () => {
+  const { h, auth, id } = await world();
+  const l = lessonOf(h, id);
+  await h.ok('schedule/lessons/offerMove', { auth, id, version: l.version, date: '2026-10-16', start: '17:00', minutes: 60 });
+  await h.ok('schedule/lessons/delete', { auth, id, version: l.version });
+  assert.equal(h.rows('select * from lessons').filter(x => x.id === id).length, 0);
+  assert.equal(h.rows('select * from lessonMoves').length, 0);
+});
