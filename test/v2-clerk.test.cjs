@@ -130,6 +130,32 @@ test('exam results: the clerk records a waiting test only when the student, the 
   assert.equal(h.mails().filter(m => m.to === 'aoki@example.invalid').length, 0, 'メールは届かない');
 });
 
+test('exam results: a past round with no test event is recorded by the clerk only with a score sheet in that student\'s files', async () => {
+  const { h, auth, kid, clerk, cok } = await world();
+  const fam2 = (await h.ok('admin/families/create', { auth, name: '【テスト】井上さん', email: 'inoue@example.invalid' })).family;
+  const other = (await h.ok('admin/students/create', { auth, familyId: fam2.id, familyName: '【テスト】井上', givenName: '二郎', grade: '中3', baseRate30: 1500 })).student;
+  const now = '2026-11-28T00:00:00.000Z';
+  const put = (id, studentId, category, refType) => h.rows(`insert into files (id, category, familyId, studentId, refType, name, mime, size, uploadedByKind, status, createdAt, updatedAt) values ('${id}', '${category}', '', '${studentId}', '${refType}', 'sheet', 'application/pdf', 1, 'staff', 'ready', '${now}', '${now}') returning id`);
+  put('fl_sheet_mine', kid.id, 'other', 'scoreSheetDraft');
+  put('fl_doc_mine', kid.id, 'other', 'schoolDoc');
+  put('fl_sheet_other', other.id, 'other', 'scoreSheetDraft');
+  await h.ok('schedule/events/add', { auth, studentId: kid.id, kind: 'test', date: '2026-10-11', title: '北辰テスト（3年5回）' });
+  const ev = h.rows("select id from sharedEvents where kind = 'test'")[0].id;
+  h.clock = Date.parse('2026-11-28T09:00:00+09:00');
+  const scores = [{ subject: '国語', score: 41 }, { subject: '数学', score: 57 }, { subject: '社会', score: 30 }, { subject: '理科', score: 20 }, { subject: '英語', score: 38 }];
+  const base = { studentId: kid.id, series: '北辰テスト', name: '3年2回', date: '2026-06-21', totalScore: 186, totalMax: 500, totalDeviation: 45.7, scores };
+  assert.equal((await clerk('mcp/exams/save', { ...base, dryRun: true })).error.code, 'clerkNeedEvent', '成績票も予定も無ければ登録しない');
+  assert.equal((await clerk('mcp/exams/save', { ...base, fileId: 'fl_doc_mine', dryRun: true })).error.code, 'clerkNeedEvent', '学校の書類は成績票ではない');
+  assert.equal((await clerk('mcp/exams/save', { ...base, fileId: 'fl_sheet_other', dryRun: true })).error.code, 'clerkNeedEvent', 'ほかの生徒の成績票では登録しない');
+  assert.equal((await clerk('mcp/exams/save', { ...base, fileId: 'fl_sheet_mine', totalScore: 190, dryRun: true })).error.code, 'clerkSumMismatch');
+  assert.equal((await clerk('mcp/exams/save', { ...base, name: '3年5回', date: '2026-10-11', fileId: 'fl_sheet_mine', dryRun: true })).error.code, 'clerkUseEvent', '結果待ちのテストの日なら eventId で結びつける');
+  const saved = await cok('mcp/exams/save', { ...base, fileId: 'fl_sheet_mine', requestId: 'clerk-past-0001' });
+  assert.ok(saved.exam.examId);
+  assert.equal(h.rows(`select eventId from exams where id = '${saved.exam.examId}'`)[0].eventId, '', '予定には結びつかない');
+  assert.equal((await clerk('mcp/exams/save', { ...base, fileId: 'fl_sheet_mine', requestId: 'clerk-past-0002' })).error.code, 'duplicate', '二度は入れない');
+  assert.equal(h.mails().filter(m => m.to === 'aoki@example.invalid').length, 0, 'メールは届かない');
+});
+
 test('import: only the write key (the Kura side) puts a Drive file into the inbox, once; the clerk files it; the clerk key cannot import', async () => {
   const { h, cok, clerk } = await world();
   const WK = 'w'.repeat(40); h.env.V2_SERVICE_WRITE_KEY = WK;

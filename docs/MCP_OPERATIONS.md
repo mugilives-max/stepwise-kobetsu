@@ -136,7 +136,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 閲覧の 9 つ、書き込みのうち `CLERK_WRITE_TOOLS` の 7 つ（`save_lessons`・`get_lessons`・`fix_unsent_lesson`・`preview_lesson_notice`・`get_write_request`・`draft_month_plan`・`record_exam`）、事務員の道具の 11 こ（`start_inbox_upload` と `answer_clerk_ask` を除く）。Worker の `CLERK_WRITES` も同じ範囲で、柵は入口と Worker の二重。
 
 - `draft_month_plan` は新しい行だけ（`update` は断る）。
-- `record_exam` は結果待ちのテスト（`event_id` 必須）の新しい登録だけ。実施日がテストの予定の期間の中で、科目ごとの点数がそろい、合計が科目の和と合うときだけ Worker が通す（2026-11-28。[CLERK.md](CLERK.md) 4-5）。
+- `record_exam` は新しい登録だけ。結果待ちのテストは `event_id` を付け、実施日がテストの予定の期間の中のときだけ（2026-11-28）。予定の無い過去の回は、その生徒の資料にある成績票の `file_id` を付け、その日に結果待ちのテストが無いときだけ（2026-11-30）。どちらも科目ごとの点数がそろい、合計が科目の和と合うときだけ Worker が通す（[CLERK.md](CLERK.md) 4-5）。
 - メールが届くもの・確定・調整中にする・変更・お休み・連絡を済みにするは出さない。事務員はお願い（ask）で代表に頼む。
 
 ## 3. 緊急停止と再開
