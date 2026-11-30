@@ -184,7 +184,7 @@ export function planApprovalCard(month, lines, { multi, counts = {}, dis = '', c
     + (l.minCount ? `<p class="pa-min">日時が決まっている授業が ${l.minCount}回あるので、${l.minCount}回より少なくはできません。</p>` : '')
     + `</div></div></td></tr>`; }).join('');
   return `<form class="pcard plan-ask" data-form="plan-approve" data-refs="${esc(JSON.stringify(lines.map(l=>({id:l.id,version:l.version}))))}" data-month="${esc(month)}"><div class="pc-head"><strong>${monthLabel(month)}の受講計画書</strong></div>
-    <table class="plan-tbl pa-tbl"><colgroup><col><col class="c-dc"><col class="c-n"><col class="c-amt"></colgroup><thead><tr><th scope="col">科目</th><th scope="col" class="pa-dc">詳細</th><th scope="col" class="n">回数</th><th scope="col" class="amt">金額</th></tr></thead><tbody>${rows}</tbody>
+    <table class="plan-tbl pa-tbl"><colgroup><col class="c-subj"><col class="c-dc"><col class="c-n"><col class="c-amt"></colgroup><thead><tr><th scope="col">科目</th><th scope="col" class="pa-dc">詳細</th><th scope="col" class="n">回数</th><th scope="col" class="amt">金額</th></tr></thead><tbody>${rows}</tbody>
     <tfoot><tr><th scope="row" colspan="3">合計</th><td class="amt">${yen(total)}</td></tr></tfoot></table>
     <div class="row" style="margin:0 0 12px">${agreementDocumentButtons(lines,{label:'書面を見る',bare:true})}</div>
     ${consenterField(month, consenterName)}<button class="primary wide"${dis}>この内容で承認する</button></form>`;
