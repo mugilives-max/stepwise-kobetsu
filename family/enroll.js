@@ -4,6 +4,7 @@
 // 以前からの家族の「契約更新の手続き」（kind = renewal。2026-10-29 本人）も同じ画面。兄弟はまとめて 1 回で確かめて同意する
 // （2026-10-30 本人「兄弟が複数人いるときに、２回同じ手順をやることに違和感」）。保護者の情報と共通規約は 1 回、生徒の情報と個別受講条件書は生徒ごと
 import { GRADES } from '/assets/v2/grade-options.js?v=20261114-newformat';
+import { fitDocFrame } from '/assets/v2/agreement-document.js?v=20261130-docfit';
 let data = null, step = 'input', draft = null, agree = false, missing = [], opened = new Set(), doneIds = [];
 export function resetEnroll() { data = null; step = 'input'; draft = null; agree = false; missing = []; opened = new Set(); doneIds = []; }
 const jaMonth = m => m ? Number(m.slice(0, 4)) + '年' + Number(m.slice(5, 7)) + '月' : '';
@@ -206,10 +207,10 @@ function openCondDoc(ctx, offerId) {
   ctx.call('family/enrollment/document', { offerId, guardianFamilyName: d.guardianFamilyName, guardianGivenName: d.guardianGivenName, familyName: d[sk('familyName', i)], givenName: d[sk('givenName', i)], grade: d[sk('grade', i)] }).then(r => {
     if (!r.ok) throw new Error(r.error.message);
     if (!view.isConnected) return;
-    const f = document.createElement('iframe'); f.title = '個別受講条件書'; f.srcdoc = r.html;
-    // 書面は A4 の幅なので、スマホでは画面の幅に縮めて見せる（新しいタブのときと同じ見え方）
-    f.addEventListener('load', () => { const el = f.contentDocument && f.contentDocument.documentElement; if (el && el.scrollWidth > f.clientWidth) el.style.zoom = String(f.clientWidth / el.scrollWidth); });
-    view.querySelector('.doc-view-msg').replaceWith(f);
+    // 書面は A4 の幅なので、スマホでは画面の幅に縮めて見せる（zoom は iPhone で文字が重なるので、iframe ごと縮める。agreement-document.js）
+    const wrap = document.createElement('div'); wrap.className = 'doc-fit';
+    const f = document.createElement('iframe'); f.title = '個別受講条件書'; fitDocFrame(f, wrap); f.srcdoc = r.html; wrap.append(f);
+    view.querySelector('.doc-view-msg').replaceWith(wrap);
   }).catch(e => msg(e.message || '通信できませんでした。もう一度お試しください。'));
 }
 export function enrollClick(ctx, a, b) {

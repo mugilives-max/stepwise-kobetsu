@@ -1383,5 +1383,8 @@ body.focus .post-slot { display: none; }
 .doc-overlay { position: fixed; inset: 0; z-index: 1000; background: var(--white); display: flex; flex-direction: column; }
 .doc-ov-bar { display: flex; justify-content: flex-end; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--white); }
 .doc-ov-close { min-width: 5em; }
-.doc-ov-frame { flex: 1; width: 100%; border: 0; background: var(--white); }
+.doc-ov-frame { display: block; border: 0; background: var(--white); }
 html.doc-ov-open, html.doc-ov-open body { overflow: hidden; }
+/* 書面を縮めて見せる箱（agreement-document.js の fitDocFrame）。中の iframe はスクロールせず、この箱がスクロールする */
+.doc-fit { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; background: var(--white); }
+.doc-fit iframe { display: block; border: 0; }
