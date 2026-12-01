@@ -239,7 +239,7 @@ test('the note to parents (comment) on a plan line goes into the notice under th
   await h.ok('family/invite/accept', { token: h.linkFrom((await h.ok('admin/families/invite', { auth, id: fam.id }), h.mails().at(-1))), password: 'family password 1' });
   await h.ok('billing/plans/save', { auth, studentId: kid.id, subject: '理科・社会', kind: '通常', startDate: '2026-10-01', endDate: '2026-10-31', count: 4, minutes: 90, fee: 4500, comment: '実践問題に取り組み、必要に応じて応用問題の解説も含むため' });
   await h.ok('billing/plans/save', { auth, studentId: kid.id, subject: '数学', kind: '通常', startDate: '2026-10-01', endDate: '2026-10-31', count: 4, minutes: 90, fee: 4500 });
-  const want = /・理科・社会　4回（1回90分・4,500円）\n　実践問題に取り組み、必要に応じて応用問題の解説も含むため\n・数学　4回（1回90分・4,500円）\n\n予定の合計/;
+  const want = /・理科・社会　4回（1回90分・4,500円）\n　【備考】実践問題に取り組み、必要に応じて応用問題の解説も含むため\n・数学　4回（1回90分・4,500円）\n\n予定の合計/;
   assert.match((await h.ok('billing/plans/sendPreview', { auth, familyId: fam.id })).text, want);
   await h.ok('billing/plans/send', { auth, familyId: fam.id });
   assert.match(h.mails().at(-1).body, want);

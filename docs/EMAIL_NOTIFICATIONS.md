@@ -41,7 +41,7 @@
 | 個別受講条件書の控え | 同意したとき：保護者ページ `family/conditions/agree`、教室が記録 `admin/conditions/record` | ROUTES（記録） | 同意済みの行だけ。入塾の申込み・契約の更新では送らない |
 | 特別単価のご提案 | `admin/specials/propose`（`specials.mjs`） | ROUTES | — |
 | 特別単価合意書の控え | 承認したとき：`family/specials/agree`、`admin/specials/record` | ROUTES（記録） | 承認済みの行だけ |
-| （月）の授業内容・回数・料金をご確認ください（受講計画書） | 受講計画の下書きを送る `billing/plans/send`（`billing.mjs`） | ROUTES | 選んだ下書きを家族に 1 通。行の「保護者への説明」があれば、その行の下に添える（2026-12-01） |
+| （月）の授業内容・回数・料金をご確認ください（受講計画書） | 受講計画の下書きを送る `billing/plans/send`（`billing.mjs`） | ROUTES | 選んだ下書きを家族に 1 通。行の「保護者への説明」があれば、その行の下に【備考】として添える（2026-12-01） |
 | （月）受講計画書の確認のお願い（再案内） | `billing/plans/remind` | ROUTES | 同じ家族に 1 日 1 回まで |
 | 受講計画書の控え | 承認したとき：保護者ページ `family/plans/decide`、教室が記録 `billing/plans/consent`、MCP `mcp/plans/consent`（`billing/plans/consentGroup` を通る） | ROUTES（consent）／MCP の dry_run | 承認だけ。見送りでは送らない |
 | 授業の日程の承認のお願い | 確認待ちにする `schedule/lessons/ask`、作るときに確認をお願いする `schedule/lessons/create`、案内のやり直し `schedule/lessons/renotify`、MCP `mcp/notices/send`（`notifySchedule`） | ROUTES／MCP の `mcp/notices/preview` の confirm | 生徒ごとに 1 通。下書き・調整中のまま見せるとき、作ってすぐ確定するときは送らない。やり直しは連絡方法が「メール」のときだけ。体験生は確定するだけで送らない |
