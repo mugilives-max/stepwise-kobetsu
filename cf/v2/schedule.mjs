@@ -769,7 +769,9 @@ export const scheduleRoutes = {
       if (moved || n.staffId !== l.staffId || n.deliveryMode !== l.deliveryMode) await checkConflicts(c, [{ ...n, studentId: l.studentId }], { force: !!b.force, exceptId: l.id });
       const patch = { date: n.date, start: n.start, minutes: n.minutes, subject: n.subject, kind: n.kind, deliveryMode: n.deliveryMode, staffId: n.staffId };
       if (b.note !== undefined) patch.note = String(b.note).slice(0, 1000);
-      const next = await setLesson(c, l, patch);
+      let next = await setLesson(c, l, patch);
+      // 塾のカレンダーに予定があれば、その予定も直す（2026-12-01 本人「カレンダーも直して」。過去の予定を実際の時刻に合わせる。予定の無い授業には作らない）
+      if (l.calendarEventId && !isCalMarker(l.calendarEventId) && (moved || n.subject !== l.subject || n.deliveryMode !== l.deliveryMode)) next = await setLesson(c, next, { calendarEventId: await calendarEffect(c, 'patch', next, fullName(await studentRow(c, l.studentId))) });
       await audit(c, 'lessonUpdateDone', l.id, { before: { date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind, deliveryMode: l.deliveryMode, staffId: l.staffId } });
       return { lesson: lessonView(next), backToAdjusting: false };
     }

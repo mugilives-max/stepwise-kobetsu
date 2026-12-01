@@ -64,3 +64,29 @@ test('作成を断られた（書き戻しが無い）予定は「失敗」に�
   assert.match(last.error, /予定 ID が返りませんでした/);
 });
 
+
+// 2026-12-01 本人「カレンダーも直して」: 実施済みの授業の時刻を直したら、塾のカレンダーの予定も直す（予定の無い授業には作らない）
+test('実施済みの授業の時刻を直すと、カレンダーの予定も直す', async () => {
+  const { h, auth, lesson, deliverEffects, pending } = await world();
+  await h.ok('schedule/lessons/create', { ...lesson, date: '2026-10-09' });
+  let l = h.rows('select * from lessons')[0];
+  await h.ok('schedule/lessons/decide', { auth, id: l.id, version: l.version });
+  await deliverEffects(GAS, h.env.DB2, pending(), fakeGas());
+  h.clock = Date.parse('2026-10-10T12:00:00+09:00');
+  await h.ok('staff/me', { auth }); // 日付を過ぎた確定の授業は実施済みになる
+  l = h.rows('select * from lessons')[0];
+  assert.equal(l.status, 'done');
+  const before = h.rows("select count(*) n from effects where kind = 'calendarPatch'")[0].n;
+  await h.ok('schedule/lessons/update', { auth, id: l.id, version: l.version, start: '19:00' });
+  const p = h.rows("select payload from effects where kind = 'calendarPatch'");
+  assert.equal(p.length, before + 1, '予定を直す頼みが 1 つ');
+  const item = JSON.parse(p.at(-1).payload);
+  assert.equal(item.marker, l.calendarEventId);
+  assert.equal(item.body.start.dateTime, '2026-10-09T10:00:00.000Z');
+  // 予定の無い実施済みの授業は、直してもカレンダーに作らない
+  h.db2._sqlite.prepare("update lessons set calendarEventId = '' where id = ?").run(l.id);
+  l = h.rows('select * from lessons')[0];
+  const n = h.rows("select count(*) n from effects where kind like 'calendar%'")[0].n;
+  await h.ok('schedule/lessons/update', { auth, id: l.id, version: l.version, start: '18:30' });
+  assert.equal(h.rows("select count(*) n from effects where kind like 'calendar%'")[0].n, n);
+});
