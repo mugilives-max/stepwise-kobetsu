@@ -17,10 +17,10 @@ import { requireFamily } from './family.mjs';
 import { requireStaff } from './staff.mjs';
 import { storeMessage } from './line-inbox.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
-import { recordEffects } from './effects.mjs';
+import { recordEffects, deliverEffects } from './effects.mjs';
 import { isLive } from './accounts.mjs';
 import { sha256Hex } from './util.mjs';
-import { FAMILY_URL } from './schedule.mjs';
+import { FAMILY_URL, staffNotice } from './schedule.mjs';
 
 const CODE_MINUTES = 30;
 const enc = new TextEncoder();
@@ -82,6 +82,21 @@ async function claimUrl(c, row) {
 export const welcomeText = url => `ステップワイズ個別指導です。友だち追加ありがとうございます。\n\n在籍中の保護者の方は、下のリンクから保護者ページにログインしてください。この LINE に、授業の日程や前日のお知らせ、請求のお知らせが届くようになります（この LINE 専用のリンクです。${CLAIM_DAYS} 日間有効）。\n${url}\n\n体験・ご相談の方は、このトークでお気軽にご連絡ください。`;
 const againText = url => `保護者ページにログインするリンクです（この LINE 専用。${CLAIM_DAYS} 日間有効）。\n${url}`;
 
+// 代表への知らせ（2026-12-01 本人「友だち追加したタイミングとかでこちらに通知が届くとありがたい。公式ラインのアプリだと相手からメッセージが届くまでトーク画面って表示されないから気付きづらい」）。
+// 友だち追加・グループへの招待・家族とつながった・ブロック（友だち解除）を、教室管理者にメールで 1 通ずつ知らせる
+const nameOf = r => (r && r.displayName) || '名前なし';
+async function familyLabel(c, familyId) { const f = await c.db.prepare(`select ${CONTRACTOR('f')} label from families f where f.id = ?`).bind(familyId).first(); return f ? String(f.label || '') : ''; }
+// つながった家族に「LINE がつながってから」の請求の依頼が待っていれば、その一言（cf/v2/clerk.mjs の waitLine）
+async function waitingInvoices(c, familyId) {
+  const rows = (await c.db.prepare("select title, action from clerkWork where status = 'open' and action <> ''").all()).results
+    .filter(w => { try { const a = JSON.parse(w.action); return a && a.type === 'confirmInvoice' && a.waitLine && a.familyId === familyId; } catch { return false; } });
+  return rows.length ? `\n事務員に頼んでいる「${rows.map(w => w.title).join('」「')}」は、次の朝 7:00 に事務員が確定し、LINE でお知らせします。` : '';
+}
+async function noticeLinked(c, row, familyId, how) {
+  const fam = await familyLabel(c, familyId);
+  await staffNotice(c, `【LINE】${nameOf(row)}さんがつながりました`, `${row.kind === 'group' ? 'グループ' : '公式 LINE の友だち'}「${nameOf(row)}」が、${fam ? fam + 'さんの家族' : '家族'}とつながりました（${how}）。これから塾のお知らせがこの LINE に届きます。${await waitingInvoices(c, familyId)}`);
+}
+
 async function onEvent(c, ev) {
   const src = ev.source || {}, kind = src.type === 'group' ? 'group' : src.type === 'user' ? 'user' : '';
   const lineId = kind === 'group' ? src.groupId : src.userId;
@@ -93,11 +108,21 @@ async function onEvent(c, ev) {
     if (!row.displayName) { const n = await profileName(c.env, kind, lineId); if (n) await c.db.prepare('update lineContacts set displayName = ?, updatedAt = ? where id = ?').bind(n, now, row.id).run(); } // 代表が名前を見て家族とつなぐ（admin/line/link）
     if (kind === 'group') await reply(c.env, ev.replyToken, GREET_GROUP); // グループに招かれたときだけ案内（あいさつメッセージはグループには出ない）
     else if (followLink(c.env)) { const cur = await c.db.prepare('select * from lineContacts where id = ?').bind(row.id).first(); if (cur.status !== 'linked') await reply(c.env, ev.replyToken, welcomeText(await claimUrl(c, cur))); } // 専用リンクつきのあいさつ（1 通。Reply は通数に数えない）
+    const cur = await c.db.prepare('select * from lineContacts where id = ?').bind(row.id).first();
+    const fam = cur.familyId ? await familyLabel(c, cur.familyId) : '';
+    await staffNotice(c, kind === 'group' ? `【LINE】グループに招かれました：${nameOf(cur)}` : `【LINE】友だち追加：${nameOf(cur)}さん`,
+      (kind === 'group' ? `公式 LINE が、グループ「${nameOf(cur)}」に招かれました。` : `「${nameOf(cur)}」さんが公式 LINE を友だち追加しました。`)
+      + (cur.status === 'linked' ? `${fam ? fam + 'さんの家族' : '家族'}とつながっています。`
+        : cur.familyId ? `前に${fam ? fam + 'さんの家族' : '家族'}とつながっていた LINE です。管理画面の契約者の「LINE」でつなぎ直せます。`
+        : kind === 'user' && followLink(c.env) ? '保護者ページにログインするリンクを返事で送りました。保護者がログインすると家族とつながり、もう一度お知らせします。体験・相談の方なら、そのままトークでやり取りできます。急ぐときは、管理画面の契約者の「LINE」から、つなぐ家族を選べます。'
+        : 'まだ家族とつながっていません。管理画面の契約者の「LINE」から、つなぐ家族を選べます。'));
     return ev.type;
   }
   if (ev.type === 'unfollow' || ev.type === 'leave') {
+    const before = await c.db.prepare('select * from lineContacts where lineId = ?').bind(lineId).first();
     await c.db.prepare("update lineContacts set status = 'left', updatedAt = ? where lineId = ?").bind(now, lineId).run();
     await audit(c, 'lineLeft', lineId.slice(0, 8), { kind });
+    if (before && before.status !== 'left') { const fam = before.familyId ? await familyLabel(c, before.familyId) : ''; await staffNotice(c, kind === 'group' ? `【LINE】グループから外れました：${nameOf(before)}` : `【LINE】ブロック・友だち解除：${nameOf(before)}さん`, `${kind === 'group' ? `公式 LINE がグループ「${nameOf(before)}」から外れました。` : `「${nameOf(before)}」さんが公式 LINE をブロックしたか、友だちから外しました。`}${before.status === 'linked' ? `${fam ? fam + 'さんの家族' : '家族'}へのお知らせは、この LINE には届かなくなります（ほかに LINE が無ければメールで届きます）。` : ''}`); }
     return ev.type;
   }
   if (ev.type !== 'message' || !ev.message) return 'skip';
@@ -126,6 +151,7 @@ async function onEvent(c, ev) {
   c.actor = { kind: 'line', id: row.id };
   await audit(c, 'lineLinked', fam.id, { kind, contact: row.id });
   await reply(c.env, ev.replyToken, kind === 'group' ? LINKED_GROUP : LINKED_USER);
+  await noticeLinked(c, { ...row, displayName: name }, fam.id, '保護者ページの番号で');
   return 'linked';
 }
 
@@ -142,6 +168,14 @@ export async function handleLineWebhook(request, env, ctx) {
   const out = [];
   for (const ev of Array.isArray(body.events) ? body.events.slice(0, 50) : []) {
     try { out.push(await onEvent(c, ev)); } catch (e) { console.error('line event', e && e.stack || e); out.push('error'); }
+  }
+  // 代表への知らせ（staffNotice のメール）を送る。応答は待たせない
+  if (c.effects.length) {
+    try {
+      const queued = await recordEffects(env.DB2, c.effects, c.now);
+      const finish = deliverEffects(env, env.DB2, queued, fetch, c.now).catch(e => console.error('line notice', e && e.stack || e));
+      if (ctx && ctx.waitUntil) ctx.waitUntil(finish); else await finish;
+    } catch (e) { console.error('line notice', e && e.stack || e); }
   }
   return json(200, { ok: true, handled: out }); // LINE の「検証」ボタン（events が空）にも 200
 }
@@ -187,6 +221,7 @@ export const lineRoutes = {
       c.db.prepare("update lineClaims set usedAt = ?, familyId = ? where contactId = ? and usedAt = ''").bind(now, me.id, row.id),
     ]);
     await audit(c, 'lineLinked', me.id, { kind: row.kind, contact: row.id, by: 'claim' });
+    if (fresh) await noticeLinked(c, { ...row, displayName: name }, me.id, '保護者ページのリンクから');
     if (fresh) { const queued = await recordEffects(c.db, [{ kind: 'line', to: [row.lineId], names: [name], familyId: me.id, text: LINKED_USER, notice: null, audience: 'family', held: !(await isLive(c)) }], c.now); c.queued = (c.queued || []).concat(queued); }
     return { displayName: name };
   },
