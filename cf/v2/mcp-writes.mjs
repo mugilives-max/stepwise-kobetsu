@@ -31,7 +31,7 @@ import { fail, audit, newId, iso, sha256Hex, selectIn, CONTRACTOR } from './util
 import { requireStaff } from './staff.mjs';
 import { recordEffects } from './effects.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
-import { assertFirmPairs, scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, askText, FAMILY_URL, overPlanWarnings, MOVED_SUBJECT, movedText } from './schedule.mjs';
+import { assertFirmPairs, scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, askText, FAMILY_URL, overPlanWarnings, MOVED_SUBJECT, movedText, isCalMarker } from './schedule.mjs';
 import { gradesRoutes, scoreFields } from './grades.mjs';
 import { extrasFor } from './plan-extra.mjs';
 import { studentHubRoutes } from './student-hub.mjs';
@@ -374,13 +374,13 @@ export const mcpWriteRoutes = {
     // メールは確定した授業の日時が変わるときだけ。調整中・確認待ちはページの表示が変わるだけ（確認待ちは日時を変えると調整中に戻る）
     const mail = moved && l.status === 'decided' && !!s.familyEmail && s.familyStatus === 'active' && !s.familyTestOnly && !s.testOnly;
     const fields = x => ({ date: x.date, start: x.start, minutes: x.minutes, subject: x.subject, kind: x.kind, deliveryMode: x.deliveryMode, staffId: x.staffId });
-    const calendar = l.status === 'decided' && (moved || n.subject !== l.subject || n.deliveryMode !== l.deliveryMode) ? 'patch' : 'none';
+    const calendar = (l.status === 'decided' || (done && l.calendarEventId && !isCalMarker(l.calendarEventId))) && (moved || n.subject !== l.subject || n.deliveryMode !== l.deliveryMode) ? 'patch' : 'none';
     const preview = { lessonId: l.id, student: studentLabel(s), before: fields(l), after: fields(n), status: l.status, stage: stageOf(l),
       becomes: stageOf(l) === 'asking' && moved ? 'adjusting' : stageOf(l),
       effects: { mails: mail ? 1 : 0, to: mail ? maskEmail(s.familyEmail) : '', mail: mail ? { subject: '【ステップワイズ】' + MOVED_SUBJECT, body: movedText(fullName(s), l, n) } : null, calendar, cancelFee: 'none' } };
     const confirm = hash({ ...preview, version: l.version }).slice(0, 32);
     if (b.dryRun === true) return { dryRun: true, ...preview, confirm, note: l.status === 'held' ? '下書き（未送信）の授業なので、メールもカレンダーも動きません'
-      : done ? '実施済みの授業の直しです。メールもカレンダーも動きません（請求・給与はこの内容で数えます）。確かめてから confirm を付けて実行してください'
+      : done ? `実施済みの授業の直しです。メールは送りません。${calendar === 'patch' ? '塾のカレンダーの予定も直します。' : ''}請求・給与はこの内容で数えます。確かめてから confirm を付けて実行してください`
       : l.status === 'decided' ? (moved ? '確定した授業なので、保護者に日時の変更のお知らせが届き、カレンダーも動きます。確かめてから confirm を付けて実行してください' : '確定した授業です。メールは送りません（日時が変わるときだけ）。確かめてから confirm を付けて実行してください')
       : stageOf(l) === 'asking' ? '確認待ちの授業です。日時を変えると調整中に戻り（締め切りを外す）、保護者ページの表示が変わります（メールなし）。もう一度確認をお願いするときは notices/send。confirm を付けて実行してください'
       : '調整中の授業です。保護者ページの表示が変わります（メールなし）。confirm を付けて実行してください' };
