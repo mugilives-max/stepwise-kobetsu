@@ -84,3 +84,21 @@ test('invoice: if the amount changed after delegating, the clerk does not confir
   assert.match(r.work.result, /3,200円）から 6,400円 に変わった/);
   assert.equal(h.rows("select * from invoices where familyId = ?", kid.familyId).length, 0, '確定していない');
 });
+
+// 2026-12-01 本人「連携が完了したら確定してお知らせをしましょう」: LINE がつながってから確定する依頼
+test('invoice with waitLine: the clerk waits until the family is linked on LINE, then confirms', async () => {
+  const { h, auth, kid, lesson, clerk } = await world();
+  h.env.LINE_CHANNEL_SECRET = 's'.repeat(32); h.env.LINE_CHANNEL_ACCESS_TOKEN = 't'.repeat(40);
+  const l1 = await lesson('2026-09-08');
+  h.clock = at('2026-09-20T12:00:00');
+  const cur = h.rows('select * from lessons where id = ?', l1.id)[0]; if (cur.status !== 'done') await h.ok('schedule/lessons/done', { auth, id: cur.id, version: cur.version });
+  const w = (await h.ok('billing/confirm/delegate', { auth, familyId: kid.familyId, month: '2026-09', expectedTotal: 3200, waitLine: true })).work;
+  assert.equal(w.action.waitLine, true);
+  assert.match(w.title, /LINE がつながってから/);
+  h.clock = at('2026-10-01T07:00:00');
+  assert.equal((await clerk('mcp/clerk/work/confirmInvoice', { id: w.id })).error.code, 'waitLine', 'つながるまで待つ（依頼はそのまま）');
+  assert.equal(h.rows('select status from clerkWork where id = ?', w.id)[0].status, 'open');
+  h.db2._sqlite.prepare("insert into lineContacts (id, kind, lineId, familyId, displayName, status, linkedAt, createdAt, updatedAt) values ('lc_1', 'user', 'U1', ?, '架空 保護者', 'linked', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')").run(kid.familyId);
+  const r = await clerk('mcp/clerk/work/confirmInvoice', { id: w.id });
+  assert.deepEqual([r.confirmed, r.work.status], [true, 'done'], JSON.stringify(r));
+});
