@@ -264,6 +264,41 @@ async function sendPlanCopyGroup(c, ids) {
   const m = await copyMail(c.db, fileId);
   await familyNotice(c, s.id, PLAN_COPY_SUBJECT, planCopyGroupText(fullName(s), lines, m.place), 'contracts', null, m.extra);
 }
+// 保護者ページでの承認・見送り（回数を減らして承認・0回で見送り）。確かめる・書く・知らせるを分け、まとめて承認するときは全部確かめてから書く
+async function checkFamilyDecide(c, me, b) {
+  const l = await getLine(c, b.id);
+  if (!(await familyStudentIds(c, me.id)).includes(l.studentId) || l.status === 'draft') fail('notFound', '計画が見つかりません', 404);
+  sameVersion(l, b);
+  if (l.status !== 'proposed') fail('closed', 'この計画はもう承認・見送りが済んでいます', 409);
+  const count = Number(b.approvedCount), min = await minCountFor(c, l);
+  if (!Number.isInteger(count) || count < 0 || count > l.count) fail('badCount', `回数は0〜${l.count}回で選んでください`);
+  if (count < min) fail('badCount', `すでに決まっている授業が${min}回あるため、${min}回より少なくはできません。教室にご相談ください`);
+  // 共通規約の今の版に同意していなければ、承認できない（統合3 D07。見送りは同意がなくてもよい）
+  const terms = await familyTerms(c.db, me);
+  if (count > 0 && terms.needs) fail('needTerms', '共通規約への同意が必要です。「お支払い」の画面で規約を確かめて、同意してから承認してください', 409);
+  if (count > 0 && await familyNeedsConditions(c.db, me.id)) fail('needConditions', '個別受講条件書への同意が必要です。「お支払い」の画面で条件を確かめて、同意してから承認してください', 409);
+  const evidence = consentEvidence(c, b, me, me);
+  if (count > 0) await assertPriorConsent(c, l, evidence.consentedAt);
+  return { l, count, terms, evidence };
+}
+async function saveFamilyDecide(c, { l, count, terms, evidence }) {
+  const now = iso(c.now);
+  const saved = await c.db.prepare("update planLines set status = ?, approvedCount = ?, approvedAt = ?, approvedBy = 'family', approvedVia = '保護者ページ', consentDate = ?, termsVersion = ?, consenterName = ?, consentedAt = ?, recordedAt = ?, recordedByName = ?, updatedAt = ?, version = version + 1 where id = ? and version = ?")
+    .bind(count > 0 ? 'approved' : 'declined', count, now, todayJst(c.now), terms.agreed.version, evidence.consenterName, evidence.consentedAt, evidence.recordedAt, evidence.recordedByName, now, l.id, l.version).run();
+  // 本番の D1 は、planLines の履歴を書くトリガーの行も changes に数える（2026-10-29 検証環境で、承認は保存されたのに 409 になった）。id と版で 1 行に絞っているので、1 行以上なら書けている
+  if (!(saved.meta.changes >= 1)) fail('conflict', 'ほかの操作で内容が変わりました。画面を更新して確認してください', 409);
+  await audit(c, 'planDecide', l.id, { count });
+}
+// 代表への知らせは 1 通、控えは生徒・期間ごとに 1 通
+async function noticeFamilyDecide(c, xs) {
+  const names = {}; for (const x of xs) if (!names[x.l.studentId]) names[x.l.studentId] = fullName(await getStudent(c, x.l.studentId));
+  const who = [...new Set(xs.map(x => names[x.l.studentId]))].join('・');
+  const head = xs.every(x => x.count > 0) ? '承認' : xs.every(x => x.count === 0) ? '見送り' : '承認・見送り';
+  await staffNotice(c, `【計画の${head}】${who}さん`, xs.map(x => `${names[x.l.studentId]}さん ${x.l.subject}（${md(x.l.startDate)}〜${md(x.l.endDate)}）\n${x.count > 0 ? `${x.count}回で承認されました（お知らせは${x.l.count}回）` : '見送りになりました'}`).join('\n\n'));
+  const groups = new Map();
+  for (const x of xs.filter(x => x.count > 0)) { const k = x.l.studentId + '|' + x.l.startDate + '|' + x.l.endDate; (groups.get(k) || groups.set(k, []).get(k)).push(x.l.id); }
+  for (const ids of groups.values()) { if (ids.length === 1) await sendPlanCopy(c, ids[0]); else await sendPlanCopyGroup(c, ids); }
+}
 // LINE・電話・対面での承諾の記録。確かめる（checkConsent）と書く（saveConsent）を分ける（複数の行は、全部確かめてから書く）
 export async function checkConsent(c, me, l, b) {
   if (l.status === 'approved') fail('already', 'もう承認されています', 409);
@@ -652,28 +687,23 @@ export const billingRoutes = {
   // 承認（回数を減らして承認・0回で見送り）
   'family/plans/decide': async (c, b) => {
     const me = await requireFamily(c, b);
-    const l = await getLine(c, b.id);
-    if (!(await familyStudentIds(c, me.id)).includes(l.studentId) || l.status === 'draft') fail('notFound', '計画が見つかりません', 404);
-    sameVersion(l, b);
-    if (l.status !== 'proposed') fail('closed', 'この計画はもう承認・見送りが済んでいます', 409);
-    const count = Number(b.approvedCount), min = await minCountFor(c, l);
-    if (!Number.isInteger(count) || count < 0 || count > l.count) fail('badCount', `回数は0〜${l.count}回で選んでください`);
-    if (count < min) fail('badCount', `すでに決まっている授業が${min}回あるため、${min}回より少なくはできません。教室にご相談ください`);
-    // 共通規約の今の版に同意していなければ、承認できない（統合3 D07。見送りは同意がなくてもよい）
-    const terms = await familyTerms(c.db, me);
-    if (count > 0 && terms.needs) fail('needTerms', '共通規約への同意が必要です。「お支払い」の画面で規約を確かめて、同意してから承認してください', 409);
-    if (count > 0 && await familyNeedsConditions(c.db, me.id)) fail('needConditions', '個別受講条件書への同意が必要です。「お支払い」の画面で条件を確かめて、同意してから承認してください', 409);
-    const now = iso(c.now), evidence = consentEvidence(c, b, me, me);
-    if (count > 0) await assertPriorConsent(c, l, evidence.consentedAt);
-    const saved = await c.db.prepare("update planLines set status = ?, approvedCount = ?, approvedAt = ?, approvedBy = 'family', approvedVia = '保護者ページ', consentDate = ?, termsVersion = ?, consenterName = ?, consentedAt = ?, recordedAt = ?, recordedByName = ?, updatedAt = ?, version = version + 1 where id = ? and version = ?")
-      .bind(count > 0 ? 'approved' : 'declined', count, now, todayJst(c.now), terms.agreed.version, evidence.consenterName, evidence.consentedAt, evidence.recordedAt, evidence.recordedByName, now, l.id, l.version).run();
-    // 本番の D1 は、planLines の履歴を書くトリガーの行も changes に数える（2026-10-29 検証環境で、承認は保存されたのに 409 になった）。id と版で 1 行に絞っているので、1 行以上なら書けている
-    if (!(saved.meta.changes >= 1)) fail('conflict', 'ほかの操作で内容が変わりました。画面を更新して確認してください', 409);
-    const s = await getStudent(c, l.studentId);
-    await staffNotice(c, `【計画の${count > 0 ? '承認' : '見送り'}】${fullName(s)}さん`, `${fullName(s)}さん ${l.subject}（${md(l.startDate)}〜${md(l.endDate)}）\n${count > 0 ? `${count}回で承認されました（お知らせは${l.count}回）` : '見送りになりました'}`);
-    if (count > 0) await sendPlanCopy(c, l.id);
-    await audit(c, 'planDecide', l.id, { count });
-    return { line: lineView(await getLine(c, l.id)) };
+    const x = await checkFamilyDecide(c, me, b);
+    await saveFamilyDecide(c, x);
+    await noticeFamilyDecide(c, [x]);
+    return { line: lineView(await getLine(c, x.l.id)) };
+  },
+  // 月の計画をまとめて承認する（保護者ページの「この内容で承認する」。2026-12-01 本人「メールが各教科ごとに届いていました…かなり煩雑じゃないですか」）。
+  // 全部の行を確かめてから書き、代表への知らせは 1 通、控えは生徒・期間ごとに 1 通（書面も 1 つ）
+  'family/plans/decideMany': async (c, b) => {
+    const me = await requireFamily(c, b);
+    const items = Array.isArray(b.items) ? b.items : [];
+    if (!items.length || items.length > 30) fail('badInput', '承認する計画を選んでください');
+    if (new Set(items.map(i => String(i && i.id))).size !== items.length) fail('badInput', '同じ計画が重なっています');
+    const xs = []; for (const i of items) xs.push(await checkFamilyDecide(c, me, { ...b, id: i.id, version: i.version, approvedCount: i.approvedCount }));
+    for (const x of xs) await saveFamilyDecide(c, x);
+    await noticeFamilyDecide(c, xs);
+    const lines = []; for (const x of xs) lines.push(lineView(await getLine(c, x.l.id)));
+    return { lines };
   },
   // 先生が記録した承諾の確認: confirmed（内容を確認しました）/ inquiry（問い合わせ。一言が要る）
   'family/plans/ack': async (c, b) => {

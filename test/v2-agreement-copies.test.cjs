@@ -67,6 +67,30 @@ test('a copy is mailed for an approved special rate and an approved plan, but no
   assert.match(m[0].body, /国語・11\/1〜11\/30）を承認いただきました。ありがとうございます。\n\n承認：10月19日・電話・架空 保護者\n\n内容：\n・国語　4回/);
 });
 
+// 月の計画をまとめて承認すると、控えは 1 通・代表への知らせも 1 通（2026-12-01 本人「メールが各教科ごとに届いていました…かなり煩雑じゃないですか」）
+test('approving the month at once mails one copy for all the approved subjects and one notice to the owner', async () => {
+  const { h, auth, kid, parent, toParent } = await world();
+  const c1 = (await h.ok('admin/conditions/propose', { auth, studentId: kid.id, minutes: 90, fee: 4500, deliveryMode: 'in_person', studentContact: true, subjects: '数学', note: '', fromMonth: '2026-11' })).condition;
+  await h.ok('admin/conditions/record', { auth, id: c1.id, consenterName: '架空 保護者', consentedAt: '2026-10-19T20:00:00+09:00', via: 'LINE' });
+  const line = async subject => (await h.ok('billing/plans/save', { auth, studentId: kid.id, subject, kind: '通常', startDate: '2026-11-01', endDate: '2026-11-30', count: 4, minutes: 90, fee: 4500 })).line;
+  const a = await line('数学'), b = await line('英語'), d = await line('国語');
+  await h.ok('billing/plans/send', { auth, familyId: kid.familyId });
+  const cur = id => h.rows('select * from planLines where id = ?', id)[0];
+  // 1 行でも通らなければ、どれも書かない
+  const bad = await h.call('family/plans/decideMany', { consenterName: '架空 保護者', auth: parent, items: [{ id: a.id, version: cur(a.id).version, approvedCount: 4 }, { id: b.id, version: cur(b.id).version, approvedCount: 9 }] });
+  assert.equal(bad.error.code, 'badCount');
+  assert.equal(cur(a.id).status, 'proposed', '途中まで承認しない');
+  const n = h.mails().length;
+  const r = await h.ok('family/plans/decideMany', { consenterName: '架空 保護者', auth: parent, items: [a, b, d].map((l, i) => ({ id: l.id, version: cur(l.id).version, approvedCount: [4, 3, 0][i] })) });
+  assert.deepEqual(r.lines.map(l => l.status), ['approved', 'approved', 'declined']);
+  const m = toParent(n);
+  assert.equal(m.length, 1, '控えは 1 通');
+  assert.match(m[0].body, /受講計画書（11\/1〜11\/30）を承認いただきました。ありがとうございます。\n\n承認：10月20日・保護者ページ・架空 保護者\n\n内容：\n・数学　4回（1回90分・4,500円）\n・英語　3回（1回90分・4,500円）\n予定の合計：31,500円（税込）/);
+  const staff = h.mails().slice(n).filter(x => /【計画の/.test(x.subject));
+  assert.equal(staff.length, 1, '代表への知らせも 1 通');
+  assert.match(staff[0].subject, /【計画の承認・見送り】架空 一郎さん/);
+});
+
 // 書面そのものを付ける（2026-10-29 本人「その形で進めましょう」）。記録には書面の id だけ、送るときに中身を Apps Script に渡す
 test('the copy mail carries the agreed document; the relay receives its content; the wording says attached only after the switch', async () => {
   const { h, auth, kid, parent, toParent } = await world();
