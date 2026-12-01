@@ -506,22 +506,17 @@ app.addEventListener('submit', ev => {
       if (r.ok) { grades = null; showDone({ title: '成績票を送りました', lines: ['塾に届きました。ありがとうございます。'], href: '#learning/grades', label: '成績を見る' }); return; }
       if (r.error && !r.error.code) r.error.code = 'client';
     } else if (kind === 'plan-approve') {
-      // 月の計画をまとめて承認する（行ごとの回数は画面で選んだ値）。途中で失敗したら、そこまでの承認は済んでいる
+      // 月の計画をまとめて承認する（行ごとの回数は画面で選んだ値）。1 回の呼び出しで全部確かめてから書き、控えは 1 通（2026-12-01）
       const refs=JSON.parse(el.dataset.refs || '[]');
       const lines=refs.map(ref=>money.plans.find(l=>l.id===ref.id && l.version===ref.version)).filter(Boolean);
       if(lines.length!==refs.length){money=null;return say('表示後に内容が変わりました。もう一度ご確認ください','error');}
       if (!lines?.length) return;
       const zero = lines.filter(l => (planCounts[l.id] === undefined ? l.count : planCounts[l.id]) === 0);
       if (zero.length && !confirm(`${zero.map(l => l.subject).join('・')}を0回にします（この月はその授業を受けません）。よろしいですか？`)) return;
-      let okCount = 0;
-      for (const l of lines) {
-        const n = planCounts[l.id] === undefined ? l.count : planCounts[l.id];
-        r = await call('family/plans/decide', { id: l.id, version: l.version, approvedCount: n, consenterName: v.consenterName }, store.get());
-        if (!r.ok) break; okCount++; delete planCounts[l.id];
-      }
+      const items = lines.map(l => ({ id: l.id, version: l.version, approvedCount: planCounts[l.id] === undefined ? l.count : planCounts[l.id] }));
+      r = await call('family/plans/decideMany', { items, consenterName: v.consenterName }, store.get());
       money = null;
-      if (r.ok) { showDone({ title: `${monthLabel(el.dataset.month)}の受講計画書を承認しました`, lines: ['ありがとうございます。'], ...await nextAfterConsent() }); return; }
-      if (okCount) return say(`${okCount}件は承認できましたが、途中で止まりました: ${r.error.message}`, 'error');
+      if (r.ok) { lines.forEach(l => delete planCounts[l.id]); showDone({ title: `${monthLabel(el.dataset.month)}の受講計画書を承認しました`, lines: ['ありがとうございます。'], ...await nextAfterConsent() }); return; }
     } else if (kind === 'event') { r = await call('family/events/add', v, store.get()); if (r.ok) { sched = null; calData = {}; closeSheet(); showDone({ title: 'テスト・行事を知らせました', lines: ['塾に伝わりました。'], href: '#schedule', label: '予定を見る' }); return; } }
     if (!r) return;
     failed(r);

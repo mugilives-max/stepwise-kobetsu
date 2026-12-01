@@ -43,7 +43,7 @@
 | 特別単価合意書の控え | 承認したとき：`family/specials/agree`、`admin/specials/record` | ROUTES（記録） | 承認済みの行だけ |
 | （月）の授業内容・回数・料金をご確認ください（受講計画書） | 受講計画の下書きを送る `billing/plans/send`（`billing.mjs`） | ROUTES | 選んだ下書きを家族に 1 通。行の「保護者への説明」があれば、その行の下に【備考】として添える（2026-12-01） |
 | （月）受講計画書の確認のお願い（再案内） | `billing/plans/remind` | ROUTES | 同じ家族に 1 日 1 回まで |
-| 受講計画書の控え | 承認したとき：保護者ページ `family/plans/decide`、教室が記録 `billing/plans/consent`、MCP `mcp/plans/consent`（`billing/plans/consentGroup` を通る） | ROUTES（consent）／MCP の dry_run | 承認だけ。見送りでは送らない |
+| 受講計画書の控え | 承認したとき：保護者ページ `family/plans/decideMany`（月の分をまとめて。生徒・期間ごとに 1 通）・`family/plans/decide`、教室が記録 `billing/plans/consent`、MCP `mcp/plans/consent`（`billing/plans/consentGroup` を通る） | ROUTES（consent）／MCP の dry_run | 承認だけ。見送りでは送らない |
 | 授業の日程の承認のお願い | 確認待ちにする `schedule/lessons/ask`、作るときに確認をお願いする `schedule/lessons/create`、案内のやり直し `schedule/lessons/renotify`、MCP `mcp/notices/send`（`notifySchedule`） | ROUTES／MCP の `mcp/notices/preview` の confirm | 生徒ごとに 1 通。下書き・調整中のまま見せるとき、作ってすぐ確定するときは送らない。やり直しは連絡方法が「メール」のときだけ。体験生は確定するだけで送らない |
 | 授業の日時を変更しました | 授業を直す `schedule/lessons/update`、MCP `mcp/lessons/reschedule` | ROUTES／MCP の dry_run | 確定した授業の日時・長さが変わったときだけ。調整中・確認待ち・実施済みの直しでは送らない |
 | 授業を代わりの日時に行いました | 振替の記録 `schedule/lessons/swap` | ROUTES | 確定した授業だけ |
@@ -75,7 +75,7 @@
 |---|---|---|---|
 | 【日程の確認】（生徒）さん | 保護者が日程を承認する `family/lessons/agree` | 保護者の操作 | 生徒ごとに 1 通 |
 | 【日時の変更のお願い】【お休みの連絡】【開始を遅らせたい】【キャンセル】（生徒）さん | 保護者・生徒の連絡 `family/lessons/request`・`student/lessons/request`（`schedule.mjs` の `lessonRequest`） | 保護者・生徒の操作 | 同じ連絡の重ね押しでは送らない |
-| 【計画の承認】／【計画の見送り】（生徒）さん | 保護者が受講計画に答える `family/plans/decide` | 保護者の操作 | — |
+| 【計画の承認】／【計画の見送り】／【計画の承認・見送り】（生徒）さん | 保護者が受講計画に答える `family/plans/decideMany`（まとめて 1 通）・`family/plans/decide` | 保護者の操作 | — |
 | 【計画の問い合わせ】（生徒）さん | 教室が記録した承認に保護者が問い合わせる `family/plans/ack` | 保護者の操作 | 問い合わせのときだけ |
 | 【振込の連絡】（家族） | 保護者の「振り込みました」 `family/invoices/report` | 保護者の操作 | — |
 | 【キャンセル料の申請】（生徒）さん | 保護者の減額・免除の申請 `family/fees/relief` | 保護者の操作 | — |
