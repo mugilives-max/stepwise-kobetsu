@@ -13,6 +13,8 @@ async function world({ open = true } = {}) {
   await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '青木', givenName: '一郎', grade: '中3', baseRate30: 1500 });
   const fauth = (await h.ok('family/invite/accept', { token: h.linkFrom((await h.ok('admin/families/invite', { auth, id: fam.id }), h.mails().at(-1))), password: 'family password 1' })).auth;
   const sent = [];
+  // 代表あての LINE の知らせ（友だち追加・つながった・ブロック）は、保護者へのメールの数に入れない（最後のテストで確かめる）
+  const allMails = h.mails; h.allMails = allMails; h.mails = () => allMails().filter(m => !(m.audience === 'staff' && /【LINE】/.test(m.subject || '')));
   globalThis.fetch = async (url, init = {}) => {
     sent.push({ url: String(url), body: init.body ? JSON.parse(init.body) : null });
     if (String(url).includes('/profile/')) return new Response(JSON.stringify({ displayName: '青木 花子' }));
@@ -470,4 +472,31 @@ test('rich menu: the owner publishes 3 shortcut buttons to the family page, sets
   assert.deepEqual(richMenuBody().areas.map(a => a.action.uri), ['https://www.stepwise-education.jp/family/#schedule?do=late', 'https://www.stepwise-education.jp/family/#schedule?do=change', 'https://www.stepwise-education.jp/family/']);
   delete h.env.LINE_CHANNEL_ACCESS_TOKEN;
   assert.equal((await h.call('admin/line/richmenu', { auth })).error.code, 'notReady');
+});
+
+// 2026-12-01 本人「友だち追加したタイミングとかでこちらに通知が届くとありがたい」: 友だち追加・つながった・ブロックを教室管理者にメールで知らせる
+test('the owner gets a mail when someone follows, links (with the waiting invoice), or blocks', async () => {
+  const { h, fam, fauth, sent, hook } = await world({ open: false });
+  h.env.LINE_FOLLOW_LINK = '1';
+  const staffMails = () => h.allMails().filter(m => m.audience === 'staff' && /【LINE】/.test(m.subject));
+  await hook([{ type: 'follow', replyToken: 'r1', source: { type: 'user', userId: 'U6' } }]);
+  let m = staffMails().at(-1);
+  assert.match(m.subject, /友だち追加：青木 花子さん/);
+  assert.match(m.body, /ログインするリンクを返事で送りました/);
+  // 「LINE がつながってから」の請求の依頼が待っていれば、そのことも添える
+  h.db2._sqlite.prepare("insert into clerkWork (id, title, body, dueDate, action, createdBy, createdAt, updatedAt) values ('cw_x', '青木さんの 11月分の請求を確定（9,000円・LINE がつながってから）', '', '', ?, 'staff:x', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')")
+    .run(JSON.stringify({ type: 'confirmInvoice', familyId: fam.id, month: '2026-11', total: 9000, waitLine: true }));
+  const token = sent.filter(x => x.url.endsWith('/message/reply')).at(-1).body.messages[0].text.match(/#line-link=([0-9a-f]+)/)[1];
+  await h.ok('family/line/claim', { auth: fauth, token });
+  m = staffMails().at(-1);
+  assert.match(m.subject, /青木 花子さんがつながりました/);
+  assert.match(m.body, /青木.*さんの家族とつながりました（保護者ページのリンクから）/);
+  assert.match(m.body, /次の朝 7:00 に事務員が確定し/);
+  await hook([{ type: 'unfollow', source: { type: 'user', userId: 'U6' } }]);
+  m = staffMails().at(-1);
+  assert.match(m.subject, /ブロック・友だち解除：青木 花子さん/);
+  assert.match(m.body, /この LINE には届かなくなります/);
+  const n = staffMails().length;
+  await hook([{ type: 'unfollow', source: { type: 'user', userId: 'U6' } }]);
+  assert.equal(staffMails().length, n, '同じ知らせを 2 度出さない');
 });
