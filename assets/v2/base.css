@@ -1187,7 +1187,7 @@ body.page-home { background: #f6f3ec; }
 /* 選択肢・答え・話で答える（2026-11-29。答えは会話で、画面は見るだけ） */
 .ha-opts { margin: 0; padding-left: 1.4em; display: grid; gap: 2px; }
 .ha-opts li.star { font-weight: 700; }
-.ha-opts li.star::after { content: ' ★'; color: var(--ha-ai); }
+.ha-opts li.star > .ha-opt-l::after { content: ' ★'; color: var(--ha-ai); }
 .ha-ans { color: var(--ha-ai); font-weight: 700; }
 .ha-ans small { display: block; font-weight: 400; color: var(--ha-muted); }
 .ha-done { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--ha-muted); }
@@ -1445,3 +1445,4 @@ html.doc-ov-open, html.doc-ov-open body { overflow: hidden; }
 .cw-row .t .tag { margin-left: 8px; }
 .cw-row .d { color: var(--muted); white-space: pre-wrap; }
 .cw-add { margin-bottom: 18px; }
+.ha-opts .ha-does { display: block; white-space: pre-wrap; color: var(--muted, #666); font-size: 12px; font-weight: 400; margin-top: 2px; }

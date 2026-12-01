@@ -18,7 +18,7 @@ claude.ai の定時の事務員 ─OAuth(パスフレーズ)─► Workers "step
 | もの | 場所 | 備考 |
 |---|---|---|
 | MCP サーバーのコード | `C:\Users\mugir\dev\stepwise-mcp`、GitHub private `mugilives-max/stepwise-mcp` | `src/worker.ts` リモートの入口（OAuth・`/mcp`・`/clerk/mcp`）、`src/toolsV2.ts` 閲覧、`src/toolsV2Write.ts` 書き込み（`CLERK_WRITE_TOOLS`）、`src/toolsClerk.ts` 事務員の道具（実行記録・提出箱・ファイル・テスト）、`src/v2.ts` Worker への中継、`src/config.ts` 手元の設定と `scrub`、`src/stdio.ts` 手元の予備の入口 |
-| リモートの入口 | `https://stepwise-mcp.stepwise-edu.workers.dev/mcp`（全権）と `/clerk/mcp`（事務員） | Worker `stepwise-mcp`、KV binding `OAUTH_KV`（認可） |
+| リモートの入口 | `https://stepwise-mcp.stepwise-edu.workers.dev/mcp`（代表の席）と `/clerk/mcp`（事務員） | Worker `stepwise-mcp`、KV binding `OAUTH_KV`（認可） |
 | `stepwise-mcp` の設定 | Cloudflare の Worker の Secret | `STEPWISE_API_URL`、`STEPWISE_V2_KEY`（読み取り）、`STEPWISE_V2_WRITE_KEY`（書き込み）、`STEPWISE_V2_CLERK_KEY`（事務員）、`MCP_LOGIN_PASSWORD`。`wrangler.jsonc` には書かない（今の `wrangler.jsonc` のコメントは前の GAS の名前のまま） |
 | `stepwise-api` の鍵 | Worker の Secret（`cf/wrangler.jsonc` の Worker） | `V2_SERVICE_KEY`・`V2_SERVICE_WRITE_KEY`・`V2_CLERK_KEY`。範囲は `vars` の `V2_SERVICE_WRITE_SCOPE`（今は `all`） |
 | 手元の予備（stdio） | `stepwise-mcp\.env`（gitignore）→ `dist/stdio.js` | `STEPWISE_API_URL`・`STEPWISE_V2_KEY`・`STEPWISE_V2_WRITE_KEY`（任意）・`STEPWISE_CLIENT`。閲覧と書き込みのツールだけで、事務員の道具（`toolsClerk.ts`）は出ない。ふだんは使わない |
@@ -45,7 +45,7 @@ claude.ai の定時の事務員 ─OAuth(パスフレーズ)─► Workers "step
 
 - 認可は 1 年で切れる（`refreshTokenTTL`、2026-11-28 `c43ee9e`。前は既定の 30 日で、月に 1 度定時の実行が止まった）。access token は 8 時間で、refresh token で入れ替わる。
 - 同じ接続元で別の入口にサインインしても、前の認可は消さない（`revokeExistingGrants: false`、同じ日）。前は claude.ai の 2 つのコネクタの片方でサインインすると、もう片方の定時の実行が「サインインが必要」で止まっていた。
-- 会話には全権の「Stepwise」（`/mcp`）をつなぐ。「Stepwise 事務員」だけでは、確定・送るなどの道具は出ない（[CLERK.md](CLERK.md) 3-2-1）。
+- 会話には代表の席の「Stepwise」（`/mcp`）をつなぐ。「Stepwise 事務員」だけでは、確定・送るなどの道具は出ない（[CLERK.md](CLERK.md) 3-2-1）。
 
 ### Codex の接続・再接続
 
