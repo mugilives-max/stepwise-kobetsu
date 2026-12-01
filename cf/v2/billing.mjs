@@ -41,8 +41,8 @@ const lastDay = m => { const [y, mo] = m.split('-').map(Number); return new Date
 const periodNote = l => l.startDate.endsWith('-01') && l.endDate === lastDay(l.startDate.slice(0, 7)) ? '' : `（${Number(l.startDate.slice(5, 7))}/${Number(l.startDate.slice(8))}〜${Number(l.endDate.slice(5, 7))}/${Number(l.endDate.slice(8))}）`;
 export function planNoticeText(lines, names) {
   const by = new Map(); for (const l of lines) (by.get(l.studentId) || by.set(l.studentId, []).get(l.studentId)).push(l);
-  // 保護者への説明（行の comment。書面の「授業の内容」）があれば、その行の下に添える（2026-12-01 本人「連絡の時」に一言を添えたい。料金が変わる月の理由など）
-  const blocks = [...by].map(([sid, ls]) => `${names[sid]}さん\n` + ls.map(l => `・${l.subject}${l.kind && l.kind !== '通常' ? '（' + l.kind + '）' : ''}　${l.count}回（1回${l.minutes}分・${yen(l.fee)}）${periodNote(l)}${l.comment ? '\n　' + String(l.comment).trim().replace(/\s*\n\s*/g, '\n　') : ''}`).join('\n'));
+  // 保護者への説明（行の comment。書面の「授業の内容」）があれば、その行の下に【備考】として添える（2026-12-01 本人「連絡の時」に一言を添えたい。料金が変わる月の理由など。「【備考欄】って感じに」）
+  const blocks = [...by].map(([sid, ls]) => `${names[sid]}さん\n` + ls.map(l => `・${l.subject}${l.kind && l.kind !== '通常' ? '（' + l.kind + '）' : ''}　${l.count}回（1回${l.minutes}分・${yen(l.fee)}）${periodNote(l)}${l.comment ? '\n　【備考】' + String(l.comment).trim().replace(/\s*\n\s*/g, '\n　') : ''}`).join('\n'));
   return `${monthsOf(lines)}の授業の内容・回数・料金です。ご確認ください。\n\n${blocks.join('\n\n')}\n\n予定の合計：${yen(lines.reduce((n, l) => n + l.count * l.fee, 0))}（税込。請求額ではありません）\n\n内容がよければ、下のリンクから「承認する」を押してください。\n変更のご希望は、教室へご連絡ください。\n※ 既読だけでは承認になりません。承認のあとは控えを PDF で保存できます。`;
 }
 // ---- 見せ方 ----
