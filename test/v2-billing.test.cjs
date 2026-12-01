@@ -232,6 +232,19 @@ test('only the checked drafts are sent when ids are given; the rest stay drafts 
   void c;
 });
 
+test('the note to parents (comment) on a plan line goes into the notice under that line (2026-12-01)', async () => {
+  const h = await createV2(); const auth = await h.owner();
+  const fam = (await h.ok('admin/families/create', { auth, name: '架空家', email: 'parent@example.invalid' })).family;
+  const kid = (await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '架空', givenName: '一郎', baseRate30: 1500 })).student;
+  await h.ok('family/invite/accept', { token: h.linkFrom((await h.ok('admin/families/invite', { auth, id: fam.id }), h.mails().at(-1))), password: 'family password 1' });
+  await h.ok('billing/plans/save', { auth, studentId: kid.id, subject: '理科・社会', kind: '通常', startDate: '2026-10-01', endDate: '2026-10-31', count: 4, minutes: 90, fee: 4500, comment: '実践問題に取り組み、必要に応じて応用問題の解説も含むため' });
+  await h.ok('billing/plans/save', { auth, studentId: kid.id, subject: '数学', kind: '通常', startDate: '2026-10-01', endDate: '2026-10-31', count: 4, minutes: 90, fee: 4500 });
+  const want = /・理科・社会　4回（1回90分・4,500円）\n　実践問題に取り組み、必要に応じて応用問題の解説も含むため\n・数学　4回（1回90分・4,500円）\n\n予定の合計/;
+  assert.match((await h.ok('billing/plans/sendPreview', { auth, familyId: fam.id })).text, want);
+  await h.ok('billing/plans/send', { auth, familyId: fam.id });
+  assert.match(h.mails().at(-1).body, want);
+});
+
 test('an invoice document is stored when the month is confirmed and a receipt when paid; the family can open both', async () => {
   const h = await createV2(); const auth = await h.owner();
   const fam = (await h.ok('admin/families/create', { auth, name: '架空家', email: 'parent@example.invalid' })).family;
