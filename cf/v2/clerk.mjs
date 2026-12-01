@@ -11,6 +11,7 @@ import { requireStaff } from './staff.mjs';
 import { monthPreview, confirmInvoice } from './billing.mjs';
 import { mcpWriteRoutes } from './mcp-writes.mjs';
 import { settlePastLessons } from './schedule.mjs';
+import { lineRecipients } from './line-send.mjs';
 
 const MAX = 30, KEY = /^[A-Za-z0-9._:-]{1,80}$/;
 const text = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -86,8 +87,10 @@ async function delegateInvoice(c, me, b) {
   const open = (await c.db.prepare("select * from clerkWork where status = 'open' and action <> ''").all()).results.find(w => { const a = parseAction(w.action); return a && a.type === 'confirmInvoice' && a.familyId === familyId && a.month === month; });
   if (open) fail('alreadyAsked', 'この月の請求は、もう事務員に頼んでいます', 409);
   const name = String(f.guardianFamilyName || f.name || '');
-  return addWork(c, 'staff:' + me.id, { title: `${name}さんの ${Number(month.slice(5))}月分の請求を確定（${total.toLocaleString('ja-JP')}円）`, body: text(b.note, 2000), dueDate: text(b.dueDate, 10),
-    action: { type: 'confirmInvoice', familyId, month, total } });
+  // waitLine: 公式 LINE がつながってから確定する（お知らせを LINE で届けるため。2026-12-01 本人「連携が完了したら確定してお知らせをしましょう」）
+  const waitLine = b.waitLine === true;
+  return addWork(c, 'staff:' + me.id, { title: `${name}さんの ${Number(month.slice(5))}月分の請求を確定（${total.toLocaleString('ja-JP')}円${waitLine ? '・LINE がつながってから' : ''}）`, body: text(b.note, 2000), dueDate: text(b.dueDate, 10),
+    action: { type: 'confirmInvoice', familyId, month, total, ...(waitLine ? { waitLine: true } : {}) } });
 }
 // ---- 代表の答えで動く授業の操作（2026-12-01 本人「その形で作って」。事務員の権限を、代表の答えがある操作から広げる）----
 // 事務員がお願い（ask）の選択肢に操作（action）を付けて出す。書いたときにサーバーが中身を確かめ、授業の今の版（version）と「何が起きるか」（does）を固める。
@@ -288,6 +291,7 @@ export const clerkRoutes = {
     const today = new Date(c.now + 9 * 3600e3).toISOString().slice(0, 10);
     if (a.month >= today.slice(0, 7)) fail('tooEarly', `${Number(a.month.slice(5))}月が終わってから確定します（依頼はそのまま）`, 409);
     if (w.dueDate && w.dueDate > today) fail('tooEarly', `${w.dueDate} になってから確定します（依頼はそのまま）`, 409);
+    if (a.waitLine && !(await lineRecipients(c, a.familyId)).length) fail('waitLine', '公式 LINE がまだつながっていないので、確定せずに待ちます（依頼はそのまま。つながった次の朝に確定）', 409);
     const by = c.clerk ? 'clerk' : 'service';
     const p = await monthPreview(c, a.familyId, a.month);
     if (p.total !== Number(a.total)) {

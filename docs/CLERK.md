@@ -274,7 +274,7 @@
 - **置き場**：表 `clerkWork`（`cf/migrations-v2/0051_clerk_work.sql`。題・詳しく・期日・決まった形の仕事 action・open / done / returned / withdrawn・結果）。道は `cf/v2/clerk.mjs`。
 - **入れる**：代表が管理画面の「事務員から」の「事務員に頼む」（`clerk/work/add`）、または会話の AI が本人の言葉で `add_clerk_work`（`mcp/clerk/work/add`。事務員の鍵では通さない＝事務員は自分に仕事を足さない）。代表が入れた時点で承認済みの仕事。
 - **進める**：事務員は毎朝最初に `list_clerk_notes` の `work`（期日の早い順、期日なしは後）を上から読む。期日が先のものは、その日まで手を付けない。自分の道具でできる範囲だけ進め、済んだら `finish_clerk_work`（status=done、result に何をしたか）。道具が無い・3-1 の線の外・材料が足りないときは進めずに status=returned（result に理由と、代表にしてほしいこと。管理画面に「戻ってきた」で出る）。
-- **お金の仕事（決まった形だけ）**：今は請求の確定（action `{type:'confirmInvoice', familyId, month, total}`）だけ。代表が請求のページの「事務員に確定を頼む」（`billing/confirm/delegate`）で、その時の金額で固める（期限までに支払える期間は、そのとき代表が確かめる）。事務員は `confirm_invoice`（`mcp/clerk/work/confirmInvoice`）を呼ぶ。月が終わる前・期日の前は断られ（依頼はそのまま、次の朝に）、金額が頼んだときと違えば確定せず代表へ戻る。確定すると保護者に LINE かメールでお知らせが届き、請求の `confirmedBy` に `clerk:<依頼の ID>` が残る。文だけの「請求を確定して」では確定しない（2026-11-30 本人「今回のように事前に確認している場合はok…確認してないのに請求まで行うのは現時点ではNG」）。
+- **お金の仕事（決まった形だけ）**：今は請求の確定（action `{type:'confirmInvoice', familyId, month, total}`）だけ。代表が請求のページの「事務員に確定を頼む」（`billing/confirm/delegate`）で、その時の金額で固める（期限までに支払える期間は、そのとき代表が確かめる）。事務員は `confirm_invoice`（`mcp/clerk/work/confirmInvoice`）を呼ぶ。月が終わる前・期日の前は断られ（依頼はそのまま、次の朝に）、`waitLine` 付きの依頼（`billing/confirm/delegate` の `waitLine: true`。2026-12-01 本人「連携が完了したら確定してお知らせをしましょう」）は公式 LINE がつながるまで断られ（同じく次の朝に）、金額が頼んだときと違えば確定せず代表へ戻る。確定すると保護者に LINE かメールでお知らせが届き、請求の `confirmedBy` に `clerk:<依頼の ID>` が残る。文だけの「請求を確定して」では確定しない（2026-11-30 本人「今回のように事前に確認している場合はok…確認してないのに請求まで行うのは現時点ではNG」）。
 - **見せ方**：「事務員から」の「事務作業」のいちばん上に「事務員に頼む」の欄、その下に「頼んでいること」（戻ってきたものは理由つきで先頭）、さらに下に事務員からの「確認待ち」（5-2）。
 
 ### 5-2. 実行記録と確認待ち（前の「お願い」）
