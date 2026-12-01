@@ -10,7 +10,10 @@
 //                         保護者に控えのメールが 1 通届くので、dryRun で宛先（伏せ字）と本文を見せ、その confirm が要る。
 //                         決まり（授業前の承諾・提示日・回数など）で通らないときは、Worker の理由をそのまま返す。会話の AI だけ（事務員の鍵では通らない）
 //
-// 計画は補助（AGENTS.md）。ここは数えて見せるだけで、授業を止めたり、計画に自動で行を足したりしない。保護者に送るのは管理画面。承諾の記録は 3（会話の AI が本人の「はい」で）。
+//  4. mcp/plans/edit  … 下書きの説明（comment）と回数を直す・下書きを消す（メール 0）。会話の AI だけ
+//  5. mcp/plans/send  … 選んだ下書きを保護者に送る（billing/plans/send。家族に 1 通）。dryRun の confirm が要る。会話の AI だけ（2026-12-01）
+//
+// 計画は補助（AGENTS.md）。ここは数えて見せるだけで、授業を止めたり、計画に自動で行を足したりしない。保護者に送るのは本人の「はい」で（管理画面か 5）。承諾の記録は 3（会話の AI が本人の「はい」で）。
 import { fail, iso, audit, sha256Hex } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
@@ -234,6 +237,76 @@ export const planUsageRoutes = {
     const saved = (r.lines || [r.line]).map(l => ({ id: l.id, subject: l.subject, kind: kindOf(l.kind), status: l.status, approvedCount: l.approvedCount, fee: l.fee, consentedAt: l.consentedAt, approvedVia: l.approvedVia }));
     await audit(c, 'planConsentByAi', s.id, { lines: saved.length });
     const result = { requestId: b.requestId, student: preview.student, consent: preview.consent, lines: saved, total: preview.total, mails: willSend ? 1 : 0, to: preview.mail.to, at: iso(c.now) };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
+  // 下書きの行を直す・消す（会話の AI だけ。2026-12-01 本人「こういう操作もchromeがなくてもできるべき」→「整えて」）。
+  // 直すのは保護者への説明（comment。お知らせの【備考】と書面の「授業の内容」）と回数だけ。科目・種類・長さ・単価は draft_month_plan の update で（単価は Worker が決める）
+  'mcp/plans/edit': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    if (c.clerk) fail('clerk', '下書きを直す・消すのは会話で本人に確かめてから（定時の事務員はしません）', 403);
+    const l = await c.db.prepare('select * from planLines where id = ?').bind(String(b.lineId || '')).first();
+    if (!l) fail('notFound', '計画の行が見つかりません', 404);
+    const s = await studentWithFamily(c, l.studentId); checkScope(c, s);
+    if (l.status !== 'draft') fail('badStatus', 'お知らせ済み・承認済みの計画は直せません（管理画面で）', 409);
+    if (b.version !== undefined && Number(b.version) !== Number(l.version)) fail('conflict', 'ほかの操作で変わりました。get_month_plan で読み直してください', 409);
+    const remove = b.remove === true;
+    if (!remove && b.comment === undefined && b.count === undefined) fail('nothing', '直すもの（comment・count）か remove=true を選んでください');
+    const view = x => ({ id: l.id, subject: l.subject, kind: kindOf(l.kind), startDate: l.startDate, endDate: l.endDate, count: Number(x.count), minutes: Number(l.minutes), fee: Number(l.fee), amount: Number(x.count) * Number(l.fee), comment: x.comment || '' });
+    const after = remove ? null : { count: b.count === undefined ? l.count : Number(b.count), comment: b.comment === undefined ? l.comment : String(b.comment).trim() };
+    if (after && (!Number.isInteger(after.count) || after.count < 1 || after.count > 60)) fail('badCount', '回数は 1〜60 回');
+    if (after && after.comment.length > 500) fail('tooLong', '説明は 500 字まで');
+    const preview = { student: { id: s.id, name: fullName(s) }, before: view(l), after: after ? view(after) : null, action: remove ? 'remove' : 'update', mails: 0,
+      note: remove ? '下書きを消します（保護者には見えていない行。メールなし）' : '下書きのまま直します（メールなし）。説明はお知らせの文で行の下に【備考】として出て、書面では「授業の内容」になります' };
+    if (b.dryRun === true) return { dryRun: true, ...preview };
+    const req = await beginRequest(c, b.requestId, 'planEdit', { lineId: l.id, version: l.version, remove, after });
+    if (req.status === 'done') return { ...JSON.parse(req.result || '{}'), repeated: true };
+    try {
+      if (remove) await billingRoutes['billing/plans/delete'](c, { id: l.id, version: l.version });
+      else await billingRoutes['billing/plans/save'](c, { id: l.id, version: l.version, count: after.count, comment: after.comment });
+    } catch (e) { await finishRequest(c, b.requestId, 'failed', { error: e.code || 'error' }); throw e; }
+    await audit(c, remove ? 'planDeleteByAi' : 'planEditByAi', l.id, {});
+    const result = { requestId: b.requestId, ...preview, done: true, at: iso(c.now) };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
+  // 下書きを保護者に送る（管理画面の「お知らせする」と同じ billing/plans/send。家族に 1 通。LINE でつながっていれば LINE、なければメール）。
+  // 会話の AI だけ。dryRun で届け先と届く文を見せ、その confirm が要る
+  'mcp/plans/send': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    if (c.clerk) fail('clerk', '保護者に送るのは会話で本人に確かめてから（定時の事務員はしません）', 403);
+    const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
+    const ids = Array.isArray(b.lineIds) ? [...new Set(b.lineIds.map(String))].sort() : [];
+    if (!ids.length || ids.length > 30) fail('needLines', '送る計画の行の ID を 1〜30 件、lineIds で選んでください');
+    const sibs = (await c.db.prepare('select id from students where familyId = ?').bind(s.familyId).all()).results.map(r => r.id);
+    const rows = [];
+    for (const id of ids) {
+      const l = await c.db.prepare('select * from planLines where id = ?').bind(id).first();
+      if (!l) fail('notFound', `計画の行が見つかりません（${id}）`, 404);
+      if (!sibs.includes(l.studentId)) fail('otherFamily', `選んだ生徒の家族の計画ではありません（${id}）`, 409);
+      if (l.status !== 'draft') fail('badStatus', `下書きではありません（${l.subject}・${l.status}）。承認待ちにもう一度お願いするのは管理画面の「承認のお願いを送る」`, 409);
+      rows.push(l);
+    }
+    const left = (await c.db.prepare(`select id, studentId, subject, kind, startDate from planLines where status = 'draft' and studentId in (${sibs.map(() => '?').join(', ')})`).bind(...sibs).all()).results.filter(l => !ids.includes(l.id));
+    const p = await billingRoutes['billing/plans/sendPreview'](c, { familyId: s.familyId, ids });
+    const line = await lineRecipients(c, s.familyId);
+    const via = line.length ? lineLabel(line) : s.familyEmail ? 'メール（' + maskEmail(s.familyEmail) + '）' : '';
+    if (!via) fail('noRecipient', '届け先がありません（LINE もメールもない）', 409);
+    const preview = { family: s.familyLabel, via, subject: p.subject, text: p.text, lines: rows.map(l => ({ id: l.id, version: l.version, subject: l.subject, kind: kindOf(l.kind), startDate: l.startDate, count: Number(l.count), fee: Number(l.fee), comment: l.comment || '' })),
+      total: rows.reduce((n, l) => n + Number(l.count) * Number(l.fee), 0), becomes: 'proposed（承認待ち。保護者ページに出る）', mails: 1,
+      draftsLeft: left.map(l => ({ id: l.id, subject: l.subject, kind: kindOf(l.kind), startDate: l.startDate })) };
+    const confirm = sha256Hex(JSON.stringify(preview)).slice(0, 32);
+    if (b.dryRun === true) return { dryRun: true, ...preview, confirm,
+      note: `送ると ${rows.length} 行が承認待ちになり、${via}に 1 通届きます（本文は text）。${left.length ? `選んでいない下書きが ${left.length} 行あります（draftsLeft。送りません）。` : ''}確かめてから confirm を付けて実行してください` };
+    if (String(b.confirm || '') !== confirm) fail('needConfirm', '先に dryRun で確かめ、その confirm を付けて実行してください（何も変えていません）', 409);
+    const req = await beginRequest(c, b.requestId, 'planSend', { familyId: s.familyId, lines: rows.map(l => [l.id, l.version]) });
+    if (req.status === 'done') return { ...JSON.parse(req.result || '{}'), repeated: true };
+    let r;
+    try { r = await billingRoutes['billing/plans/send'](c, { familyId: s.familyId, ids }); } catch (e) { await finishRequest(c, b.requestId, 'failed', { error: e.code || 'error' }); throw e; }
+    await audit(c, 'planSendByAi', s.familyId, { lines: r.sent });
+    const result = { requestId: b.requestId, family: preview.family, via, sent: r.sent, total: preview.total, at: iso(c.now) };
     await finishRequest(c, b.requestId, 'done', result);
     return result;
   },

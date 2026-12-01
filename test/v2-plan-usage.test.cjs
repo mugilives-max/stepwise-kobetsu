@@ -177,3 +177,35 @@ test('students/plan: the read key gets counts, unit prices, plans with use, tota
   assert.equal(r.planTotal, 9000);
   assert.deepEqual(r.outside.map(l => [l.date, l.subject, l.reason]), [['2026-11-14', '理科', 'noPlan'], ['2026-11-24', '英語', 'overPlan']]);
 });
+
+// 下書きを直す・消す・送る（2026-12-01 本人「こういう操作もchromeがなくてもできるべき」→「整えて」）
+test('edit and send: the talking AI fixes the note, removes a stray draft, and sends only the chosen lines after a dry run; the clerk cannot', async () => {
+  const { h, kid, line, write, clerk } = await world();
+  line('英語', 4, { from: '2026-12-01', to: '2026-12-31' }); line('数学', 4, { from: '2026-12-01', to: '2026-12-31' }); line('国語', 2);
+  const rows = () => h.rows('select * from planLines where studentId = ? order by subject', kid.id);
+  const by = s => rows().find(l => l.subject === s);
+  // 直す: dryRun は何も変えない
+  const d = await write('mcp/plans/edit', { lineId: by('英語').id, comment: '長文の演習も含みます', dryRun: true });
+  assert.equal(d.ok, true); assert.equal(d.after.comment, '長文の演習も含みます'); assert.equal(d.mails, 0);
+  assert.equal(by('英語').comment, '');
+  assert.equal((await write('mcp/plans/edit', { lineId: by('英語').id, comment: '長文の演習も含みます', requestId: 'edit-eng-1' })).ok, true);
+  assert.equal(by('英語').comment, '長文の演習も含みます');
+  assert.equal((await clerk('mcp/plans/edit', { lineId: by('英語').id, count: 3, requestId: 'edit-eng-2' })).ok, false, '事務員は直さない');
+  // 消す
+  const rm = await write('mcp/plans/edit', { lineId: by('国語').id, remove: true, requestId: 'remove-jp-1' });
+  assert.equal(rm.ok, true, JSON.stringify(rm.error));
+  assert.equal(by('国語'), undefined);
+  // 送る: dryRun で届く文と confirm、選んでいない下書きを見せる
+  const ids = [by('英語').id];
+  const sd = await write('mcp/plans/send', { studentId: kid.id, lineIds: ids, dryRun: true });
+  assert.equal(sd.ok, true);
+  assert.match(sd.text, /・英語　4回（1回90分・4,500円）\n　【備考】長文の演習も含みます/);
+  assert.match(sd.via, /メール（a\*+@example\.invalid）|メール/);
+  assert.deepEqual(sd.draftsLeft.map(l => l.subject), ['数学']);
+  assert.equal((await write('mcp/plans/send', { studentId: kid.id, lineIds: ids, requestId: 'send-plan-1' })).error.code, 'needConfirm');
+  assert.equal((await clerk('mcp/plans/send', { studentId: kid.id, lineIds: ids, confirm: sd.confirm, requestId: 'send-clerk-1' })).ok, false, '事務員は送らない');
+  const r = await write('mcp/plans/send', { studentId: kid.id, lineIds: ids, confirm: sd.confirm, requestId: 'send-plan-1' });
+  assert.equal(r.ok, true); assert.equal(r.sent, 1);
+  assert.deepEqual(rows().map(l => [l.subject, l.status]), [['数学', 'draft'], ['英語', 'proposed']]);
+  assert.equal((await write('mcp/plans/edit', { lineId: by('英語').id, comment: 'x', requestId: 'edit-eng-3' })).error.code, 'badStatus', 'お知らせ済みは直さない');
+});

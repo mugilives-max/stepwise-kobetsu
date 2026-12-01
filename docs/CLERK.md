@@ -57,7 +57,7 @@
 |---|---|---|
 | 本人 | その場にいる | いない |
 | 入口と鍵 | 代表の席の `/mcp`（書き込みの鍵） | `/clerk/mcp`（事務員の鍵。`CLERK_WRITES`） |
-| してよいこと | 本人の「はい」のあと、管理画面と同じ操作の入力まで。授業の確定（`decide_lessons`）・日程の条件（`set_schedule_note`）・面談（`add_meeting`）・生徒のこと（`set_student_profile`）・志望校（`set_school_goal`）・面談の記録（`write_meeting_record`）・内容の直し（`reschedule_lesson`。実施済みも請求・給与の前なら）・受講計画書の承諾の記録（`record_plan_consent`。控えのメールが届く）・調整中にする（`show_lessons`）・お休み・試験の結果など | 3-1 の「任せる」だけ。「案まで」はお願い（ask）に積む。確定はしない |
+| してよいこと | 本人の「はい」のあと、管理画面と同じ操作の入力まで。授業の確定（`decide_lessons`）・日程の条件（`set_schedule_note`）・面談（`add_meeting`）・生徒のこと（`set_student_profile`）・志望校（`set_school_goal`）・面談の記録（`write_meeting_record`）・内容の直し（`reschedule_lesson`。実施済みも請求・給与の前なら）・受講計画書の承諾の記録（`record_plan_consent`。控えのメールが届く）・下書きの説明と回数の直し・削除（`edit_plan_draft`）・保護者に送る（`send_month_plan`。お知らせが届く）・調整中にする（`show_lessons`）・お休み・試験の結果など | 3-1 の「任せる」だけ。「案まで」はお願い（ask）に積む。確定はしない |
 | 形 | どれも `dry_run` で起きることを見せてから、本人の「はい」で実行する。メールが届く操作は、誰に何が届くかを見せる（AGENTS.md「メールの大原則」） | 同じ |
 
 - 会話の AI が確定するのは、本人が LINE・対面などで合意したと言った授業だけ。合意の記録（手段・日時・相手）を `agreement` に入れる。AI が合意を推測して確定しない。
