@@ -7,6 +7,8 @@
 //  line/remind/send … 1 家族に送る（list の confirm が今と合うときだけ）
 // - 面談も入れる（2026-11-29 本人「面談の日のリマインドとか…事務側に回していきたい」→「両方足して」）。家族の登録がある予定の面談だけ。面談の名前は塾の中のメモを含むので出さず「面談」とだけ書く
 //   lineReminds の lessonId には面談の ID（mt_）も入る
+// - 当日の朝の自動の知らせ（2026-12-02 本人「授業がある日のリマインド」→ 当日の朝・毎朝自動で送る）。グループ LINE がつながった家族にだけ、
+//   Worker の朝の定時（8:10）にその日の分を送る（autoRemindToday）。保護者 1 人ずつの家族は今までどおり代表が押す。送る決まり（確定・同じ版・二度送らない）は押すときと同じ
 import { fail, audit, iso, sha256Hex, CONTRACTOR } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { todayJst, addDays, lessonLine } from './schedule.mjs';
@@ -78,8 +80,23 @@ export const lineRemindRoutes = {
     if (!f.via) fail('noLine', 'この家族は LINE がつながっていません（何も送っていません）');
     if (f.sent) fail('already', 'もう送りました（二度は送りません）', 409);
     if (String(b.confirm || '') !== f.confirm) fail('stale', '届け先か授業・面談が変わりました。画面を読み直してください（何も送っていません）', 409);
+    return await sendRemind(c, f, date, 'staff:' + c.actor.id);
+  },
+};
+
+// 当日の朝の自動の知らせ（Worker の朝の定時。cf/v2/index.mjs の runV2Scheduled）。グループ LINE がつながった家族のうち、まだ送っていない家族だけ
+export async function autoRemindToday(c) {
+  const date = todayJst(c.now), p = await remindPlan(c, date), out = [];
+  for (const f of p.families.filter(x => x.via === 'group' && !x.sent && x.lessonCount > 0)) {
+    try { const r = await sendRemind(c, f, date, 'system:auto'); out.push({ familyId: f.familyId, sent: r.queued }); }
+    catch (e) { out.push({ familyId: f.familyId, error: e.code || 'error' }); }
+  }
+  return out;
+}
+
+async function sendRemind(c, f, date, by) {
     const now = iso(c.now);
-    const ins = await c.db.batch(f.lessons.map(l => c.db.prepare('insert or ignore into lineReminds (lessonId, at, familyId, createdBy, createdAt) values (?, ?, ?, ?, ?)').bind(l.id, l.date + ' ' + l.start, f.familyId, 'staff:' + c.actor.id, now)));
+    const ins = await c.db.batch(f.lessons.map(l => c.db.prepare('insert or ignore into lineReminds (lessonId, at, familyId, createdBy, createdAt) values (?, ?, ?, ?, ?)').bind(l.id, l.date + ' ' + l.start, f.familyId, by, now)));
     if (ins.some(r => !r.meta || !r.meta.changes)) fail('already', 'ほかの操作で送られました（二度は送りません）', 409);
     const item = { kind: 'line', to: f.ids, names: f.names, familyId: f.familyId, text: f.text, notice: { type: 'remind', targets: f.lessons.map(l => ({ id: l.id, version: l.version, ...(l.meeting ? { meeting: true } : {}) })) }, audience: 'family', held: !(await isLive(c)) };
     const queued = await recordEffects(c.db, [item], c.now);
@@ -87,7 +104,6 @@ export const lineRemindRoutes = {
     const effectId = queued[0] ? queued[0].id : null;
     if (!effectId) { await c.db.batch(f.lessons.map(l => c.db.prepare('delete from lineReminds where lessonId = ? and at = ? and effectId is null').bind(l.id, l.date + ' ' + l.start))); fail('notLive', '切り替え前のため送りません（何も送っていません）', 409); }
     if (effectId) await c.db.batch(f.lessons.map(l => c.db.prepare('update lineReminds set effectId = ? where lessonId = ? and at = ?').bind(effectId, l.id, l.date + ' ' + l.start)));
-    await audit(c, 'lineRemind', f.familyId, { date, lessons: f.lessons.filter(l => !l.meeting).map(l => l.id), meetings: f.lessons.filter(l => l.meeting).map(l => l.id), via: f.via });
+    await audit(c, 'lineRemind', f.familyId, { date, lessons: f.lessons.filter(l => !l.meeting).map(l => l.id), meetings: f.lessons.filter(l => l.meeting).map(l => l.id), via: f.via, by });
     return { sent: true, to: f.to, effectId, queued: !!effectId };
-  },
-};
+}

@@ -31,7 +31,7 @@ import { serviceActor, serviceWriteActor, serviceClerkActor, SERVICE_READS, CLER
 import { clerkRoutes } from './clerk.mjs';
 import { lineRoutes, handleLineWebhook } from './line.mjs';
 import { lineRichMenuRoutes } from './line-richmenu.mjs';
-import { lineRemindRoutes } from './line-remind.mjs';
+import { lineRemindRoutes, autoRemindToday } from './line-remind.mjs';
 import { lineInboxRoutes } from './line-inbox.mjs';
 import { backupRoutes, backupToR2, backupAlerts } from './backup.mjs';
 import { trialRoutes } from './trial.mjs';
@@ -72,6 +72,8 @@ export async function runV2Scheduled(env, now = Date.now()) {
   try { result.backupAlerts = await backupAlerts(c, backup); } catch (e) { result.backupAlerts = { error: String((e && e.message) || e).slice(0, 200) }; }
   try { result.settled = await settlePastLessons(c); } catch (e) { result.settled = { error: String((e && e.message) || e).slice(0, 200) }; }
   result.tests = await remindTestResults(c);
+  try { result.lineRemind = await autoRemindToday(c); } catch (e) { result.lineRemind = { error: String((e && e.message) || e).slice(0, 200) }; } // 当日の朝の知らせ（グループ LINE の家族。cf/v2/line-remind.mjs）
+  if (c.queued && c.queued.length) await deliverEffects(env, c.db, c.queued, fetch, c.now);
   result.files = await cleanupFiles(c);
   if (c.effects.length) await deliverEffects(env, c.db, await recordEffects(c.db, c.effects, c.now),fetch,c.now);
   result.effects = await retryFailedEffects(env, c.db, c.now); // 送れなかったメール・カレンダーを送り直す（3 回まで）
