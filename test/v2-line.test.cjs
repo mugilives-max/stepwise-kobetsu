@@ -184,6 +184,35 @@ test('stage 3: tomorrow reminder goes to the family group (preferred over the pa
   assert.equal((await h.call('line/remind/list', { auth, date: '2026-10-04' })).error.code, 'badDate');
 });
 
+// 当日の朝の自動の知らせ（2026-12-02 本人「授業がある日のリマインド」→ 当日の朝・毎朝自動で）。グループ LINE がつながった家族だけ、朝の定時で 1 回
+test('morning: on a lesson day the morning job sends that day\'s notice to a linked family group once; parent-only families are left to the owner', async () => {
+  const { h, auth, fam, fauth, sent, hook } = await world();
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  const kid = h.rows('select id from students where familyId = ?', fam.id)[0];
+  const me = (await h.ok('staff/me', { auth })).me;
+  await h.ok('schedule/lessons/create', { auth, studentId: kid.id, date: '2026-10-03', start: '17:00', minutes: 60, subject: '数学', deliveryMode: 'in_person', staffId: me.id, send: 'decide', force: true });
+  const { runV2Scheduled } = await import('../cf/v2/index.mjs');
+  const morning = Date.parse('2026-10-03T08:10:00+09:00');
+  // 保護者 1 人だけ → 自動では送らない
+  { const { code } = await h.ok('family/line/code', { auth: fauth }); await hook([{ type: 'message', replyToken: 'a', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: code } }]); }
+  let before = sent.length;
+  let r = await runV2Scheduled(h.env, morning);
+  assert.deepEqual(r.lineRemind, []);
+  assert.equal(sent.slice(before).filter(x => x.url.endsWith('/message/push')).length, 0);
+  // グループがつながる → その日の朝に 1 回
+  { const { code } = await h.ok('family/line/code', { auth: fauth }); await hook([{ type: 'message', replyToken: 'b', source: { type: 'group', groupId: 'C1', userId: 'U1' }, message: { type: 'text', text: code } }]); }
+  before = sent.length;
+  r = await runV2Scheduled(h.env, morning);
+  assert.deepEqual(r.lineRemind.map(x => x.sent), [true]);
+  const push = sent.slice(before).filter(x => x.url.endsWith('/message/push'));
+  assert.deepEqual(push.map(x => x.body.to), ['C1']);
+  assert.match(push[0].body.messages[0].text, /^【ステップワイズ】今日（10\/3\(土\)）の授業のお知らせです。[\s\S]*青木 一郎さん\n・10\/3\(土\) 17:00〜18:00 数学/);
+  before = sent.length;
+  r = await runV2Scheduled(h.env, morning + 60e3);
+  assert.deepEqual(r.lineRemind, [], '二度は送らない');
+  assert.equal(sent.slice(before).filter(x => x.url.endsWith('/message/push')).length, 0);
+});
+
 test('stage 3: invoice notices go by LINE to the linked parent only (not to the group); schedule-unrelated notices stay mail', async () => {
   const { h, auth, fam, fauth, hook } = await world();
   const kid = h.rows('select id from students where familyId = ?', fam.id)[0];
