@@ -107,6 +107,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `write_meeting_record` | `mcp/meetings/record` | 面談の記録を全文で書く（予定の面談につけるか、電話・立ち話などを日付と家族で足す）。教室管理者だけが見る | 0 |
 | `draft_month_plan` | `mcp/plans/draft` | 1 か月の受講計画の**下書き**。保護者には見えない。単価は Worker が決める（合意済みの特別単価 → 個別受講条件書 → 基本単価を按分）。ある下書きを直す `update` は書き込みの鍵だけ。過ぎた月は作らない。送るのは管理画面 | 0 |
 | `record_plan_consent` | `mcp/plans/consent` | LINE・電話・対面で保護者がくれた受講計画書の**承諾を記録**する（管理画面の「承諾を記録」と同じ）。dry_run で承認になる行・合計と、控えのメールの宛先（伏せ字）・本文を見せ、その confirm が要る | 1（控え） |
+| `record_bank_credits` | `mcp/bank/credits` | 塾の口座の入金（Moneytree の明細のとおり、日付・金額・摘要・口座）を渡す。Stepwise が AI なしで、まだ入金済みでない請求と突き合わせ、合ったものだけ「入金の確認」の候補に置く。入金済みにするのは代表（請求の画面）。外を読む役が毎朝使う（2026-12-04。docs/REBUILD_DESIGN.md「入金の候補」） | 0 |
 | `edit_plan_draft` | `mcp/plans/edit` | 受講計画の**下書き**の保護者への説明（お知らせの【備考】・書面の「授業の内容」）と回数を直す、または下書きを消す。お知らせ済み・承認済みは断る。dry_run で前後を見せる（2026-12-01） | 0 |
 | `send_month_plan` | `mcp/plans/send` | 選んだ下書きを保護者に**送る**（管理画面の「お知らせする」と同じ。家族に 1 通、LINE でつながっていれば LINE）。dry_run で届け先・届く文・選んでいない下書きを見せ、その confirm が要る（2026-12-01） | 1 |
 

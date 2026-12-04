@@ -10,11 +10,11 @@ const unpicked = new Set(); // お知らせから外した下書き（チェッ�
 export function billingPick(id, on) { if (on) unpicked.delete(id); else unpicked.add(id); }
 const viaFor = async (ctx, q) => { const r = await ctx.call('admin/line/via', q); return r.ok && r.notifyVia ? r.notifyVia : 'メール'; }; // お知らせの届け先（LINE でつながっていれば LINE（名前）。docs/LINE.md）
 const copyVia = v => v === 'メール' ? 'メール' : v + 'とメールの両方'; // 承諾の控えは LINE とメールの両方
-let bill = null, billMonth = '', openFamily = '', detail = null, fees = null, billSettings = null;
+let bill = null, billMonth = '', openFamily = '', detail = null, fees = null, billSettings = null, bank = null;
 let historyRows = null;
 let previewKey = ''; // 受講計画書全体のプレビュー（生徒 × 期間 × 状態のまとまり）。開くだけで何も保存・送信しない
-export function leaveBilling() { historyRows = null; studentOpen = ''; lineOpen = editing = consentFor = addFor = openFamily = feeOpen = previewKey = ''; }
-export function resetBilling() { sendPreview = null; historyRows = null; studentOpen = ''; lineOpen = feeOpen = previewKey = ''; plans = null; bill = null; detail = null; fees = null; editing = ''; consentFor = ''; addFor = ''; openFamily = ''; }
+export function leaveBilling() { bank = null; historyRows = null; studentOpen = ''; lineOpen = editing = consentFor = addFor = openFamily = feeOpen = previewKey = ''; }
+export function resetBilling() { sendPreview = null; historyRows = null; studentOpen = ''; lineOpen = feeOpen = previewKey = ''; plans = null; bill = null; bank = null; detail = null; fees = null; editing = ''; consentFor = ''; addFor = ''; openFamily = ''; }
 
 const yen = n => Number(n || 0).toLocaleString('ja-JP') + '円';
 const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
@@ -252,7 +252,9 @@ export function billingPage(ctx) {
     ctx.call('billing/month', { month: want }).then(r => { if (billMonth !== want) return; bill = r.ok ? r : { month: want, families: [], voided: [] }; if (!r.ok && !ctx.handleAuth(r)) ctx.say(r.error.message, 'error'); ctx.render(); });
   }
   if (!fees) { fees = { loading: true }; ctx.call('billing/fees/list').then(r => { fees = r.ok ? r : { fees: [] }; ctx.render(); }); }
+  if (!bank) { bank = { loading: true, credits: [] }; ctx.call('billing/bank/list').then(r => { bank = r.ok ? r : { credits: [] }; ctx.render(); }); }
   let h = ctx.notice();
+  h += bankPart(ctx);
   // キャンセル料は選んだ月の請求に入るものだけ（その月の末日までで、まだ請求していないもの）。月の下に出す（2026-10-29 本人「9月のところに10月のキャンセル料がなぜか表示されている」）。
   // ここに出すのは判断が要るものだけ。決まったものは契約者の行に件数、中身は契約者の請求の内訳で（2026-11-02 本人「個人の請求ページで開ければ十分…○月はN件のキャンセルがありました」）
   h += monthPicker(billMonth, 'bl-month'); // 見出しは上の帯の「請求」だけ（2026-11-02 本人「左上の『月の請求』が不要」）
@@ -325,6 +327,14 @@ function detailPart(ctx) {
   if (p.canConfirm) h += `<p><button data-action="bl-delegate" data-total="${p.total}"${ctx.dis()}>事務員に確定を頼む（${yen(p.total)}）</button></p>`;
   return h + '</div>';
 }
+// 通帳の入金（cf/v2/bank-credits.mjs）: 外を読む役が毎朝 Moneytree から渡した入金のうち、まだ入金済みでない請求と合うもの。月にかかわらず上に出す
+const MATCH_NOTE = { exact: '', amount: '金額だけ一致（名義が違います）', name: '名字だけ一致（金額が違います）' };
+function bankPart(ctx) {
+  const { esc } = ctx;
+  if (!bank || !bank.credits.length) return '';
+  return `<h3 style="margin-top:0">通帳の入金 ${bank.credits.length}件</h3><div class="group">` + bank.credits.map(k => `<div class="irow" style="display:flex;flex-wrap:wrap;row-gap:8px;cursor:default"><span class="b" style="flex:1 1 240px"><b>${md(k.date)} ${esc(k.payer)} ${yen(k.amount)}</b><small>→ ${esc(k.familyName)} ${Number(k.month.slice(5))}月分 ${yen(k.total)}${MATCH_NOTE[k.match] ? ` <span class="tag warn">${MATCH_NOTE[k.match]}</span>` : ''}</small></span>`
+    + `<span class="row" style="flex:0 1 auto;margin-left:auto">${k.match === 'name' ? '' : `<button class="primary" data-action="bk-apply" data-id="${esc(k.id)}" data-version="${k.version}" data-invoice="${esc(k.invoiceId)}"${ctx.dis()}>入金済みにする</button>`}<button data-action="bk-dismiss" data-id="${esc(k.id)}" data-version="${k.version}"${ctx.dis()}>この請求ではない</button></span></div>`).join('') + '</div>';
+}
 function feesPart(ctx, month) {
   const { esc } = ctx;
   if (fees.loading) return '';
@@ -374,7 +384,7 @@ export async function billingSubmit(ctx, kind, el) {
   } else if (kind === 'bl-paid') {
     const via = await viaFor(ctx, { kind: 'invoice', id }); // LINE でつながっていれば、入金確認が LINE で届く（つながっていなければ何も届かない）
     if (via !== 'メール' && !confirm(`入金を記録すると、保護者に入金確認のお知らせ（領収書の場所つき）が${via}で届きます。記録しますか？`)) return true;
-    r = await ctx.call('billing/paid', { id, version, paidOn: v.paidOn, method: v.method }); msg = '入金を記録しました'; if (r.ok) { bill = null; detail = null; }
+    r = await ctx.call('billing/paid', { id, version, paidOn: v.paidOn, method: v.method }); msg = '入金を記録しました'; if (r.ok) { bill = null; detail = null; bank = null; }
   } else if (kind === 'bl-unpaid') {
     r = await ctx.call('billing/paid', { id, version, undo: true, reason: v.reason }); msg = '入金の記録を戻しました'; if (r.ok) { bill = null; detail = null; }
   } else if (kind === 'bl-void') {
@@ -412,6 +422,18 @@ export async function billingClick(ctx, a, b) {
   if (a === 'fee-open') { feeOpen = b.dataset.id; ctx.say(''); return true; }
   if (a === 'fee-close') { feeOpen = ''; return true; }
   if (a === 'bl-close') { openFamily = ''; detail = null; return true; }
+  if (a === 'bk-apply') {
+    const via = await viaFor(ctx, { kind: 'invoice', id: b.dataset.invoice });
+    if (via !== 'メール' && !confirm(`入金済みにすると、保護者に入金確認のお知らせ（領収書の場所つき）が${via}で届きます。入金済みにしますか？`)) return true;
+    r = await ctx.call('billing/bank/apply', { id: b.dataset.id, version: Number(b.dataset.version) });
+    if (r.ok) { bank = null; bill = null; detail = null; ctx.say('入金済みにしました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
+  if (a === 'bk-dismiss') {
+    r = await ctx.call('billing/bank/dismiss', { id: b.dataset.id, version: Number(b.dataset.version) });
+    if (r.ok) { bank = null; ctx.say('候補から外しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
   if (a === 'bl-month') { billMonth = shift(billMonth, Number(b.dataset.d)); openFamily = ''; return true; }
   if (a === 'pl-add') { addFor = b.dataset.id; editing = consentFor = lineOpen = ''; return true; }
   if (a === 'pl-edit') { editing = b.dataset.id; consentFor = addFor = ''; return true; }
