@@ -53,6 +53,8 @@ export const homeRoutes = {
     add('homework', '宿題の確認', reported.homework.length, '#records', '生徒・保護者が「できた」と知らせた');
     if (manager) add('sheets', '届いた成績票', grades.files.length, '#grades', '点数を取り込む');
     add('tests', '未登録のテスト結果', grades.pendingTests.length, '#grades');
+    // 通帳の入金（cf/v2/bank-credits.mjs）: 外を読む役が渡した入金のうち、まだ入金済みでない請求と合って、代表が押していないもの
+    if (manager) add('bank', '入金の確認', Number((await c.db.prepare("select count(*) n from bankCredits k join invoices v on v.id = k.invoiceId where k.status = 'open' and v.status in ('confirmed', 'reported')").first()).n || 0), '#billing', '通帳の入金');
     if (manager && fees) add('fees', 'キャンセル料の判断', fees.fees.filter(f => f.decision === 'pending' || f.reliefStatus === 'pending').length, '#billing');
     if (manager && plans) add('plans', '未承認の計画', plans.n, '#plans', '保護者の承認を待っている');
     // 明日の授業の知らせ（公式 LINE。docs/LINE.md 段 3）: LINE で届く家族のうち、まだ送っていない家族の数。押すと #remind で家族ごとに見て送る

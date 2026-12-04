@@ -28,6 +28,23 @@ const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 // 請求のお知らせが LINE で届く家族（確定の確認の一言に出す。docs/LINE.md 段 3）
 const lineVia = async (c, familyId) => { const l = await lineRecipients(c, familyId); return l.length ? { notifyVia: lineLabel(l) } : {}; };
 const yen = n => Number(n || 0).toLocaleString('ja-JP') + '円';
+
+// 入金の記録（請求の画面の「入金を記録」と、通帳の入金の候補の「入金済みにする」。cf/v2/bank-credits.mjs）
+export async function markPaid(c, v, paidOn, method) {
+  if (!['confirmed', 'reported'].includes(v.status)) fail('badStatus', 'この請求には入金を記録できません', 409);
+  method = String(method || '振込').trim().slice(0, 20) || '振込';
+  if (!validDate(paidOn) || paidOn > todayJst(c.now)) fail('badDate', '入金日を確かめてください');
+  const now = iso(c.now);
+  const r = await c.db.prepare("update invoices set status = 'paid', paidOn = ?, paidMethod = ?, updatedAt = ?, version = version + 1 where id = ? and version = ?").bind(paidOn, method, now, v.id, v.version).run();
+  if (r.meta && r.meta.changes === 0) fail('conflict', 'ほかの操作で変わりました。読み直してください', 409);
+  // この請求に向いていた通帳の入金の候補は済みにする（手で記録したときも、候補が残らないように）
+  await c.db.prepare("update bankCredits set status = 'applied', decidedAt = ?, decidedBy = ?, updatedAt = ?, version = version + 1 where invoiceId = ? and status = 'open'").bind(now, c.actor ? 'staff:' + c.actor.id : 'system', now, v.id).run();
+  await storeReceiptDoc(c, v.id); // 領収書の書面
+  // 入金確認と領収書の場所を LINE で（つながっている家族だけ。メールは送らない。docs/LINE.md 10 章）
+  const st = await c.db.prepare('select id from students where familyId = ? order by createdAt limit 1').bind(v.familyId).first();
+  if (st) await familyNotice(c, st.id, '入金確認のお知らせ', receiptText(v), familyTarget('money', { kind: 'invoice', refs: v.id + '.' + (v.version + 1) }), { type: 'receipt', targets: [{ id: v.id }] }, { lineOnly: true });
+  await audit(c, 'invoicePaid', v.id, { paidOn, method });
+}
 // 入金確認のお知らせ（LINE だけ）。領収書は保護者ページのお支払いから開ける（billing-doc.mjs）
 export const receiptText = v => `${Number(String(v.month).slice(5, 7))}月分の授業料（${yen(v.total)}）の入金を確認しました。ありがとうございました。\n\n領収書は、保護者ページの「お支払い」から開けます（印刷すると PDF に保存できます）。`;
 const md = d => d.slice(5).replace('-', '/');
@@ -653,15 +670,7 @@ export const billingRoutes = {
       await audit(c, 'invoiceUnpaid', v.id, { reason });
       return {};
     }
-    if (!['confirmed', 'reported'].includes(v.status)) fail('badStatus', 'この請求には入金を記録できません', 409);
-    const paidOn = String(b.paidOn || todayJst(c.now)), method = String(b.method || '振込').trim().slice(0, 20) || '振込';
-    if (!validDate(paidOn) || paidOn > todayJst(c.now)) fail('badDate', '入金日を確かめてください');
-    await c.db.prepare("update invoices set status = 'paid', paidOn = ?, paidMethod = ?, updatedAt = ?, version = version + 1 where id = ?").bind(paidOn, method, now, v.id).run();
-    await storeReceiptDoc(c, v.id); // 領収書の書面
-    // 入金確認と領収書の場所を LINE で（つながっている家族だけ。メールは送らない。docs/LINE.md 10 章）
-    const st = await c.db.prepare('select id from students where familyId = ? order by createdAt limit 1').bind(v.familyId).first();
-    if (st) await familyNotice(c, st.id, '入金確認のお知らせ', receiptText(v), familyTarget('money', { kind: 'invoice', refs: v.id + '.' + (v.version + 1) }), { type: 'receipt', targets: [{ id: v.id }] }, { lineOnly: true });
-    await audit(c, 'invoicePaid', v.id, { paidOn, method });
+    await markPaid(c, v, String(b.paidOn || todayJst(c.now)), b.method);
     return {};
   },
 
