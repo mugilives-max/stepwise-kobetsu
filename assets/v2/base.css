@@ -1192,7 +1192,56 @@ body.page-home { background: #f6f3ec; }
 .ha-ans small { display: block; font-weight: 400; color: var(--ha-muted); }
 .ha-done { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--ha-muted); }
 .rm-row { align-items: flex-start; }
-.ln-reply { width: 100%; margin-top: 8px; font: inherit; font-size: 14px; }
+/* LINE の連絡（#line。staff/home.js の lineInboxPage）: 相手の一覧と 1 本のトーク。幅の広い画面は左右に並べ、スマホは一覧 → トークの 2 段（2026-12-04） */
+main:has(.ln-app), body.has-tabs main:has(.ln-app) { padding-bottom: 0; }
+.ln-app { --ha-ink: #1d2433; --ha-ai: #1f2f57; --ha-muted: #6b6558; --ha-line: #ddd6c8; --ha-line2: #ebe5d9; --ha-card: #fffdf8; --ha-shu: #b23a2a;
+  display: grid; grid-template-columns: 280px minmax(0, 1fr); flex: 1; min-height: 0; margin-top: 16px; color: var(--ha-ink);
+  background: var(--ha-card); border: 1px solid var(--ha-line); border-radius: 6px; overflow: hidden; }
+.ln-list { overflow-y: auto; border-right: 1px solid var(--ha-line); }
+.ln-item { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--ha-line2); color: inherit; text-decoration: none; }
+.ln-item:first-child { border-top: 0; }
+.ln-item.on { background: #eef0f6; }
+.ln-item .b, .ln-head .b { flex: 1; min-width: 0; }
+.ln-item .t, .ln-item .d, .ln-head .t, .ln-head .d { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ln-item .t, .ln-head .t { font-weight: 700; }
+.ln-item .d, .ln-head .d { font-size: 13px; color: var(--ha-muted); }
+.ln-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 12px; color: var(--ha-muted); }
+.ln-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--ha-shu); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+.ln-tag { margin-right: 6px; font-size: 12px; color: var(--ha-ai); }
+.ln-talk { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ln-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--ha-line2); }
+.ln-app .ln-back { display: none; flex: none; }
+.ln-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column-reverse; background: #f6f2e9; } /* 逆向きに積むと、開いたときにいちばん新しい文が見える */
+.ln-msgs { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; margin-bottom: auto; }
+.ln-day { margin: 6px 0 0; text-align: center; font-size: 12px; color: var(--ha-muted); }
+.ln-msg { display: flex; align-items: flex-end; gap: 6px; max-width: 88%; align-self: flex-start; }
+.ln-msg.out { align-self: flex-end; flex-direction: row-reverse; }
+.ln-from { margin-bottom: -4px; font-size: 12px; color: var(--ha-muted); }
+.ln-bubble { flex: 0 1 auto; min-width: 0; margin: 0; padding: 8px 12px; border-radius: 14px; background: #fff; border: 1px solid var(--ha-line2); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ln-msg.out .ln-bubble { background: #dfe5f3; border-color: #cdd6ea; }
+.ln-msg time { flex: none; font-size: 11px; color: var(--ha-muted); }
+.ln-write { margin: 0; padding: 10px 14px; border-top: 1px solid var(--ha-line2); }
+.ln-off { font-size: 13px; color: var(--ha-muted); }
+.ln-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; font-size: 13px; color: var(--ha-muted); }
+.ln-row { display: flex; align-items: flex-end; gap: 10px; }
+.ln-reply { flex: 1; min-width: 0; margin: 0; font: inherit; font-size: 14px; line-height: 1.6; max-height: 40vh; resize: none; }
+/* 画面の残りの高さいっぱいに置き、中（一覧・トーク）だけが動く。送った・止まったの知らせが出たら、その分だけ縮む */
+.ln-wrap { container-type: inline-size; display: flex; flex-direction: column; height: calc(100dvh - var(--ln-top, 54px) - var(--ln-bottom, 26px)); min-height: 380px; }
+.ln-wrap > .notice { flex: none; margin-bottom: 0; }
+/* 1 列に切り替えるのは、画面ではなく中身の幅で決める（左にメニューがある幅でも狭ければ 2 段） */
+@container (max-width: 620px) {
+  .ln-app { display: block; }
+  .ln-list { height: 100%; border-right: 0; }
+  .ln-app .ln-item.on { background: none; }
+  .ln-app:not(.sel) .ln-talk, .ln-app.sel .ln-list { display: none; }
+  .ln-app.sel .ln-talk { height: 100%; }
+  .ln-app .ln-back { display: inline-flex; }
+}
+@media (max-width: 720px) {
+  .ln-wrap { --ln-bottom: calc(70px + env(safe-area-inset-bottom)); } /* 下のメニューの分 */
+  .ln-app { margin-top: 12px; }
+  .ln-reply { font-size: 16px; } /* iPhone で欄を押したときに画面が拡大しない大きさ */
+}
 .rm-text { white-space: pre-wrap; font: inherit; font-size: 13px; color: var(--ha-muted); margin: 6px 0 0; }
 .ha-acts { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .ha-talk { font-size: 14px; font-weight: 700; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--ha-ai); background: #fbf9f4; color: var(--ha-ai); }

@@ -11,7 +11,7 @@ import { schedulePage, scheduleAskPage, scheduleRequestsPage, scheduleSubmit, sc
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261130-latelabel';
 import { plansPage, planFamilyPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261204-payno';
 import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261204-payno';
-import { todayPage, todayBar, todayClick, homeSubmit, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, lineInboxPage, resetLineInbox, captureLineInputs, postSlot, postNavItem } from '/staff/home.js?v=20261204-lineout';
+import { todayPage, todayBar, todayClick, homeSubmit, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, lineInboxPage, resetLineInbox, captureLineInputs, postSlot, postNavItem } from '/staff/home.js?v=20261204-linechat';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261127-tests';
 import { payrollPage, ratesPage, payrollSubmit, payrollClick, payrollPrint, resetPayroll, leavePayroll, sampleStatementHtml } from '/staff/payroll.js?v=20261124-noauto';
@@ -49,7 +49,7 @@ function route() {
   if (h.startsWith('#schedule/day=')) return { page: 'schedule', day: h.slice(14, 24) }; // アラート（重複）から: その日を開く
   if (h.startsWith('#schedule/publish=')) return { page: 'schedule', publish: h.slice(18).split(',').filter(Boolean) }; // アラート（未公開）から: その授業だけを開いて見せる
   if (h === '#schedule/todo') return { page: 'schedule', open: 'todo' }; // 「ホーム」の対応することから: 予定の画面で一覧を開く
-  if (h.startsWith('#line=')) return { page: 'line', id: decodeURIComponent(h.slice(6)) }; // 契約者の画面の「LINE を送る」から: その家族の欄を開いて出す
+  if (h.startsWith('#line=')) return { page: 'line', id: decodeURIComponent(h.slice(6)) }; // LINE の連絡で相手を選んだ・契約者の画面の「LINE を送る」から: その相手のトーク
   if (h.startsWith('#clerk/')) return { page: 'clerk', tab: h.slice(7) };
   if (h.startsWith('#tests/')) return { page: 'tests', id: decodeURIComponent(h.slice(7)) }; // テストの日程: #tests/new・#tests/<ID> // 事務員から: #clerk（お願い）・#clerk/inbox（提出箱）・#clerk/log（実行記録）
   if (h.startsWith('#student=')) { const [id, tab, sub] = h.slice(9).split('/'); return { page: 'student', id: decodeURIComponent(id), tab: tab || 'summary', sub: sub || '' }; }
@@ -391,7 +391,7 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { const x = app.querySelector('.bsheet-head button.icon, .panel.open .panel-head button.icon'); if (x) x.click(); } });
 app.addEventListener('change', ev => { if (ev.target.dataset && ev.target.dataset.inbox) { inboxChange(ctx, ev.target); return; } if (ev.target.dataset && (ev.target.dataset.tsPick || ev.target.dataset.tsGrade) && testsInput(ctx, ev.target)) return; scheduleCreateChange(ev.target); if(ev.target.closest('form[data-form^="bank-"]'))captureBank(); if (ev.target.closest('form[data-form^="em-"],form[data-form^="wk-"]')) captureEmployment(); if (ev.target.dataset && ev.target.dataset.slider) sliderInput(ev.target); if (ev.target.dataset && ev.target.dataset.pick) { billingPick(ev.target.dataset.pick, ev.target.checked); render(); return; } if (ev.target.dataset && ev.target.dataset.hpick) { schedulePick(ev.target.dataset.hpick, ev.target.checked); render(); return; } if (ev.target.type === 'file' && ev.target.closest('form[data-form=gr-attach]')) ev.target.closest('form').requestSubmit(); }); // 押しただけのときは change だけ来ることがある。成績票をつける: 選んだらすぐ送る
-app.addEventListener('input', ev => { if(ev.target.closest('form[data-form^="bank-"]'))captureBank(); if (ev.target.closest('form[data-form^="em-"],form[data-form^="wk-"]')) captureEmployment(); if (route().page === 'record') soonAutosave(); if (ev.target.classList && ev.target.classList.contains('grow')) grow(ev.target); if (ev.target.dataset && ev.target.dataset.slider) return sliderInput(ev.target); const n = ev.target.dataset && ev.target.dataset.input; if (n && !studentsInput(ctx, n, ev.target)) familiesInput(ctx, n, ev.target); });
+app.addEventListener('input', ev => { if (ev.target.classList && ev.target.classList.contains('ln-reply')) captureLineInputs(); /* LINE の書きかけ: 相手を切り替えても残す */ if(ev.target.closest('form[data-form^="bank-"]'))captureBank(); if (ev.target.closest('form[data-form^="em-"],form[data-form^="wk-"]')) captureEmployment(); if (route().page === 'record') soonAutosave(); if (ev.target.classList && ev.target.classList.contains('grow')) grow(ev.target); if (ev.target.dataset && ev.target.dataset.slider) return sliderInput(ev.target); const n = ev.target.dataset && ev.target.dataset.input; if (n && !studentsInput(ctx, n, ev.target)) familiesInput(ctx, n, ev.target); });
 window.addEventListener('hashchange', () => {
   resetBank(); if(lastHash.startsWith('#bank')||location.hash.startsWith('#bank'))resetEmployment();
   // 「ホーム」「生徒」に戻ってきたら読み直す（記録を書いたあとなど）。同じ生徒の画面のタブを切り替えるときは読み直さない
@@ -406,7 +406,7 @@ window.addEventListener('hashchange', () => {
   }
   lastHash = hash; staffOpen = '';
   if (pg === 'home') resetToday();
-  if (pg === 'clerk') resetClerk(); if (pg === 'tests') resetTests(); if (pg === 'prep') resetPrep(); if (pg === 'remind') resetRemind(); if (pg === 'line') resetLineInbox();
+  if (pg === 'clerk') resetClerk(); if (pg === 'tests') resetTests(); if (pg === 'prep') resetPrep(); if (pg === 'remind') resetRemind(); if (pg === 'line' && lastPage !== 'line') resetLineInbox(); // 相手を切り替えるだけのときは読み直さない（書きかけも残す）
   if (pg === 'monthly') resetMonthly();
   if ((pg === 'student' && lastPage !== 'student') || pg === 'students') resetStudents();
   lastPage = pg;

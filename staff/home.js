@@ -50,42 +50,50 @@ export function remindPage(ctx) {
   if (none.length) h += `<section class="ha-sec" aria-labelledby="rm-none">${head('rm-none', 'LINE なし', 0, `<span class="c">${none.length}家族</span>`)}<div class="ha-box">${none.map(f => `<div class="ha-row"><span class="b"><span class="t">${who(f)}</span><span class="d">公式 LINE がつながっていません</span></span></div>`).join('')}</div></section>`;
   return `<div class="home-a">${h}</div>`;
 }
-// LINE の連絡（#line。公式 LINE の個別のトーク。docs/LINE.md 段 4、cf/v2/line-inbox.mjs）: 人ごとに、届いた文と返事の欄（AI の下書きが入る）。「送る」か「済み」
-let lineInbox = null;
-export function resetLineInbox() { lineInbox = null; lineFocus = ''; lineTyped = {}; }
-const hm = s => { const d = new Date(Date.parse(s) + 9 * 3600e3).toISOString(); return Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) + ' ' + d.slice(11, 16); };
-// こちらから送る（docs/LINE.md 12 章）: LINE でつながった家族ごとに、送る文の欄。AI の下書きがあれば開いて出す。無い家族は「書く」で開く
-let lineOutOpen = new Set(), lineTyped = {}, lineFocus = '';
-// 押すと画面が描き直される（app.js の run）ので、その前に、書きかけの文（返事・こちらから送る文）を覚えておく。覚えないと、直した文が下書きに戻る
+// LINE の連絡（#line。公式 LINE の個別のトーク。docs/LINE.md 8・12 章、cf/v2/line-inbox.mjs）: 相手ごとの一覧と、選んだ相手との 1 本のトーク
+// （2026-12-04 本人「もっと使いやすい表示にならないかな。一般的なメッセージアプリみたいに」）。届いた文は左、こちらが送った文は右。書く欄はトークの下に 1 つで、AI・事務員の下書きがあれば入って出る
+// 幅の広い画面は左右に並べ、スマホは一覧 → トーク（#line=相手）の 2 段（assets/v2/base.css の .ln-）
+let lineInbox = null, lineTyped = {};
+export function resetLineInbox() { lineInbox = null; lineTyped = {}; }
+const jst = s => new Date(Date.parse(s) + 9 * 3600e3).toISOString();
+const lnDay = s => { const d = jst(s); return Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)); };
+const lnTime = s => jst(s).slice(11, 16);
+const lnDate = s => { const d = jst(s); return lnDay(s) + '（' + '日月火水木金土'[new Date(d.slice(0, 10) + 'T00:00:00Z').getUTCDay()] + '）'; };
+// 押すと画面が描き直される（app.js の run）ので、その前に、書きかけの文を相手ごとに覚えておく。覚えないと、直した文が下書きに戻る
 const keepTyped = () => document.querySelectorAll('textarea.ln-reply').forEach(t => { lineTyped[t.dataset.id] = t.value; });
 export function captureLineInputs() { keepTyped(); }
-export function lineInboxPage(ctx, focus = '') {
+export function lineInboxPage(ctx, sel = '') {
   const { esc } = ctx;
-  if (focus && lineFocus !== focus) { lineFocus = focus; lineOutOpen.add(focus); }
   if (!lineInbox) { lineInbox = { loading: true }; ctx.call('admin/line/messages', {}).then(r => { lineInbox = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
   if (lineInbox.loading) return ctx.notice() + '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
   if (lineInbox.error) return `<p class="notice error">${esc(lineInbox.error)}</p>`;
-  const by = []; for (const m of lineInbox.open || []) { let g = by.find(x => x.contactId === m.contactId); if (!g) by.push(g = { contactId: m.contactId, from: m.from, family: m.family, who: m.who, list: [] }); g.list.push(m); }
-  const card = g => { const last = g.list[g.list.length - 1], draft = [...g.list].reverse().find(m => m.draft);
-    return `<div class="ha-row rm-row"><span class="b"><span class="t">${esc(g.from)}<span class="ha-n">${g.who === 'family' ? esc(g.family) : '体験・相談'}</span></span>`
-      + g.list.map(m => `<span class="d">${hm(m.receivedAt)}</span><pre class="rm-text">${esc(m.text)}</pre>`).join('')
-      + (last.canReply ? `<textarea class="ln-reply" rows="3" data-id="${esc(last.id)}" placeholder="返事">${esc(lineTyped[last.id] ?? (draft ? draft.draft : ''))}</textarea>${draft ? `<span class="d">下書き：${draft.draftBy === 'clerk' ? '事務員' : '会話の AI'}</span>` : ''}` : '<span class="d">ブロックされています（返せません）</span>')
-      + `<span class="ha-acts">${last.canReply ? `<button type="button" class="small-btn primary" data-action="line-reply" data-id="${esc(last.id)}"${ctx.dis()}>送る</button>` : ''}<button type="button" class="small-btn" data-action="line-done" data-id="${esc(last.id)}"${ctx.dis()}>済み</button></span></span></div>`; };
-  let h = by.length ? `<section class="ha-sec" aria-labelledby="ln-open">${head('ln-open', '届いた連絡', 0, `<span class="c">${by.length}人</span>`)}<div class="ha-box">${by.map(card).join('')}</div></section>` : (lineInbox.families || []).length ? '' : '<p class="muted">まだ返していない連絡はありません。</p>'; // こちらから送れる家族がいれば、その欄を主役にする
-  const fams = [...(lineInbox.families || [])].sort((x, y) => (y.draft ? 1 : 0) - (x.draft ? 1 : 0)), drafts = fams.filter(f => f.draft).length;
-  const out = f => { const open = !!f.draft || lineOutOpen.has(f.familyId), val = lineTyped[f.familyId] ?? f.draft, id = esc(f.familyId);
-    return `<div class="ha-row rm-row" id="ln-out-${id}"><span class="b"><span class="t">${esc(f.family)}<span class="ha-n">${esc(f.students.join('・'))}</span></span><span class="d">${esc(f.to)}</span>`
-      + (open ? `<textarea class="ln-reply ln-out" rows="${Math.min(18, Math.max(4, val.split('\n').length + 1))}" data-id="${id}" placeholder="送る文" aria-label="${esc(f.family)} さんに送る文">${esc(val)}</textarea>`
-        + (f.draft ? `<span class="d">下書き：${f.draftBy === 'clerk' ? '事務員' : '会話の AI'}　${hm(f.draftAt)}</span>` : '')
-        + `<span class="ha-acts"><button type="button" class="small-btn primary" data-action="line-out-send" data-id="${id}"${ctx.dis()}>送る</button>`
-        + (f.draft ? `<button type="button" class="small-btn" data-action="line-out-drop" data-id="${id}"${ctx.dis()}>下書きを消す</button>` : `<button type="button" class="small-btn" data-action="line-out-open" data-id="${id}">閉じる</button>`) + '</span>' : '')
-      + '</span>' + (open ? '' : `<button type="button" class="small-btn" data-action="line-out-open" data-id="${id}">書く</button>`) + '</div>'; };
-  if (fams.length) h += `<section class="ha-sec" aria-labelledby="ln-out">${head('ln-out', 'こちらから送る', 0, drafts ? `<span class="c">下書き ${drafts}件</span>` : '')}<div class="ha-box">${fams.map(out).join('')}</div></section>`;
-  const sentOut = lineInbox.sent || [];
-  if (sentOut.length) h += `<section class="ha-sec" aria-labelledby="ln-sent">${head('ln-sent', '送った連絡', 0)}<div class="ha-box">${sentOut.map(m => `<div class="ha-row"><span class="b"><span class="t">${esc(m.family)}<span class="ha-n">${hm(m.sentAt)}</span></span><span class="d">${esc(m.to)}</span><span class="d">${esc(m.text.slice(0, 80))}</span></span></div>`).join('')}</div></section>`;
-  const recent = lineInbox.recent || [];
-  if (recent.length) h += `<section class="ha-sec" aria-labelledby="ln-recent">${head('ln-recent', '済んだ連絡', 0)}<div class="ha-box">${recent.map(m => `<div class="ha-row"><span class="b"><span class="t">${esc(m.from)}<span class="ha-n">${hm(m.receivedAt)}</span></span><span class="d">${esc(m.text.slice(0, 80))}</span>${m.replyText ? `<span class="d">返事：${esc(m.replyText.slice(0, 80))}</span>` : ''}</span></div>`).join('')}</div></section>`;
-  return `${ctx.notice()}<div class="home-a">${h}</div>`; // 送った・消した・止まった理由をこの画面に出す
+  const list = lineInbox.threads || [];
+  if (!list.length) return `${ctx.notice()}<div class="home-a"><p class="muted">公式 LINE の個別のトークは、まだありません。</p></div>`;
+  const cur = list.find(t => t.id === sel) || null, shown = cur || list[0]; // 幅の広い画面では、選ぶ前からいちばん上の相手のトークを出す
+  const today = lnDay(new Date().toISOString()), sub = t => t.who === 'family' ? t.students.join('・') : '体験・相談';
+  const item = t => { const last = t.items[t.items.length - 1];
+    return `<a class="ln-item${t.id === shown.id ? ' on' : ''}" href="#line=${encodeURIComponent(t.id)}"${t.id === shown.id ? ' aria-current="true"' : ''}><span class="b"><span class="t">${esc(t.name)}<span class="ha-n">${esc(sub(t))}</span></span>`
+      + `<span class="d">${t.draft ? '<b class="ln-tag">下書き</b>' : ''}${last ? esc(last.text.replace(/\s+/g, ' ').slice(0, 60)) : ''}</span></span>`
+      + `<span class="ln-side"><small>${last ? (lnDay(last.at) === today ? lnTime(last.at) : lnDay(last.at)) : ''}</small>${t.unread ? `<span class="ln-badge" aria-label="まだ済んでいない連絡 ${t.unread}件">${t.unread}</span>` : ''}</span></a>`; };
+  return `<div class="ln-wrap">${ctx.notice()}<div class="ln-app${cur ? ' sel' : ''}"><div class="ln-list" role="navigation" aria-label="相手">${list.map(item).join('')}</div>${lineTalk(ctx, shown, sub(shown))}</div></div>`; // 送った・消した・止まった理由もこの画面に出す
+}
+function lineTalk(ctx, t, sub) {
+  const { esc } = ctx, id = esc(t.id), many = new Set(t.items.filter(m => m.dir === 'in').map(m => m.from)).size > 1; // 保護者が 2 人つながった家族は、だれの文かを出す
+  let day = '', h = '';
+  for (const m of t.items) {
+    if (lnDate(m.at) !== day) { day = lnDate(m.at); h += `<p class="ln-day"><span>${day}</span></p>`; }
+    h += `${many && m.dir === 'in' ? `<small class="ln-from">${esc(m.from)}</small>` : ''}<div class="ln-msg ${m.dir}"><p class="ln-bubble">${esc(m.text)}</p><time>${lnTime(m.at)}</time></div>`;
+  }
+  const val = lineTyped[t.id] ?? (t.draft ? t.draft.text : ''), who = t.who === 'family' ? t.name : t.send ? t.send.to : t.name;
+  const write = t.send ? `<div class="ln-write">`
+      + (t.draft ? `<p class="ln-note"><span>下書き：${t.draft.by === 'clerk' ? '事務員' : '会話の AI'}　${lnDay(t.draft.at)} ${lnTime(t.draft.at)}</span>${t.draft.kind === 'out' ? `<button type="button" class="small-btn" data-action="line-drop" data-id="${id}"${ctx.dis()}>下書きを消す</button>` : ''}</p>` : '')
+      + `<div class="ln-row"><textarea class="ln-reply grow" rows="1" data-id="${id}" placeholder="${esc(who)} さんへ" aria-label="${esc(who)} さんに送る文">${esc(val)}</textarea>`
+      + `<button type="button" class="small-btn primary" data-action="line-send" data-id="${id}"${ctx.dis()}>送る</button></div></div>`
+    : `<p class="ln-write ln-off">${t.blocked ? 'ブロックされています（返せません）' : t.who === 'family' ? '公式 LINE のつながりが外れています（送れません）' : '結びついていない方には、届いた連絡への返事だけ送れます'}</p>`;
+  return `<section class="ln-talk" aria-label="${esc(t.name)} さんとのトーク"><header class="ln-head"><a class="small-btn ln-back" href="#line">‹ 一覧</a>`
+    + `<span class="b"><span class="t">${esc(t.name)}<span class="ha-n">${esc(sub)}</span></span>${t.to ? `<span class="d">${esc(t.to)}</span>` : ''}</span>`
+    + (t.done.length ? `<button type="button" class="small-btn" data-action="line-done" data-id="${id}"${ctx.dis()}>済み</button>` : '') + '</header>'
+    + `<div class="ln-scroll"><div class="ln-msgs">${h}</div></div>${write}</section>`;
 }
 export function resetToday() { today = null; wkWeeks = {}; }
 // 前後の週も先に読んでおく（2026-11-27 本人「週を動かしたときに一瞬読み取りの時間がある。気持ち悪い」）。描き直すのは今見ている週が届いたときだけ
@@ -195,36 +203,31 @@ export function todayPage(ctx, me) {
 export async function todayClick(ctx, a, b) {
   if (a === 'clerk-open') { const id = b.dataset.id; if (clerkOpen.has(id)) clerkOpen.delete(id); else clerkOpen.add(id); ctx.render(); return true; } // 事務員からのお願い: 題を押すと中身
   if (a === 'hwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return true; }
-  if (a === 'line-out-open') { const id = b.dataset.id; if (lineOutOpen.has(id)) lineOutOpen.delete(id); else lineOutOpen.add(id); ctx.render(); return true; }
-  if (a === 'line-out-send' || a === 'line-out-drop') {
-    const f = lineInbox && lineInbox.families ? lineInbox.families.find(x => x.familyId === b.dataset.id) : null; if (!f) return true;
-    let r;
-    if (a === 'line-out-send') {
-      const text = String(lineTyped[f.familyId] ?? '').trim();
+  // LINE の連絡: 送るのは、届け先と本文の確認を通ったときだけ。届いた連絡が済んでいない相手には返事（その人の LINE へ）、ほかはこちらから送る連絡（家族の保護者 1 人ずつ）
+  if (a === 'line-send' || a === 'line-done' || a === 'line-drop') {
+    const t = lineInbox && lineInbox.threads ? lineInbox.threads.find(x => x.id === b.dataset.id) : null; if (!t) return true;
+    let r, done = '';
+    if (a === 'line-send') {
+      const text = String(lineTyped[t.id] ?? (t.draft ? t.draft.text : '')).trim(), s = t.send;
+      if (!s) return true;
       if (!text) { ctx.say('送る文を書いてください', 'error'); return true; }
-      if (!confirm(`${f.family} さんの ${f.to} に、この文を送りますか？\n\n${text}`)) return true;
-      r = await ctx.call('admin/line/outbox/send', { familyId: f.familyId, text, confirm: f.confirm });
+      if (s.kind === 'reply') {
+        if (!confirm(`${s.to} さん（公式 LINE の個別のトーク）に、この返事を送りますか？\n\n${text}`)) return true;
+        r = await ctx.call('admin/line/messages/reply', { id: s.id, text, confirm: s.confirm }); done = `${s.to} さんに送りました`;
+      } else {
+        if (!confirm(`${t.name} さんの ${s.to} に、この文を送りますか？\n\n${text}`)) return true;
+        r = await ctx.call('admin/line/outbox/send', { familyId: t.id, text, confirm: s.confirm }); done = `${t.name} さんの ${s.to} に送りました`;
+      }
+    } else if (a === 'line-done') {
+      if (!confirm(`${t.name} さんの連絡を済みにしますか？（公式アカウントのチャットで返したときなど。何も送りません）`)) return true;
+      for (const id of t.done) { r = await ctx.call('admin/line/messages/done', { id }); if (!r.ok) break; }
+      done = '済みにしました';
     } else {
-      if (!confirm(`${f.family} さんあての下書きを消しますか？（何も送りません）`)) return true;
-      r = await ctx.call('admin/line/outbox/drop', { familyId: f.familyId });
+      if (!confirm(`${t.name} さんあての下書きを消しますか？（何も送りません）`)) return true;
+      r = await ctx.call('admin/line/outbox/drop', { familyId: t.id }); done = '下書きを消しました';
     }
-    if (r.ok) { ctx.say(a === 'line-out-send' ? `${f.family} さんの ${f.to} に送りました` : '下書きを消しました', 'ok'); delete lineTyped[f.familyId]; lineOutOpen.delete(f.familyId); lineInbox = null; today = null; }
+    if (r.ok) { ctx.say(done, 'ok'); if (a !== 'line-done') delete lineTyped[t.id]; lineInbox = null; today = null; }
     else if (!ctx.handleAuth(r)) { ctx.say(r.error.message, 'error'); lineInbox = null; }
-    ctx.render(); return true;
-  }
-  if (a === 'line-reply' || a === 'line-done') {
-    const m = lineInbox && lineInbox.open ? lineInbox.open.find(x => x.id === b.dataset.id) : null; if (!m) return true;
-    let r;
-    if (a === 'line-reply') {
-      const box = document.querySelector(`textarea.ln-reply[data-id="${CSS.escape(m.id)}"]`), text = String(lineTyped[m.id] ?? (box ? box.value : '')).trim();
-      if (!text) { ctx.say('返事の文を書いてください', 'error'); return true; }
-      if (!confirm(`${m.from} さん（公式 LINE の個別のトーク）に、この返事を送りますか？\n\n${text}`)) return true;
-      r = await ctx.call('admin/line/messages/reply', { id: m.id, text, confirm: m.confirm });
-    } else {
-      if (!confirm(`${m.from} さんの連絡を済みにしますか？（公式アカウントのチャットで返したときなど。何も送りません）`)) return true;
-      r = await ctx.call('admin/line/messages/done', { id: m.id });
-    }
-    if (r.ok) { ctx.say(a === 'line-reply' ? `${m.from} さんに送りました` : '済みにしました', 'ok'); delete lineTyped[m.id]; lineInbox = null; today = null; } else if (!ctx.handleAuth(r)) { ctx.say(r.error.message, 'error'); lineInbox = null; }
     ctx.render(); return true;
   }
   if (a === 'remind-send') {

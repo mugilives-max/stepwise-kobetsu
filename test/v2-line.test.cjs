@@ -599,3 +599,79 @@ test('outbox: the AI drafts for a linked family (nothing is delivered), and the 
   assert.equal((await h.call('admin/line/outbox/send', { auth, familyId: fam.id, text: '残る下書き', confirm: list.families[0].confirm })).error.code, 'noLine');
   assert.equal((await h.ok('home/today', { auth })).todo.find(x => x.key === 'lineInbox'), undefined, 'つながりが外れた家族の下書きは数えない');
 });
+
+// 相手ごとのトーク（docs/LINE.md 8 章。2026-12-04 本人「もっと使いやすい表示にならないかな。一般的なメッセージアプリみたいに」）
+test('threads: one talk per person, received and sent in time order, and the send path keeps its confirm', async () => {
+  const { h, auth, fam, fauth, sent, hook } = await world();
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  const pushes = () => sent.filter(x => /\/message\/(push|multicast)$/.test(x.url));
+  const msg = (uid, text, id) => { h.clock += 60000; return { type: 'message', replyToken: 'r' + id, timestamp: h.clock, source: { type: 'user', userId: uid }, message: { type: 'text', id, text } }; };
+  const threads = async () => (await h.ok('admin/line/messages', { auth })).threads;
+  // 体験・相談の方（まだ結びついていない）: 届いた文への返事だけ送れる
+  await hook([msg('U7', '体験授業について聞きたいです', 't1')]);
+  let list = await threads();
+  assert.deepEqual(list.map(t => [t.who, t.name, t.unread, t.send.kind, t.items.map(m => [m.dir, m.text])]), [['inquiry', '青木 花子', 1, 'reply', [['in', '体験授業について聞きたいです']]]]);
+  // グループの会話は出ない
+  await hook([{ type: 'message', replyToken: 'g', timestamp: h.clock, source: { type: 'group', groupId: 'C1', userId: 'U9' }, message: { type: 'text', id: 't2', text: '明日よろしくね' } }]);
+  assert.equal((await threads()).length, 1);
+  // 家族とつながった保護者: やり取りが無くても相手に並び、こちらから送れる
+  { const { code } = await h.ok('family/line/code', { auth: fauth }); await hook([{ type: 'message', replyToken: 'a', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: code } }]); }
+  list = await threads();
+  const mine = () => list.find(t => t.id === fam.id);
+  assert.deepEqual([list[0].who, mine().who, mine().name, mine().students, mine().to, mine().send.kind, mine().done, mine().draft], ['inquiry', 'family', '青木 花子', ['青木 一郎'], 'LINE（青木 花子）', 'out', [], null]);
+  // こちらから送る下書き → 送る。全文がトークに残る
+  await h.ok('mcp/line/outbox/draft', { auth, familyId: fam.id, draft: '面談のお時間をいただけないでしょうか。' });
+  list = await threads();
+  assert.deepEqual([mine().draft.kind, mine().draft.text, mine().draft.by], ['out', '面談のお時間をいただけないでしょうか。', 'ai']);
+  const long = '面談のお時間をいただけないでしょうか。\n' + '候補の日時は次のとおりです。'.repeat(12) + '\n塾より';
+  assert.equal((await h.call('admin/line/outbox/send', { auth, familyId: fam.id, text: long, confirm: 'old' })).error.code, 'stale');
+  h.clock += 60000;
+  await h.ok('admin/line/outbox/send', { auth, familyId: fam.id, text: long, confirm: mine().send.confirm });
+  const p1 = pushes().length;
+  assert.equal((await h.call('admin/line/outbox/send', { auth, familyId: fam.id, text: long, confirm: mine().send.confirm })).error.code, 'stale', '同じ画面から二度押しても 1 通');
+  assert.equal(pushes().length, p1);
+  // 保護者から返事が届く → 同じトークの続きに。済んでいない印が付き、送る道は返事になる
+  await hook([msg('U1', '土曜の午後なら大丈夫です', 't3')]);
+  await hook([msg('U1', 'よろしくお願いします', 't4')]);
+  list = await threads();
+  assert.equal(list[0].id, fam.id, '新しく届いた相手が上');
+  assert.deepEqual(mine().items.map(m => [m.dir, m.text]).slice(-3), [['out', long], ['in', '土曜の午後なら大丈夫です'], ['in', 'よろしくお願いします']]);
+  assert.deepEqual([mine().unread, mine().send.kind, mine().send.to, mine().done.length, mine().draft], [2, 'reply', '青木 花子', 1, null]);
+  // 返事の下書き（AI）が書く欄に入る。送ると右側に並び、印が消える
+  const last = (await h.ok('admin/line/messages', { auth })).open.at(-1);
+  await h.ok('mcp/line/messages/draft', { auth, id: last.id, draft: 'では土曜 14 時でお願いします。' });
+  list = await threads();
+  assert.deepEqual([mine().draft.kind, mine().draft.text], ['reply', 'では土曜 14 時でお願いします。']);
+  h.clock += 60000;
+  await h.ok('admin/line/messages/reply', { auth, id: mine().send.id, text: 'では土曜 14 時でお願いします。塾より', confirm: mine().send.confirm });
+  assert.equal(pushes().length, p1 + 1);
+  list = await threads();
+  assert.deepEqual([mine().unread, mine().send.kind, mine().done, mine().items.at(-1).dir, mine().items.at(-1).text], [0, 'out', [], 'out', 'では土曜 14 時でお願いします。塾より']);
+  assert.ok(mine().items.every((m, i, a) => !i || a[i - 1].at <= m.at), '時刻の順');
+  // 済みにする（公式アカウントのチャットで返したとき）: 何も送らず、印だけ消える
+  await hook([msg('U1', 'ありがとうございます', 't5')]);
+  list = await threads();
+  await h.ok('admin/line/messages/done', { auth, id: mine().done[0] });
+  list = await threads();
+  assert.deepEqual([mine().unread, mine().done], [0, []]);
+  assert.equal(pushes().length, p1 + 1);
+  // Stepwise が保護者の LINE に送った知らせ（つながったときの 1 通など）も同じ流れに出る。会話の AI・事務員の読む道には threads を出さない
+  await hook([{ type: 'follow', replyToken: 'f5', timestamp: h.clock, source: { type: 'user', userId: 'U5' } }]);
+  h.clock += 60000;
+  await h.ok('admin/line/link', { auth, familyId: fam.id, contactId: h.rows("select id from lineContacts where lineId = 'U5'")[0].id });
+  list = await threads();
+  assert.match(mine().items.at(-1).text, /受け取れるようになりました/);
+  assert.equal(mine().items.at(-1).dir, 'out');
+  h.env.V2_SERVICE_WRITE_KEY = 'w'.repeat(40);
+  const svc = await h.call('mcp/line/messages/list', { serviceWriteKey: h.env.V2_SERVICE_WRITE_KEY });
+  if (svc.ok) assert.equal(svc.threads, undefined);
+});
+
+// 画面（staff/home.js）: 書く欄は相手ごとに 1 つで、書きかけを覚える。送る前の確認は v2-staff-mail-confirm.test.cjs が見張る
+test('threads: the staff screen keeps what was typed and sends only through the two confirmed paths', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'staff/home.js'), 'utf8');
+  assert.match(src, /export function captureLineInputs\(\) \{ keepTyped\(\); \}/);
+  assert.match(src, /textarea class="ln-reply grow" rows="1" data-id="\$\{id\}"/);
+  assert.equal((src.match(/call\('admin\/line\/(messages\/reply|outbox\/send)'/g) || []).length, 2);
+  assert.match(src, /confirm: s\.confirm \}\);/);
+});
