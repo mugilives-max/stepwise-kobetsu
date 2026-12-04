@@ -7,6 +7,7 @@ import { fail, iso, audit } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { putGenerated } from './files.mjs';
 import { bankAccount } from './staff-bank.mjs';
+import { payNoExample } from './pay-no.mjs';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const yen = n => Number(n || 0).toLocaleString('ja-JP');
@@ -67,7 +68,8 @@ export function invoiceDocHtml({ inv, items, family, settings }) {
   const rows = items.map(i => `<tr><td>${esc(md(i.date))}</td><td>${esc(i.studentName)}</td><td>${esc(i.kind === 'cancelFee' ? 'キャンセル料' : i.subject)}${i.lessonKind && i.lessonKind !== '通常' ? `（${esc(i.lessonKind)}）` : ''}${i.label ? ` <span style="color:#556;font-size:11px">${esc(i.label)}</span>` : ''}</td><td class="num">${i.minutes ? i.minutes + '分' : ''}</td><td class="num">${yen(i.amount)}</td></tr>`).join('');
   const [, dueDay, dueNote] = /^(\d{4}-\d{2}-\d{2})(.*)$/.exec(invoiceDueText(inv));
   const cell = (k, v, wide) => `<th>${k}</th><td${wide ? ' colspan="3"' : ''}>${v}</td>`;
-  const payRows = `<tr>${cell('お支払期限', `${esc(ymd(dueDay))} <small>${esc(dueNote)}</small>`, true)}</tr>` + bankRows(settings.bank).map(r => `<tr>${r.map(([k, v]) => cell(k, esc(v), r.length === 1)).join('')}</tr>`).join('');
+  const payRows = `<tr>${cell('お支払期限', `${esc(ymd(dueDay))} <small>${esc(dueNote)}</small>`, true)}</tr>` + bankRows(settings.bank).map(r => `<tr>${r.map(([k, v]) => cell(k, esc(v), r.length === 1)).join('')}</tr>`).join('')
+    + (inv.payNo ? `<tr>${cell('振込名義', `頭に「<b>${esc(inv.payNo)}</b>」を付けてください${payNoExample(family) ? `（例：${esc(inv.payNo)} ${esc(payNoExample(family))}）` : ''}`, true)}</tr>` : ''); // 振込番号（12 月分から。cf/v2/pay-no.mjs）
   const body = `
   <div class="head"><h1>請求書</h1><div class="meta">請求書番号 ${esc(num)}<br>発行日 ${esc(jst(inv.confirmedAt))}</div></div>
   <div class="to">${esc(payer(family))}　様</div>

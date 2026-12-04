@@ -22,6 +22,7 @@ import { validMonth, monthEnd, shiftMonth, lineCap, lessonAmount, lineMatches, s
 import { partsOf } from '../../assets/v2/plan-view.js';
 import { agreedByLesson, feeOutsidePlan } from './lesson-plan.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
+import { PAYNO_FROM, ensurePayNo, payNoLine, payNoExample } from './pay-no.mjs';
 
 const validDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !isNaN(Date.parse(d + 'T00:00:00Z'));
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
@@ -76,7 +77,7 @@ const feeLabel = f => { const parts = f.rule === 'rate' ? parseParts(f) : [];
   const base = parts.length && !parts.some(p => p.reason === 'cancel') ? '取消料（' + parts.map(p => `${PART_LABEL[p.reason] || p.reason} ${p.minutes}分`).join('・') + '）' : 'キャンセル料';
   return base + (f.decision === 'adjust' || f.reliefStatus === 'reduced' ? '（減額）' : ''); };
 const invoiceView = v => ({ dueDate:v.dueDate || '', dueNote:v.dueNote || '', dueText:invoiceDueText(v), id: v.id, familyId: v.familyId, month: v.month, status: v.status, total: v.total, confirmedAt: v.confirmedAt, confirmedBy: v.confirmedBy === 'system:auto' ? 'auto' : v.confirmedBy === 'legacy' ? 'legacy' : 'staff',
-  reportedAt: v.reportedAt, paidOn: v.paidOn, paidMethod: v.paidMethod, voidedAt: v.voidedAt, voidReason: v.voidReason, version: v.version });
+  reportedAt: v.reportedAt, paidOn: v.paidOn, paidMethod: v.paidMethod, voidedAt: v.voidedAt, voidReason: v.voidReason, payNo: v.payNo || '', version: v.version });
 const itemView = i => ({ id: i.id, studentId: i.studentId, kind: i.kind, lessonId: i.lessonId, date: i.date, start: i.start, minutes: i.minutes, subject: i.subject, lessonKind: i.lessonKind, label: i.label, amount: i.amount });
 
 // ---- 計画の行の中身 ----
@@ -225,7 +226,9 @@ export async function confirmInvoice(c, familyId, month, by, expectedTotal, due 
   if(due.date && dueDate<standard) fail('needDueAgreement','合意した支払期限が、通常の期限（'+standard+'）より前です。通常の期限なら空欄にしてください');
   if(!due.reviewed) fail('needDueReview','期限までに支払える期間があるか確認し、難しい場合は保護者と具体的な期日を合意してください');
   const id = newId('iv'), now = iso(c.now), db = c.db, bank=(await billingSettings(db)).bank;
-  const stmts = [db.prepare("insert into invoices (id, familyId, month, status, total, confirmedAt, confirmedBy, createdAt, updatedAt, dueDate, dueNote, bankSnapshot) values (?, ?, ?, 'confirmed', ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, familyId, month, p.total, now, by, now, now, dueDate, dueNote, bank)];
+  // 振込番号（12 月分から。cf/v2/pay-no.mjs）: 家族の番号を決めて請求に写す
+  const payNo = month >= PAYNO_FROM ? await ensurePayNo(db, familyId) : '';
+  const stmts = [db.prepare("insert into invoices (id, familyId, month, status, total, confirmedAt, confirmedBy, createdAt, updatedAt, dueDate, dueNote, bankSnapshot, payNo) values (?, ?, ?, 'confirmed', ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, familyId, month, p.total, now, by, now, now, dueDate, dueNote, bank, payNo)];
   let order = 0;
   for (const s of p.students) for (const i of s.items) {
     stmts.push(db.prepare('insert into invoiceItems (id, invoiceId, studentId, kind, lessonId, feeId, planLineId, date, start, minutes, subject, lessonKind, label, amount, sortOrder) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -237,7 +240,8 @@ export async function confirmInvoice(c, familyId, month, by, expectedTotal, due 
   await storeInvoiceDoc(c, id); // 請求書の書面（保護者ページから開ける）
   const [y, m] = month.split('-');
   const first = p.students[0];
-  if (first) await familyNotice(c, first.studentId, `${Number(m)}月分の授業料のお知らせ`, `${y}年${Number(m)}月分の授業料が確定しました。\n\n合計：${yen(p.total)}\n支払期限：${invoiceDueText({month,dueDate,dueNote})}\n\n請求の内容と振込先は、下のリンクからご確認ください。\nお振込みのあとは「振り込みました」を押してお知らせください。`, familyTarget('money',{kind:'invoice',refs:id+'.1'}),{type:'invoice',targets:[{id}]});
+  const payNote = payNo ? '\n' + payNoLine(payNo, payNoExample(await db.prepare('select guardianKana from families where id = ?').bind(familyId).first())) : ''; // 振込番号（12 月分から）
+  if (first) await familyNotice(c, first.studentId, `${Number(m)}月分の授業料のお知らせ`, `${y}年${Number(m)}月分の授業料が確定しました。\n\n合計：${yen(p.total)}\n支払期限：${invoiceDueText({month,dueDate,dueNote})}\n\n請求の内容と振込先は、下のリンクからご確認ください。${payNote}\nお振込みのあとは「振り込みました」を押してお知らせください。`, familyTarget('money',{kind:'invoice',refs:id+'.1'}),{type:'invoice',targets:[{id}]});
   await audit(c, 'invoiceConfirm', id, { familyId, month, total: p.total, by });
   return { invoice: invoiceView(await db.prepare('select * from invoices where id = ?').bind(id).first()) };
 }
