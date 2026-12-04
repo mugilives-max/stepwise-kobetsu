@@ -18,7 +18,10 @@ export function portalWeekBox(esc, today, w = {}, names = null, next = null) {
   const list = (w.lessons || []).filter(l => days.includes(l.date) && SHOWN.includes(l.status)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   const tent = l => l.status === 'proposed';
   const chip = l => `<button type="button" class="wk-l${l.status === 'done' ? ' done' : tent(l) ? ' tent' : ''}" data-action="lesson" data-id="${esc(l.id)}"><b>${esc(l.start)}</b>${esc(l.subject)}${names && names[l.studentId] ? `<small>${esc(names[l.studentId])}</small>` : ''}</button>`;
-  const day = (d, i) => `<div class="wk-d${d === today ? ' today' : ''}${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}"><div class="wk-h"><span>${WD[i]}</span>${md(d)}</div>${list.filter(l => l.date === d).map(chip).join('')}</div>`;
+  // 面談（w.meetings）は授業と同じ並びに、時刻の順で。押すと日時・形式（オンラインは Meet）が出る（data-action="meeting"）。コマの数には入れない
+  const mchip = m => `<button type="button" class="wk-l mt" data-action="meeting" data-id="${esc(m.id)}"><b>${esc(m.start)}</b>面談${names && names[m.studentId] ? `<small>${esc(names[m.studentId])}</small>` : ''}</button>`;
+  const chips = d => list.filter(l => l.date === d).map(l => [l.start, 0, chip(l)]).concat((w.meetings || []).filter(m => m.date === d).map(m => [m.start, 1, mchip(m)])).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2]).join('');
+  const day = (d, i) => `<div class="wk-d${d === today ? ' today' : ''}${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}"><div class="wk-h"><span>${WD[i]}</span>${md(d)}</div>${chips(d)}</div>`;
   const move = (n, mark, label) => `<button type="button" class="wk-go" data-action="pwk-move" data-n="${n}" aria-label="${label}">${mark}</button>`;
   const bar = `<div class="wk-bar">${move(-1, '‹', '1週間前')}<div class="wk-range"><b>${md(days[0])}〜${md(days[6])}</b>${off ? '<button type="button" class="small-btn" data-action="pwk-move" data-n="0">今週</button>' : ''}</div>${move(1, '›', '1週間後')}</div>`;
   const open = list.filter(tent).length;

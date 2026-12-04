@@ -5,11 +5,11 @@
 import { call, esc, liveState } from '/assets/v2/api.js';
 import { sideHead, wireSide } from '/assets/v2/side-nav.js?v=20261128-portalside';
 import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
-import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nexttent';
+import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261204-meetings';
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261130-calign';
 import { EVENT_KIND } from '/assets/v2/schedule-view.js?v=20261130-latelabel';
-import { lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261204-payno';
+import { lessonRows, dayRows, meetingSheet, meetingChip, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261204-meetings';
 
 const app = document.getElementById('app'), nav = document.getElementById('nav');
 const KEY = 'sw2_student_k';
@@ -20,7 +20,7 @@ if (params.get('k')) { const v = params.get('k'); try { v.startsWith('pv2.') ? s
 const k = (() => { try { return sessionStorage.getItem(PV_KEY) || localStorage.getItem(KEY) || ''; } catch { return ''; } })();
 const preview = k.startsWith('pv2.');
 let sched = null, busy = false, notice = null, learning = null, grades = null;
-let sheetState = null; // { kind: 'lesson', id, pick, note } | { kind: 'event' }
+let sheetState = null; // { kind: 'lesson', id, pick, note } | { kind: 'meeting', id }（見るだけ） | { kind: 'event' }
 let cal = null, calData = {}; // 月の予定表と、月ごとに読んだ予定（ホームの週は 'w:日曜の日付' で同じ所に置く）
 let wkOff = 0; // ホームの「今週の授業」の週（0 が今週）
 const RANK = { proposed: 1, decided: 2, done: 3 };
@@ -29,6 +29,7 @@ function needCal(month) {
   return calData[month].loading;
 }
 const findLesson = id => { for (const src of [sched].concat(Object.values(calData))) { const l = src && src.lessons && src.lessons.find(x => x.id === id); if (l) return l; } return null; };
+const findMeeting = id => { for (const src of [sched].concat(Object.values(calData))) { const m = src && src.meetings && src.meetings.find(x => x.id === id); if (m) return m; } return null; };
 const say = (m, kd = '') => { notice = m ? { m, kd } : null; };
 const noticeHtml = () => notice ? `<p class="notice ${notice.kd}" role="${notice.kd === 'error' ? 'alert' : 'status'}">${esc(notice.m)}</p>` : '';
 async function run(task) { if (busy) return; busy = true; render(); try { await task(); } finally { busy = false; render(); } }
@@ -57,13 +58,14 @@ function homeWeek() {
     if (!calData[key]) { calData[key] = { loading: true }; call('student/schedule', { k, from: days[0], to: days[6] }).then(r => { calData[key] = r.ok ? r : { error: r.error.message }; if (weekDates(sched.today, wkOff)[0] === days[0]) render(); }); }
   }
   const d = calData['w:' + weekDates(sched.today, wkOff)[0]];
-  return { off: wkOff, lessons: d.loading || d.error ? null : d.lessons, error: d.error };
+  return { off: wkOff, lessons: d.loading || d.error ? null : d.lessons, meetings: d.meetings || [], error: d.error };
 }
 const upcoming = () => sched.lessons.filter(l => notOver(l, sched.today) && ['proposed', 'decided'].includes(l.status));
 
 function sheetHtml() {
   const s = sheetState; if (!s || !sched || sched.error) return '';
   if (s.kind === 'lesson') { const l = findLesson(s.id); return l ? lessonSheet(l, s, { canRequest: sched.permissions.reschedule, busy, sendLabel: '先生に連絡する' }) : ''; }
+  if (s.kind === 'meeting') { const m = findMeeting(s.id); return m ? meetingSheet(m) : ''; }
   if (s.kind === 'event') return eventSheet([sched.me]);
   return '';
 }
@@ -93,13 +95,13 @@ function render() {
     h += cal.bar(esc, sched.permissions.events ? `<button class="ibtn" data-action="add-event" aria-label="テスト・行事を知らせる" title="テスト・行事を知らせる">${picon('plus')}</button>` : '') + noticeHtml();
     if (needCal(cal.month)) h += loadingHtml;
     else {
-      const d = calData[cal.month], lessons = d.lessons.filter(l => l.status !== 'held'), events = d.events;
+      const d = calData[cal.month], lessons = d.lessons.filter(l => l.status !== 'held'), events = d.events, meetings = d.meetings || [];
       // 自動では決まらない（2026-11-24 本人「自動確定しないようにしましょう」）。保護者の承認を待っている授業の数だけ（これからのもの）
       const kari = lessons.filter(l => l.status === 'proposed' && l.asked && l.date >= sched.today);
       if (kari.length) h += `<p class="notice small" style="margin:0 0 6px">保護者の承認待ち ${kari.length}件</p>`;
-      const cell = date => { const ls = lessons.filter(l => l.date === date && l.status in RANK).sort((a, b) => a.start.localeCompare(b.start));
-        return { lines: events.filter(e => e.date <= date && date <= e.dateTo).map(e => `<span class="bar ${e.kind === 'unavailable' ? 'off' : e.kind}">${esc(e.kind === 'test' && e.title ? shortTestTitle(e.title) : e.title || EVENT_KIND[e.kind])}</span>`).concat(ls.map(l => `<span class="nm t2 r${RANK[l.status]}"><small class="tm">${l.start}</small><b>${esc(l.subject)}</b></span>`)) /* 開始時刻と科目（2026-11-03 本人「スマホ版だと開始時刻が表示されない」。保護者・スタッフの表と同じ形） */, count: ls.length }; };
-      const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { canDelete: e => sched.permissions.events && e.createdByKind === 'student' });
+      const cell = date => { const ls = lessons.filter(l => l.date === date && l.status in RANK), ms = meetings.filter(m => m.date === date);
+        return { lines: events.filter(e => e.date <= date && date <= e.dateTo).map(e => `<span class="bar ${e.kind === 'unavailable' ? 'off' : e.kind}">${esc(e.kind === 'test' && e.title ? shortTestTitle(e.title) : e.title || EVENT_KIND[e.kind])}</span>`).concat(ls.map(l => [l.start, 0, `<span class="nm t2 r${RANK[l.status]}"><small class="tm">${l.start}</small><b>${esc(l.subject)}</b></span>`]).concat(ms.map(m => [m.start, 1, meetingChip(m)])).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2])) /* 開始時刻と科目（2026-11-03 本人「スマホ版だと開始時刻が表示されない」。保護者・スタッフの表と同じ形） */, count: ls.length + ms.length }; };
+      const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { canDelete: e => sched.permissions.events && e.createdByKind === 'student', meetings });
       h += cal.html(esc, { cell, day });
     }
   } else if (page === 'learning') {
@@ -143,6 +145,7 @@ app.addEventListener('click', ev => {
   if (cal) { const c = cal.click(a, b); if (c === 'ignore') return; if (c) return render(); } // 'ignore': 取っ手・スワイプの直後の押し（描き直さない）
   if (gradesClickShared(a, b)) return render();
   if (a === 'lesson') { sheetState = { kind: 'lesson', id: b.dataset.id, pick: '', note: '' }; return render(); }
+  if (a === 'meeting') { sheetState = { kind: 'meeting', id: b.dataset.id }; return render(); }
   if (a === 'pwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return render(); }
   if (a === 'pick') { captureSheetInputs(); sheetState.pick = b.dataset.c; return render(); }
   if (a === 'late-min') { captureSheetInputs(); sheetState.lateMin = Number(b.dataset.m); return render(); }

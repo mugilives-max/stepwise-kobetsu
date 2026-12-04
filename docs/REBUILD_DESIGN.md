@@ -121,7 +121,7 @@ PR #79を `ba1865edb6aa3139de58cafd2c2774c8e82ecd73` で統合し、[Pages 38849
 | `cancellationFees` | キャンセル料の決定（規定額・減額・免除・理由）と、減額・免除の申請 |
 | `sharedEvents` | 生徒・保護者が共有する予定（テスト・行事・授業ができない日） |
 | `staffUnavailability` | 講師の休み（授業できない日時） |
-| `meetings` | 面談。家族・生徒、担当、日時、分数、形式、Meet |
+| `meetings` | 面談。家族・生徒、担当、日時、分数、形式、Meet。保護者・生徒の予定には日時・形式・Meet だけを出す（題名と記録は出さない。2026-12-04、[UX_STRUCTURE.md](UX_STRUCTURE.md) 4 章） |
 
 授業の状態（`lessons.status`）は次の6つ。
 

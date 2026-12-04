@@ -77,11 +77,27 @@ export function lessonRows(lessons, { names = {}, today = '', emptyText = 'こ�
   return bare ? h : h + '</div>';
 }
 // 予定表の「選んだ日」の 1 日分: テスト・行事と授業を 1 つの白い枠に
-export function dayRows(date, lessons, events, { names = {}, canDelete = () => false, pick = null } = {}) {
-  const ls = lessons.filter(l => l.date === date).sort((a, b) => a.start.localeCompare(b.start)), evs = events.filter(e => e.date <= date && date <= e.dateTo);
-  if (!ls.length && !evs.length) return '<p class="muted small" style="margin:4px 2px 10px">予定はありません。</p>';
-  return '<div class="group">' + evs.map(e => `<div class="evrow"><span class="t"><small>${e.start ? e.start + '〜' + e.end : '終日'}</small></span><span class="b"><span class="nm">${esc(e.title || EVENT_KIND[e.kind])}</span><small>${[names[e.studentId] ? esc(given(names[e.studentId])) : '', e.title ? EVENT_KIND[e.kind] : ''].filter(Boolean).join('・')}</small></span>${canDelete(e) ? `<button type="button" class="x" data-action="del-event" data-id="${esc(e.id)}" aria-label="消す">${picon('x')}</button>` : '<span></span>'}</div>`).join('') + lessonRows(ls, { names, bare: true, pick }) + '</div>';
+// meetings: 面談（授業と同じ並びに、時刻の順で）
+export function dayRows(date, lessons, events, { names = {}, canDelete = () => false, pick = null, meetings = [] } = {}) {
+  const ls = lessons.filter(l => l.date === date), ms = meetings.filter(m => m.date === date), evs = events.filter(e => e.date <= date && date <= e.dateTo);
+  const timed = ls.map(l => [l.start, 0, lessonRows([l], { names, bare: true, pick })]).concat(ms.map(m => [m.start, 1, meetingRow(m, { names })])).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2]).join('');
+  if (!ls.length && !ms.length && !evs.length) return '<p class="muted small" style="margin:4px 2px 10px">予定はありません。</p>';
+  return '<div class="group">' + evs.map(e => `<div class="evrow"><span class="t"><small>${e.start ? e.start + '〜' + e.end : '終日'}</small></span><span class="b"><span class="nm">${esc(e.title || EVENT_KIND[e.kind])}</span><small>${[names[e.studentId] ? esc(given(names[e.studentId])) : '', e.title ? EVENT_KIND[e.kind] : ''].filter(Boolean).join('・')}</small></span>${canDelete(e) ? `<button type="button" class="x" data-action="del-event" data-id="${esc(e.id)}" aria-label="消す">${picon('x')}</button>` : '<span></span>'}</div>`).join('') + timed + '</div>';
 }
+// ---- 面談 ----
+// 保護者・生徒の予定に出す面談（2026-12-04 本人「保護者から見れるように」「加えて生徒からも見える必要がありますね」）。
+// 見えるだけ（承認・変更の操作は無い）。出すのは日時・形式・Meet のリンクと「面談」という言葉だけ（題名と記録は塾の中のメモなので、サーバーが返さない）。
+export function meetingRow(m, { names = {} } = {}) {
+  return `<button type="button" class="lrow pl mt" data-action="meeting" data-id="${esc(m.id)}"><span class="t">${m.start}<small>〜${endOf(m.start, m.minutes)}</small></span>
+    <span class="b"><span class="nm">${names[m.studentId] ? `<b>${esc(given(names[m.studentId]))}</b> ` : ''}面談${m.deliveryMode === 'online' ? '<small class="muted">・オンライン</small>' : ''}</span></span><span class="go">›</span></button>`;
+}
+export function meetingSheet(m, { names = {} } = {}) {
+  let body = `<div class="ls-head"><strong>${names[m.studentId] ? esc(names[m.studentId]) + '　' : ''}面談</strong><span class="small muted">${m.deliveryMode === 'online' ? 'オンライン' : '対面'}${m.minutes ? `・${m.minutes}分` : ''}</span></div>`;
+  if (m.deliveryMode === 'online' && m.meetUrl) body += `<a class="btn wide" href="${esc(m.meetUrl)}" target="_blank" rel="noopener">${picon('video')} Meet に参加する</a>`;
+  return sheet(esc, `${mdw(m.date)} ${m.start}〜${endOf(m.start, m.minutes)}`, body, 'close-sheet');
+}
+// 月の表のマスに出す面談（授業と同じ形で、時刻と「面談」）
+export const meetingChip = m => `<span class="nm t2 mt"><small class="tm">${m.start}</small><b>面談</b></span>`;
 // 次の授業（ホームの一番上）。押すと同じ下から出る画面
 export function nextLessonHero(l, { names = {}, today = '' } = {}) {
   if (!l) return '<div class="hero empty"><span class="k">次の授業</span><strong>まだ決まっていません</strong></div>';
