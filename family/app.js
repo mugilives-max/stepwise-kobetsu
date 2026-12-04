@@ -12,7 +12,7 @@ import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nex
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261130-calign';
 import { EVENT_KIND, endOf, mdw } from '/assets/v2/schedule-view.js?v=20261130-latelabel';
-import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261130-latelabel';
+import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261204-payno';
 
 // スタッフのプレビュー（#preview=pv2.…）: 本物のログイン（sw2_family）には触れず、このタブだけで使う。書き込みはサーバーが断る
 const PV_KEY = 'sw2_family_preview';

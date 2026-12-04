@@ -34,10 +34,17 @@ async function familySurnames(c) {
 }
 
 // 1 行の突き合わせ。入金日より後の月の請求には当てない（11 月分の振込は 11 月 1 日より前には来ない）
-export function matchCredit(credit, open, surnames) {
-  const key = kanaKey(credit.payer);
+// 振込名の頭に振込番号（cf/v2/pay-no.mjs）があれば、番号で家族を決める（金額が合えば exact、違えば name）。知らない番号は無いものとして名字で
+export function matchCredit(credit, open, surnames, payNos = {}) {
+  const head = /^(\d{3,6})\s*/.exec(credit.payer), byNo = head && payNos[head[1]];
+  const key = kanaKey(head ? credit.payer.slice(head[0].length) : credit.payer);
   const named = fid => [...(surnames[fid] || [])].some(k => key.startsWith(k));
   const usable = open.filter(v => v.month + '-01' <= credit.date).sort((a, b) => a.month.localeCompare(b.month));
+  if (byNo) {
+    const mine = usable.filter(v => v.familyId === byNo), exact = mine.find(v => Number(v.total) === credit.amount);
+    if (exact) return { match: 'exact', invoice: exact };
+    if (mine.length) return { match: 'name', invoice: mine[0] };
+  }
   const both = usable.filter(v => Number(v.total) === credit.amount && named(v.familyId));
   if (both.length) return { match: 'exact', invoice: both[0] };
   const byAmount = usable.filter(v => Number(v.total) === credit.amount);
@@ -77,6 +84,7 @@ export const bankCreditRoutes = {
       if (amount > 0) rows.push({ date, amount, payer, account, dedupeKey: [kanaKey(account), date, amount, kanaKey(payer)].join('|') });
     }
     const open = (await c.db.prepare("select id, familyId, month, total from invoices where status in ('confirmed', 'reported')").all()).results;
+    const payNos = Object.fromEntries((await c.db.prepare("select payNo, id from families where payNo <> ''").all()).results.map(f => [f.payNo, f.id]));
     const surnames = await familySurnames(c), names = Object.fromEntries((await c.db.prepare(`select id, ${CONTRACTOR('families')} n from families`).all()).results.map(f => [f.id, f.n]));
     const now = iso(c.now), seen = {}, added = [], already = [];
     let ignored = 0;
@@ -84,7 +92,7 @@ export const bankCreditRoutes = {
       const seq = seen[r.dedupeKey] = (seen[r.dedupeKey] || 0) + 1;
       const have = await c.db.prepare('select * from bankCredits where dedupeKey = ? and seq = ?').bind(r.dedupeKey, seq).first();
       if (have) { already.push(have.id); continue; }
-      const m = matchCredit(r, open, surnames);
+      const m = matchCredit(r, open, surnames, payNos);
       if (!m) { ignored++; continue; }
       const out = { date: r.date, amount: r.amount, payer: r.payer, match: m.match, family: names[m.invoice.familyId] || '', month: m.invoice.month, total: Number(m.invoice.total) };
       added.push(out);

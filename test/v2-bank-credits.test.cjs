@@ -85,3 +85,63 @@ test('apply marks the invoice paid on the credit date; a manual record clears th
   assert.deepEqual((await h.ok('billing/bank/list', { auth })).credits, []);
   assert.equal(h.rows('select status from invoices where id = ?', 'inv_d11')[0].status, 'confirmed', '見送った候補の請求はそのまま');
 });
+
+test('pay numbers: numbers start at 1001 and never change; a number at the head of the payer decides the family; unknown numbers fall back to the surname', async () => {
+  const { h, a, d, write } = await world();
+  const sql = (q, ...x) => h.db2._sqlite.prepare(q).run(...x);
+  const { ensurePayNo } = await import('../cf/v2/pay-no.mjs');
+  const na = await ensurePayNo(h.db2, a.id), nd = await ensurePayNo(h.db2, d.id);
+  assert.deepEqual([na, nd, await ensurePayNo(h.db2, a.id)], ['1001', '1002', '1001'], '1001 から順に、決めたら変えない');
+  sql("update invoices set payNo = ? where id = 'inv_d11'", nd);
+  const r = await write('mcp/bank/credits', { entries: [
+    { date: '2026-12-03', amount: 45000, description: '1002 ヤマダ タロウ', account: ACC }, // 名義は合わないが番号で大野家
+    { date: '2026-12-03', amount: 40000, description: '１００１ アオキ ハナコ', account: ACC }, // 全角の番号、金額が違う
+    { date: '2026-12-03', amount: 40500, description: '9999 アオキ ハナコ', account: ACC }, // 知らない番号は名字で
+  ], dryRun: true });
+  const got = r.added.map(x => [x.payer, x.match, x.total]).sort((p, q) => p[0].localeCompare(q[0]));
+  assert.deepEqual(got, [
+    ['1001 アオキ ハナコ', 'name', 40500], // 全角は半角にそろえて残す
+    ['1002 ヤマダ タロウ', 'exact', 45000],
+    ['9999 アオキ ハナコ', 'exact', 40500],
+  ]);
+  const fam = p => r.added.find(x => x.payer === p).family;
+  assert.match(fam('1002 ヤマダ タロウ'), /大野/); assert.match(fam('1001 アオキ ハナコ'), /青木/); assert.match(fam('9999 アオキ ハナコ'), /青木/);
+});
+
+test('pay numbers: confirming a December invoice gives the number and shows it on the notice, the invoice and the parent page; November stays without', async () => {
+  const h = await createV2(); let auth = await h.owner();
+  const fam = (await h.ok('admin/families/create', { auth, name: '架空家', email: 'parent@example.invalid' })).family;
+  h.db2._sqlite.prepare("update families set guardianKana = 'かくう はなこ' where id = ?").run(fam.id);
+  const kid = (await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '架空', givenName: '一郎', baseRate30: 1500 })).student;
+  let parent = (await h.ok('family/invite/accept', { token: h.linkFrom((await h.ok('admin/families/invite', { auth, id: fam.id }), h.mails().at(-1))), password: 'family password 1' })).auth;
+  await h.ok('admin/billing/settings/set', { auth, bank: '架空銀行 架空支店 普通 0000000 ステップワイズ', note: '' });
+  const at = async t => { // 時計を進めたらログインし直す
+    h.clock = Date.parse(t);
+    auth = (await h.ok('staff/login', { email: 'owner@example.invalid', password: 'correct horse battery' })).auth;
+    parent = (await h.ok('family/login', { email: 'parent@example.invalid', password: 'family password 1' })).auth;
+  };
+  const plan = async m => {
+    await at(`${m}-01T00:00:00Z`);
+    const line = (await h.ok('billing/plans/save', { auth, studentId: kid.id, subject: '数学', kind: '通常', startDate: `${m}-01`, endDate: `${m}-28`, count: 1, minutes: 90, fee: 4500 })).line;
+    await h.ok('billing/plans/send', { auth, familyId: fam.id });
+    await h.ok('family/plans/decide', { consenterName: '架空 保護者', auth: parent, id: line.id, version: line.version + 1, approvedCount: 1 });
+  };
+  const done = m => h.ok('schedule/lessons/create', { auth, studentId: kid.id, date: `${m}-10`, start: '17:00', minutes: 90, subject: '数学', deliveryMode: 'in_person', done: true });
+  await plan('2026-11');
+  await plan('2026-12'); await done('2026-11');
+  await at('2027-01-02T03:00:00Z'); await done('2026-12');
+  const nov = (await h.ok('billing/confirm', { auth, dueReviewed: true, familyId: fam.id, month: '2026-11' })).invoice;
+  assert.equal(h.rows('select payNo from invoices where id = ?', nov.id)[0].payNo, '', '11 月分は番号なし');
+  assert.equal(h.rows('select payNo from families where id = ?', fam.id)[0].payNo, '', '11 月分の確定では番号を決めない');
+  assert.doesNotMatch(h.mails().at(-1).body, /振込名義/);
+  const dec = (await h.ok('billing/confirm', { auth, dueReviewed: true, familyId: fam.id, month: '2026-12' })).invoice;
+  assert.equal(h.rows('select payNo from families where id = ?', fam.id)[0].payNo, '1001');
+  assert.equal(h.rows('select payNo from invoices where id = ?', dec.id)[0].payNo, '1001');
+  assert.match(h.mails().at(-1).body, /振込名義の頭に「1001」を付けてください（例：1001 カクウ ハナコ）。/);
+  const v = (await h.ok('billing/family', { auth, familyId: fam.id, month: '2026-12' })).invoice;
+  assert.equal(v.payNo, '1001');
+  const html = await (await h.raw('GET', (await h.ok('files/link', { auth: parent, id: v.invoiceDocId })).url)).text();
+  assert.match(html, /振込名義/); assert.match(html, /1001/);
+  const money = await h.ok('family/money', { auth: parent });
+  assert.deepEqual(money.invoices.map(x => [x.month, x.payNo]).sort(), [['2026-11', ''], ['2026-12', '1001']]);
+});

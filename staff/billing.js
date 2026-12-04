@@ -301,7 +301,7 @@ function detailPart(ctx) {
   if (detail.invoice) {
     const v = detail.invoice, byStudent = {};
     for (const i of detail.items) (byStudent[i.studentName] = byStudent[i.studentName] || []).push(i);
-    let h = `<div class="stack"><div>確定 ${esc(v.confirmedAt.slice(0, 10))}（${v.confirmedBy === 'auto' ? '自動' : v.confirmedBy === 'legacy' ? '今の仕組みから写し' : '手で確定'}）${v.reportedAt ? '・振込の連絡 ' + esc(v.reportedAt.slice(0, 10)) : ''}${v.paidOn ? '・入金 ' + esc(v.paidOn) + '（' + esc(v.paidMethod) + '）' : ''}</div>`;
+    let h = `<div class="stack"><div>確定 ${esc(v.confirmedAt.slice(0, 10))}（${v.confirmedBy === 'auto' ? '自動' : v.confirmedBy === 'legacy' ? '今の仕組みから写し' : '手で確定'}）${v.reportedAt ? '・振込の連絡 ' + esc(v.reportedAt.slice(0, 10)) : ''}${v.paidOn ? '・入金 ' + esc(v.paidOn) + '（' + esc(v.paidMethod) + '）' : ''}${v.payNo ? '・振込番号 ' + esc(v.payNo) : ''}</div>`;
     for (const [name, items] of Object.entries(byStudent)) h += `<div><strong>${esc(name)}</strong><table class="small" style="width:100%">${items.map(row).join('')}</table></div>`;
     h += `<div><strong>合計 ${yen(v.total)}</strong></div>`;
     h += `<div class="row">${v.invoiceDocId ? `<button data-action="gr-open" data-id="${esc(v.invoiceDocId)}">請求書を開く</button>` : ''}${v.receiptDocId ? `<button data-action="gr-open" data-id="${esc(v.receiptDocId)}">領収書を開く</button>` : ''}<button data-action="bl-docs" data-id="${esc(v.id)}"${ctx.dis()}>書面を作り直す</button></div>`;
@@ -328,7 +328,7 @@ function detailPart(ctx) {
   return h + '</div>';
 }
 // 通帳の入金（cf/v2/bank-credits.mjs）: 外を読む役が毎朝 Moneytree から渡した入金のうち、まだ入金済みでない請求と合うもの。月にかかわらず上に出す
-const MATCH_NOTE = { exact: '', amount: '金額だけ一致（名義が違います）', name: '名字だけ一致（金額が違います）' };
+const MATCH_NOTE = { exact: '', amount: '金額だけ一致（名義が違います）', name: '金額が違います' };
 function bankPart(ctx) {
   const { esc } = ctx;
   if (!bank || !bank.credits.length) return '';
