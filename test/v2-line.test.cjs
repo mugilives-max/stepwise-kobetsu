@@ -529,3 +529,73 @@ test('the owner gets a mail when someone follows, links (with the waiting invoic
   await hook([{ type: 'unfollow', source: { type: 'user', userId: 'U6' } }]);
   assert.equal(staffMails().length, n, '同じ知らせを 2 度出さない');
 });
+
+// こちらから送る（docs/LINE.md 12 章。0054_line_outbox.sql）。2026-12-04 本人「面談のお願いを公式ラインから送れるように準備しておきたい」
+test('outbox: the AI drafts for a linked family (nothing is delivered), and the owner sends it once after seeing who gets what', async () => {
+  const { h, auth, fam, fauth, sent, hook } = await world();
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  const sid = h.rows('select id from students where familyId = ?', fam.id)[0].id;
+  const pushes = () => sent.filter(x => /\/message\/(push|multicast)$/.test(x.url));
+  const mails = h.mails().length;
+  // つながっていない家族には下書きも置かない（LINE なし）。送る道も同じ
+  assert.equal((await h.call('mcp/line/outbox/draft', { auth, studentId: sid, draft: '面談のお願いです' })).error.code, 'noLine');
+  assert.equal((await h.call('admin/line/outbox/send', { auth, familyId: fam.id, text: 'x', confirm: 'x' })).error.code, 'noLine');
+  assert.deepEqual((await h.ok('admin/line/messages', { auth })).families, []);
+  // グループだけがつながった家族も「LINE なし」（保護者 1 人ずつにだけ送る）
+  await hook([{ type: 'join', replyToken: 'g1', source: { type: 'group', groupId: 'C1', userId: 'U9' } }]);
+  { const { code } = await h.ok('family/line/code', { auth: fauth }); await hook([{ type: 'message', replyToken: 'g2', source: { type: 'group', groupId: 'C1', userId: 'U9' }, message: { type: 'text', text: code } }]); }
+  assert.equal((await h.call('mcp/line/outbox/draft', { auth, familyId: fam.id, draft: '面談のお願いです' })).error.code, 'noLine');
+  // 保護者がつながる
+  { const { code } = await h.ok('family/line/code', { auth: fauth }); await hook([{ type: 'message', replyToken: 'a', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: code } }]); }
+  let list = await h.ok('admin/line/messages', { auth });
+  assert.deepEqual(list.families.map(f => [f.family, f.students, f.to, f.draft]), [['青木 花子', ['青木 一郎'], 'LINE（青木 花子）', '']]);
+  assert.equal(list.open.length, 0, '届いた文は無い');
+  const p0 = pushes().length;
+  // 会話の AI が下書きを置く（生徒からでも家族からでも）。何も届かない。ホームの数に入る
+  const d = await h.ok('mcp/line/outbox/draft', { auth, studentId: sid, draft: '面談のお願いです。' });
+  assert.deepEqual([d.to, d.state, d.replaced], ['LINE（青木 花子）', 'draft', false]);
+  assert.equal((await h.ok('mcp/line/outbox/draft', { auth, familyId: fam.id, draft: '面談のお時間をいただけないでしょうか。' })).replaced, true);
+  assert.equal(pushes().length, p0);
+  assert.equal(h.rows("select count(*) n from lineOutbox where status = 'draft'")[0].n, 1, '家族ごとに下書きは 1 つ');
+  assert.equal((await h.ok('home/today', { auth })).todo.find(x => x.key === 'lineInbox').count, 1);
+  list = await h.ok('admin/line/messages', { auth });
+  assert.deepEqual([list.families[0].draft, list.families[0].draftBy], ['面談のお時間をいただけないでしょうか。', 'ai']);
+  // 代表が直して送る：確認値が古いと止まる。保護者 1 人にだけ届く（グループには送らない）。メールは増えない
+  assert.equal((await h.call('admin/line/outbox/send', { auth, familyId: fam.id, text: 'x', confirm: 'old' })).error.code, 'stale');
+  assert.equal((await h.call('admin/line/outbox/send', { auth, familyId: fam.id, text: ' ', confirm: list.families[0].confirm })).error.code, 'needText');
+  const r = await h.ok('admin/line/outbox/send', { auth, familyId: fam.id, text: '面談のお時間をいただけないでしょうか。塾より', confirm: list.families[0].confirm });
+  assert.equal(r.to, 'LINE（青木 花子）');
+  assert.equal(pushes().length, p0 + 1);
+  assert.deepEqual([pushes().at(-1).url.split('/').pop(), pushes().at(-1).body], ['push', { to: 'U1', messages: [{ type: 'text', text: '面談のお時間をいただけないでしょうか。塾より' }] }]);
+  assert.equal(h.rows('select status from effects where id = ?', r.effectId)[0].status, 'sent');
+  assert.equal(h.mails().length, mails);
+  // 同じ画面からもう一度押しても二重に届かない
+  assert.equal((await h.call('admin/line/outbox/send', { auth, familyId: fam.id, text: '面談のお時間をいただけないでしょうか。塾より', confirm: list.families[0].confirm })).error.code, 'stale');
+  assert.equal(pushes().length, p0 + 1);
+  list = await h.ok('admin/line/messages', { auth });
+  assert.deepEqual([list.families[0].draft, list.sent[0].text, list.sent[0].to], ['', '面談のお時間をいただけないでしょうか。塾より', 'LINE（青木 花子）']);
+  assert.equal((await h.ok('home/today', { auth })).todo.find(x => x.key === 'lineInbox'), undefined);
+  // 送信の記録の画面に、届け先と本文が残る
+  const eff = (await h.ok('admin/effects/list', { auth })).recent.find(e => e.id === r.effectId);
+  assert.deepEqual([eff.to, eff.body], ['LINE（青木 花子）', '面談のお時間をいただけないでしょうか。塾より']);
+  // 下書きが無くても、代表が自分で書いて送れる
+  await h.ok('admin/line/outbox/send', { auth, familyId: fam.id, text: '日程が決まりました。', confirm: list.families[0].confirm });
+  assert.equal(pushes().length, p0 + 2);
+  // 下書きは代表が消せる（何も送らない）。会話の AI からは置いた下書きが読める
+  await h.ok('mcp/line/outbox/draft', { auth, familyId: fam.id, draft: 'やめる下書き' });
+  await h.ok('admin/line/outbox/drop', { auth, familyId: fam.id });
+  assert.equal((await h.ok('admin/line/messages', { auth })).families[0].draft, '');
+  assert.equal((await h.call('admin/line/outbox/drop', { auth, familyId: fam.id })).error.code, 'already');
+  // 切り替え前は送らない（下書きは残る）
+  await h.ok('mcp/line/outbox/draft', { auth, familyId: fam.id, draft: '残る下書き' });
+  h.db2._sqlite.prepare("update settings set value = '0' where key = 'live'").run();
+  list = await h.ok('admin/line/messages', { auth });
+  assert.equal((await h.call('admin/line/outbox/send', { auth, familyId: fam.id, text: '残る下書き', confirm: list.families[0].confirm })).error.code, 'notLive');
+  assert.equal((await h.ok('admin/line/messages', { auth })).families[0].draft, '残る下書き');
+  assert.equal(pushes().length, p0 + 2);
+  // ブロックされたら（つながりが外れたら）送れない
+  await hook([{ type: 'unfollow', source: { type: 'user', userId: 'U1' } }]);
+  assert.deepEqual((await h.ok('admin/line/messages', { auth })).families, []);
+  assert.equal((await h.call('admin/line/outbox/send', { auth, familyId: fam.id, text: '残る下書き', confirm: list.families[0].confirm })).error.code, 'noLine');
+  assert.equal((await h.ok('home/today', { auth })).todo.find(x => x.key === 'lineInbox'), undefined, 'つながりが外れた家族の下書きは数えない');
+});
