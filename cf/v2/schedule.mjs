@@ -970,6 +970,8 @@ export const scheduleRoutes = {
     const fam = familyId ? await c.db.prepare(`select *, ${CONTRACTOR('families')} contractor from families where id = ?`).bind(familyId).first() : null;
     if (familyId && !fam) fail('notFound', '家族が見つかりません', 404);
     if (!fam && !withName) fail('needWho', '相手を選ぶか、登録していない人の名前を入れてください');
+    // 生徒を決めるなら、その家族の生徒だけ（ほかの家族の生徒を結びつけない。生徒を決めた面談は、保護者とその生徒の予定に出る）
+    if (fam && b.studentId && !(await c.db.prepare('select id from students where id = ? and familyId = ?').bind(String(b.studentId), fam.id).first())) fail('notFound', '生徒が見つかりません', 404);
     const date = String(b.date || ''), start = String(b.start || ''), minutes = Number(b.minutes || 30);
     if (!validDate(date) || !validTime(start) || !Number.isInteger(minutes) || minutes < 10 || minutes > 180) fail('badTime', '日時と長さを確かめてください');
     const id = newId('mt'), mode = b.deliveryMode === 'online' ? 'online' : 'in_person';

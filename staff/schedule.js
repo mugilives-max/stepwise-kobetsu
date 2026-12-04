@@ -508,9 +508,22 @@ function offForm(ctx, me, manager) {
     <div class="row"><label style="flex:1">日付<input type="date" name="date" value="${sel || ''}" required></label><label style="flex:1">開始（終日なら空）<input type="time" name="start"></label><label style="flex:1">終了<input type="time" name="end"></label></div>
     <label>メモ（生徒には見せない）<input name="note" maxlength="100"></label><div class="row"><button class="primary"${ctx.dis()}>登録する</button></div></form>`;
 }
+// 面談の「生徒」の欄（2026-12-04 本人「足す」）: きょうだいのいる家族だけ出す。決めなければ家族の面談（保護者と、その家族の生徒みんなの予定に出る）。
+// 生徒を選ぶと、保護者とその生徒の予定にだけ出る（きょうだいには出ない）。生徒が 1 人の家族は、決めなくても同じなので欄を出さない
+const meetingKids = fid => { const f = (families || []).find(x => x.id === fid); return f ? (f.students || []).filter(s => s.status !== 'left') : []; };
+const meetingKidOptions = (esc, kids) => '<option value="">決めない（家族の面談）</option>' + kids.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+// 相手（家族）を変えたら、生徒の欄を入れ直す（staff/app.js の change から）
+export function scheduleMeetingChange(el, esc) {
+  const f = el.closest('form[data-form="sch-meeting"]');
+  if (!f || el.name !== 'familyId') return;
+  const kids = meetingKids(el.value), box = f.querySelector('.mt-kid');
+  f.elements.studentId.innerHTML = meetingKidOptions(esc, kids);
+  box.style.display = kids.length > 1 ? '' : 'none';
+}
 function meetingForm(ctx) {
   if (!families) { ctx.call('admin/families/list').then(r => { families = r.ok ? r.families : []; ctx.render(); }); return '<p class="muted">読み込んでいます…</p>'; }
   return `<form class="stack" data-form="sch-meeting" style="margin:0"><label>相手<select name="familyId">${families.map(f => `<option value="${ctx.esc(f.id)}">${ctx.esc(f.name)}</option>`).join('')}<option value="">登録していない人（問い合わせ・体験前）</option></select></label>
+    ${(kids => `<label class="mt-kid"${kids.length > 1 ? '' : ' style="display:none"'}>生徒<select name="studentId">${meetingKidOptions(ctx.esc, kids)}</select></label>`)(meetingKids(families[0] ? families[0].id : ''))}
     <label class="mt-with">名前<input name="withName" maxlength="60" placeholder="例: 田中さん（体験前の面談）"></label>
     <div class="row"><label style="flex:1">日付<input type="date" name="date" value="${sel || ''}" required></label><label style="flex:1">開始<input type="time" name="start" value="19:00" step="300" required></label><label style="flex:1">長さ<select name="minutes">${[15, 20, 30, 45, 60].map(m => `<option value="${m}"${m === 30 ? ' selected' : ''}>${m}分</option>`).join('')}</select></label></div>
     <div class="row"><label style="flex:1">形式<select name="deliveryMode"><option value="in_person">対面</option><option value="online">オンライン（Meet）</option></select></label><label style="flex:2">題名<input name="title" value="面談" maxlength="60"></label></div>
