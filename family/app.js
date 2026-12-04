@@ -8,11 +8,11 @@ import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enroll
 import { call, session, esc, liveState } from '/assets/v2/api.js';
 import { sideHead, wireSide } from '/assets/v2/side-nav.js?v=20261128-portalside';
 import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
-import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261127-nexttent';
+import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261204-meetings';
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261130-calign';
 import { EVENT_KIND, endOf, mdw } from '/assets/v2/schedule-view.js?v=20261130-latelabel';
-import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261204-payno';
+import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, meetingSheet, meetingChip, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261204-meetings';
 
 // スタッフのプレビュー（#preview=pv2.…）: 本物のログイン（sw2_family）には触れず、このタブだけで使う。書き込みはサーバーが断る
 const PV_KEY = 'sw2_family_preview';
@@ -35,7 +35,7 @@ const app = document.getElementById('app'), nav = document.getElementById('nav')
 let me = null, busy = false, notice = null, sched = null, learning = null, money = null, grades = null, inviteInfo = null;
 let cal = null, calData = {}; // 月の予定表と、月ごとに読んだ予定（{ 'YYYY-MM': 応答 }。ホームの週は 'w:日曜の日付'）
 let wkOff = 0; // ホームの「今週の授業」の週（0 が今週）
-let sheetState = null; // 下から出る画面: { kind: 'lesson', id, pick, note } | { kind: 'event' } | { kind: 'invoice', id } | { kind: 'fee', id, note } | { kind: 'inquiry', month, note }
+let sheetState = null; // 下から出る画面: { kind: 'lesson', id, pick, note } | { kind: 'meeting', id }（見るだけ） | { kind: 'event' } | { kind: 'invoice', id } | { kind: 'fee', id, note } | { kind: 'inquiry', month, note }
 const planCounts = {}; // 承認の画面で変えた回数 { [lineId]: n }
 let contracts = null;
 let line = null, lineCode = null; // 塾の公式 LINE（cf/v2/line.mjs、docs/LINE.md）: 結びついている LINE と、出した番号
@@ -138,7 +138,7 @@ function homeWeek() {
     if (!calData[key]) { calData[key] = { loading: true }; call('family/schedule', { from: days[0], to: days[6] }, store.get()).then(r => { calData[key] = r.ok ? r : { error: r.error.message }; if (weekDates(sched.today, wkOff)[0] === days[0]) render(); }); }
   }
   const d = calData['w:' + weekDates(sched.today, wkOff)[0]];
-  return { off: wkOff, lessons: d.loading || d.error ? null : d.lessons, error: d.error };
+  return { off: wkOff, lessons: d.loading || d.error ? null : d.lessons, meetings: d.meetings || [], error: d.error };
 }
 const upcoming = () => sched.lessons.filter(l => notOver(l, sched.today) && ['proposed', 'decided'].includes(l.status));
 const secTitle = (t, extra = '') => `<div class="sec-title">${t}${extra}</div>`;
@@ -213,6 +213,7 @@ function schedulePage() {
   }
   const d = calData[cal.month], multi = multiKids() && !kid, nm = names();
   const lessons = forKid(d.lessons).filter(l => l.status !== 'held'), events = forKid(d.events);
+  const meetings = (d.meetings || []).filter(m => !kid || !m.studentId || m.studentId === kid); // 面談。子どもを選んでいるときは、その子の面談と、子どもを決めていない家族の面談
   const asking = askingLessons(lessons), adjusting = lessons.filter(l => l.status === 'proposed' && !l.asked && l.date >= d.today);
   // 承認待ち（この月に限らず）。選んで「承認する」
   const askAll = askingLessons(forKid(sched.lessons)), choosable = askAll.filter(l => !hasOpen(l)), picked = choosable.filter(l => askOn.has(l.id));
@@ -229,11 +230,13 @@ function schedulePage() {
     const ls = lessons.filter(l => l.date === date && l.status in RANK);
     const bars = events.filter(e => e.date <= date && date <= e.dateTo).map(e => `<span class="bar ${e.kind === 'unavailable' ? 'off' : e.kind}">${esc(e.kind === 'test' && e.title ? shortTestTitle(e.title) : e.title || EVENT_KIND[e.kind])}</span>`);
     // 授業ごとに時刻と科目（全員を出すときは科目の代わりに名。狭い表で切れないように）。2026-10-27 本人「時間帯もカレンダー上の表記で分かるようにしたい」
-    const chips = ls.sort((a, b) => a.start.localeCompare(b.start)).map(l => { const on = askOn.has(l.id) && l.status === 'proposed'; return `<span class="nm t2 r${RANK[l.status]}${on ? ' on' : ''}"><small class="tm">${on ? '✓ ' : ''}${l.start}<span class="te">〜${endOf(l.start, l.minutes)}</span></small><b>${multi ? esc(shortName(l.studentId)) + `<span class="sj"> ${esc(l.subject)}</span>` : esc(l.subject)}</b></span>`; });
-    return { lines: bars.concat(chips), count: ls.length };
+    const ms = meetings.filter(m => m.date === date);
+    const chips = ls.map(l => { const on = askOn.has(l.id) && l.status === 'proposed'; return [l.start, 0, `<span class="nm t2 r${RANK[l.status]}${on ? ' on' : ''}"><small class="tm">${on ? '✓ ' : ''}${l.start}<span class="te">〜${endOf(l.start, l.minutes)}</span></small><b>${multi ? esc(shortName(l.studentId)) + `<span class="sj"> ${esc(l.subject)}</span>` : esc(l.subject)}</b></span>`]; })
+      .concat(ms.map(m => [m.start, 1, meetingChip(m)])).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2]);
+    return { lines: bars.concat(chips), count: ls.length + ms.length };
   };
   const pick = { on: askOn, can: l => choosable.some(x => x.id === l.id) };
-  const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { names: multi ? nm : {}, canDelete: e => e.createdByKind === 'family', pick });
+  const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { names: multi ? nm : {}, canDelete: e => e.createdByKind === 'family', pick, meetings });
   h += cal.html(esc, { cell, day, listAll: true });
   if (picked.length) h += `<div class="ask-go"><button class="primary wide" data-action="ask-send"${dis()}>承認する（${picked.length}件）</button></div>`;
   return h;
@@ -382,10 +385,12 @@ function accountPage() {
     <label>もう一度<input type="password" name="confirm" autocomplete="new-password" minlength="12" required></label><button class="primary"${dis()}>変える</button></form><h2>ログアウト</h2><p><button data-action="logout"${dis()}>この端末からログアウト</button></p>`;
 }
 const findLesson = id => { for (const src of [sched].concat(Object.values(calData))) { const l = src && src.lessons && src.lessons.find(x => x.id === id); if (l) return l; } return null; };
+const findMeeting = id => { for (const src of [sched].concat(Object.values(calData))) { const m = src && src.meetings && src.meetings.find(x => x.id === id); if (m) return m; } return null; };
 // 下から出る画面
 function sheetHtml() {
   const s = sheetState; if (!s || !me) return '';
   if (s.kind === 'lesson') { const l = findLesson(s.id); return l ? lessonSheet(l, s, { names: multiKids() ? names() : {}, canAgree: !previewToken, busy }) : ''; }
+  if (s.kind === 'meeting') { const m = findMeeting(s.id); return m ? meetingSheet(m, { names: multiKids() ? names() : {} }) : ''; }
   if (s.kind === 'event') return eventSheet(kid ? kids().filter(x => x.id === kid) : kids());
   if (s.kind === 'estimate') { const e = money && (money.estimates || []).find(x => x.month === s.month); return e ? estimateSheet(e, { multi: e.students.length > 1 || multiKids() }) : ''; }
   if (s.kind === 'fee') { const f = money && money.fees && money.fees.find(x => x.id === s.id); return f ? feeSheet(f, { busy, note: s.note }) : ''; }
@@ -532,6 +537,7 @@ app.addEventListener('click', ev => {
   if (enrollClick(ectx(), a, b)) { ev.preventDefault(); return; }
   if (a === 'kid') { kid = b.dataset.id; try { sessionStorage.setItem(KID_KEY, kid); } catch {} ev.preventDefault(); return render(); }
   if (a === 'lesson') { sheetState = { kind: 'lesson', id: b.dataset.id, pick: '', note: '' }; return render(); }
+  if (a === 'meeting') { sheetState = { kind: 'meeting', id: b.dataset.id }; return render(); }
   if (a === 'pwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return render(); }
   if (a === 'ask-pick') { const id = b.dataset.id; if (askOn.has(id)) askOn.delete(id); else askOn.add(id); return render(); }
   if (a === 'ask-all') {

@@ -426,8 +426,19 @@ async function offersFor(c, lessonIds, lessons, staff) {
 }
 
 // 生徒・保護者が見る予定（未送信の仮予定は見せない。講師名・メモは出さない）
-async function familyScheduleOf(c, studentIds, from, to) {
-  if (!studentIds.length) return { lessons: [], events: [], requests: [] };
+// 保護者・生徒が見る面談（2026-12-04 本人「保護者から見れるように」「加えて生徒からも見える必要がありますね」）。
+// 出すのは日時・長さ・形式・Meet のリンクだけ。題名（title）と面談の記録は塾の中のメモなので出さない（前日の LINE の知らせと同じ決まり。docs/LINE.md 10 章）。
+// 取りやめた面談と、登録していない相手（familyId が空・withName）の面談は出ない。
+// onlyStudentId（生徒ページ）: その生徒の面談と、生徒を決めていない家族の面談（代表の画面の登録は生徒を決めないので、家族の生徒みんなに出す）。きょうだいの面談は出さない。
+async function portalMeetings(c, familyId, from, to, onlyStudentId = '') {
+  if (!familyId) return [];
+  const rows = (await c.db.prepare("select id, studentId, date, start, minutes, deliveryMode, meetUrl from meetings where familyId = ? and status = 'scheduled' and date between ? and ? order by date, start").bind(familyId, from, to).all()).results;
+  return rows.filter(m => !onlyStudentId || !m.studentId || m.studentId === onlyStudentId)
+    .map(m => ({ id: m.id, studentId: m.studentId || '', date: m.date, start: m.start, minutes: m.minutes, deliveryMode: m.deliveryMode, meetUrl: m.meetUrl || '' }));
+}
+async function familyScheduleOf(c, studentIds, from, to, familyId = '', onlyStudentId = '') {
+  const meetings = await portalMeetings(c, familyId, from, to, onlyStudentId);
+  if (!studentIds.length) return { lessons: [], events: [], requests: [], meetings };
   const q = `(${studentIds.map(() => '?').join(', ')})`;
   const lessons = (await c.db.prepare(`select * from lessons where studentId in ${q} and date between ? and ? and status <> 'held' order by date, start`).bind(...studentIds, from, to).all()).results;
   const events = (await c.db.prepare(`select * from sharedEvents where studentId in ${q} and dateTo >= ? and date <= ? order by date`).bind(...studentIds, from, to).all()).results;
@@ -444,6 +455,7 @@ async function familyScheduleOf(c, studentIds, from, to) {
   return {
     lessons: lessons.map(l => { const v = lessonView(l, { choices: choicesFor(l, c.now), requests: requests.filter(r => r.lessonId === l.id).map(requestView), ...(l.id in quote ? { feeBase: quote[l.id] } : {}), ...(extra[l.id] && extra[l.id].fee ? { extraFee: extra[l.id].fee, ...(extra[l.id].inPeriod ? { overPlan: true } : {}) } : {}), ...(extra[l.id] && extra[l.id].pending ? { planPending: true } : {}), ...(offers[l.id] ? { offer: offers[l.id] } : {}) }); delete v.staffId; return v; }),
     events: events.map(eventView),
+    meetings,
   };
 }
 function range(b, today) {
@@ -984,7 +996,7 @@ export const scheduleRoutes = {
   'family/schedule': async (c, b) => {
     const me = await requireFamily(c, b), { from, to } = range(b, todayJst(c.now));
     const kids = (await c.db.prepare("select * from students where familyId = ? and status <> 'left'").bind(me.id).all()).results;
-    return { today: todayJst(c.now), students: kids.map(s => ({ id: s.id, name: fullName(s), studentContact: studentMay(s, 'reschedule') })), ...(await familyScheduleOf(c, kids.map(s => s.id), from, to)) };
+    return { today: todayJst(c.now), students: kids.map(s => ({ id: s.id, name: fullName(s), studentContact: studentMay(s, 'reschedule') })), ...(await familyScheduleOf(c, kids.map(s => s.id), from, to, me.id)) };
   },
   // 生徒本人からのお休み・変更の連絡を受け付けるか（保護者ページのアカウントで決める。2026-10-26 本人「保護者ページの設定から操作できるようにするというレベルの内容」）
   'family/students/contact': async (c, b) => {
@@ -1006,7 +1018,7 @@ export const scheduleRoutes = {
   'family/events/delete': async (c, b) => { const me = await requireFamily(c, b); const ids = (await c.db.prepare('select id from students where familyId = ?').bind(me.id).all()).results.map(r => r.id); return deleteEvent(c, ids, null, b); },
 
   // ---- 生徒（専用リンク）。保護者が「保護者だけ」にした操作はできない ----
-  'student/schedule': async (c, b) => { const s = await studentByLink(c, b), { from, to } = range(b, todayJst(c.now)); return { today: todayJst(c.now), me: { id: s.id, name: fullName(s) }, permissions: { reschedule: studentMay(s, 'reschedule'), events: studentMay(s, 'events') }, ...(await familyScheduleOf(c, [s.id], from, to)) }; },
+  'student/schedule': async (c, b) => { const s = await studentByLink(c, b), { from, to } = range(b, todayJst(c.now)); return { today: todayJst(c.now), me: { id: s.id, name: fullName(s) }, permissions: { reschedule: studentMay(s, 'reschedule'), events: studentMay(s, 'events') }, ...(await familyScheduleOf(c, [s.id], from, to, s.familyId, s.id)) }; },
   'student/lessons/request': async (c, b) => { const s = await studentByLink(c, b); if (!studentMay(s, 'reschedule')) fail('forbidden', 'この連絡は保護者の方からお願いします', 403); return lessonRequest(c, [s.id], { kind: 'student', id: s.id }, b); },
   'student/lessons/withdraw': async (c, b) => { const s = await studentByLink(c, b); if (!studentMay(s, 'reschedule')) fail('forbidden', 'この連絡は保護者の方からお願いします', 403); return withdrawRequest(c, [s.id], b); },
   'student/events/add': async (c, b) => { const s = await studentByLink(c, b); if (!studentMay(s, 'events')) fail('forbidden', '予定の共有は保護者の方からお願いします', 403); return addEvent(c, s.id, { kind: 'student', id: s.id }, b); },

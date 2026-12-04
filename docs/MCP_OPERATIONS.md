@@ -101,7 +101,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `record_exam` | `mcp/exams/save` | 試験と科目ごとの点数の登録・更新。保護者・生徒のページに出る。成績票の添付と試験の削除は管理画面 | 0 |
 | `decide_lessons` | `mcp/lessons/decide` | 選んだ授業（1 人の生徒の下書き・調整中・確認待ち）を**確定**する。合意の記録 `agreement` を残し、塾の Google カレンダーに入れる。dry_run の confirm が要る。受講計画の外の追加料金が付く授業（overPlan）は `force` も。2026-11-27 | 0 |
 | `set_schedule_note` | `mcp/students/scheduleNote` | 生徒の「日程の条件」を全文で置き換える（塾の画面だけ） | 0 |
-| `add_meeting` | `mcp/meetings/create` | 面談の登録（生徒の家族か、登録していない人）。塾の Google カレンダーに入る | 0 |
+| `add_meeting` | `mcp/meetings/create` | 面談の登録（生徒の家族か、登録していない人）。塾の Google カレンダーに入り、家族の面談は保護者ページと生徒ページの予定にも出る（日時・形式・Meet だけ。題名は出ない） | 0 |
 | `set_student_profile` | `mcp/students/profile` | 生徒のこと（部活・やりたいこと・その他）を全文で置き換える（教室管理者と担当の講師） | 0 |
 | `set_school_goal` | `mcp/students/goals` | 志望校を足す・直す・前の志望にする。消すのは管理画面 | 0 |
 | `write_meeting_record` | `mcp/meetings/record` | 面談の記録を全文で書く（予定の面談につけるか、電話・立ち話などを日付と家族で足す）。教室管理者だけが見る | 0 |

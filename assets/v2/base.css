@@ -125,6 +125,7 @@ button.small-btn.warn { background: var(--warn-soft); border-color: #f1d9ad; col
 .month2 .bar.event { background: #a23b3b; }
 .month2 .bar.off { background: #c3cad2; color: #3d4752; }
 .month2 .bar.meeting { background: #6a4fb3; }
+.month2 .nm.mt { background: #ece7f8; color: #4a3590; } /* 保護者・生徒の予定の面談（授業と同じ形、色は代表の画面の面談と同じ紫。2026-12-04） */
 .month2 .more { font-size: 10px; color: var(--muted); padding-left: 2px; }
 @media (min-width: 720px) { .month2 .cell { height: 96px; font-size: 12px; } .month2 .bar { font-size: 11px; } }
 .day-title { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
@@ -503,6 +504,8 @@ body.has-bar .brand { display: none; }
 .lrow.pl .nm b { font-weight: 700; }
 .lrow.pl .nm small { color: var(--muted); font-size: 12px; }
 .lrow.pl .go { color: var(--muted); font-size: 20px; padding-right: 2px; }
+.lrow.pl.mt .nm { color: #4a3590; font-weight: 700; }
+.lrow.pl.mt .nm small { font-weight: 400; }
 .lrow.faded { opacity: .55; }
 .lrow.faded .t { text-decoration: line-through; }
 .group > .lrow.pl:last-child { border-bottom: 0; }
@@ -748,6 +751,7 @@ button.wk-go:hover { background: #dce8f6; }
 .wk-l small { display: block; font-size: 10px; }
 button.wk-l { width: 100%; border: 0; font: inherit; font-size: 12px; cursor: pointer; } /* 生徒・保護者のホームは押すと下から出る画面（2026-11-27） */
 .wk-l.done { background: #e7ebef; color: var(--muted); }
+.wk-l.mt { background: #6a4fb3; }
 .wk-l.tent { background: var(--white); color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
 .wk-next { margin: 8px 2px 0; }
 /* 最新の回を大きく（2026-11-05）。過去の一覧とグラフは「過去の結果」を開いたときだけ */
