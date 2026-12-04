@@ -57,6 +57,15 @@ test('a student sees meetings tied to them and family meetings with no student; 
   assert.deepEqual(await seen(other.k), [forOther]);
 });
 
+test('a meeting can only be tied to a student of the same family', async () => {
+  const { h, auth, a, hana, other } = await world();
+  assert.equal((await h.call('schedule/meetings/create', { auth, familyId: a.fam.id, studentId: other.kid.id, date: '2026-10-06', start: '17:30', minutes: 60 })).error.code, 'notFound');
+  assert.equal(h.rows('select count(*) n from meetings')[0].n, 0);
+  await h.ok('schedule/meetings/create', { auth, familyId: a.fam.id, studentId: hana.kid.id, date: '2026-10-06', start: '17:30', minutes: 60 });
+  const src = fs.readFileSync(path.join(__dirname, '..', 'staff/schedule.js'), 'utf8');
+  assert.match(src, /name="studentId">\$\{meetingKidOptions/, '代表の面談の登録に生徒の欄がある');
+});
+
 test('cancelled meetings, meetings with unregistered people and meetings outside the range do not show', async () => {
   const { h, auth, a, ichiro } = await world();
   const gone = (await h.ok('schedule/meetings/create', { auth, familyId: a.fam.id, studentId: ichiro.kid.id, date: '2026-10-06', start: '17:30', minutes: 60 })).id;
