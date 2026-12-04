@@ -39,6 +39,7 @@ const server = http.createServer(async (req, res) => {
       let b = {}; try { b = JSON.parse(body.toString('utf8') || '{}'); } catch {}
       const r = await h.call(url.pathname.slice(4), b);
       const { status, ...rest } = r;
+      if (typeof status !== 'number') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(r)); } // 答えの中身に status がある道（LINE の下書きなど）
       res.writeHead(status || 200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(rest));
     }
     out = await h.raw(req.method, url.pathname.slice(4) + url.search, body.length ? body : undefined);

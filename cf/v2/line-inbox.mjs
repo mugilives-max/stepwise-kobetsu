@@ -2,7 +2,7 @@
 // - 残すのは 1 対 1 のトークだけ。グループの会話・結びつけの番号は残さない（line.mjs の onEvent から呼ぶ）
 // - 保護者・体験の相談の方からの文に、会話の AI（と事務員）が返事の下書きを書き、代表が Stepwise の画面で見て「送る」。送るのは代表だけ（AI は送らない）
 // - 公式アカウントのチャットで返したものは、代表が「済み」にする
-//  admin/line/messages        … 代表：まだ済んでいない文（と最近の済んだ文）
+//  admin/line/messages        … 代表：相手ごとのトーク（threads）。まだ済んでいない文（open）・最近の済んだ文（recent）も返す
 //  admin/line/messages/reply  … 代表：返事を送る（push。届け先と本文の confirm が今と合うときだけ）
 //  admin/line/messages/done   … 代表：済みにする
 //  mcp/line/messages/list     … 会話の AI・事務員：読む
@@ -29,7 +29,7 @@ export async function storeMessage(c, contact, ev) {
     .bind(newId('lm'), contact.id, contact.lineId, contact.status === 'linked' ? contact.familyId : '', String(m.id || ''), String(m.type || 'text'), text, iso(ev.timestamp || c.now)).run();
 }
 
-const LIST_SQL = `select m.*, l.displayName, l.status contactStatus, ${CONTRACTOR('f')} familyName from lineMessages m join lineContacts l on l.id = m.contactId left join families f on f.id = m.familyId`;
+const LIST_SQL = `select m.*, l.displayName, l.status contactStatus, l.familyId contactFamilyId, ${CONTRACTOR('f')} familyName from lineMessages m join lineContacts l on l.id = m.contactId left join families f on f.id = m.familyId`;
 const view = r => ({ id: r.id, contactId: r.contactId, from: r.displayName || '名前なし', family: r.familyId ? r.familyName || '' : '', who: r.familyId ? 'family' : 'inquiry', type: r.type, text: r.text, receivedAt: r.receivedAt, status: r.status,
   draft: r.draft, draftBy: r.draftBy, draftAt: r.draftAt, replyText: r.replyText, repliedAt: r.repliedAt, canReply: r.contactStatus !== 'left', version: r.version,
   confirm: sha256Hex(JSON.stringify([r.id, r.version, r.lineId])).slice(0, 24) });
@@ -37,6 +37,48 @@ async function listMessages(c, b) {
   const open = (await c.db.prepare(LIST_SQL + " where m.status in ('new', 'drafted') order by m.receivedAt, m.rowid").all()).results;
   const recent = b.recent === false ? [] : (await c.db.prepare(LIST_SQL + " where m.status in ('replied', 'done') order by m.receivedAt desc, m.rowid desc limit 20").all()).results;
   return { open: open.map(view), recent: recent.map(view), ...(await outbox(c, b)) };
+}
+
+// ---- 相手ごとのトーク（代表の画面 #line。docs/LINE.md 8 章。2026-12-04 本人「もっと使いやすい表示にならないかな。一般的なメッセージアプリみたいに」） ----
+// 相手は家族（LINE でつながった保護者）か、まだ結びついていない方（体験・相談）。届いた文（in）と、こちらが送った文（out：返事・こちらから送った連絡・日程などの知らせ）を時刻の順に 1 本に並べる
+// グループ LINE に送ったものは出さない（グループの会話は残していないので、流れにならない）
+// send は、この相手に今送れる道（届いた文への返事 reply か、こちらから送る out）。confirm はそれぞれの道のもの（古い画面・二度押しでは送れない）
+const OWN_TYPES = new Set(['lineReply', 'lineMessage']); // 返事・こちらから送った文は、それぞれの台帳から出す（送信の控えからは出さない）
+async function threads(c, fams) {
+  const msgs = (await c.db.prepare(LIST_SQL + ' order by m.receivedAt desc, m.rowid desc limit 500').all()).results.reverse();
+  const outs = (await c.db.prepare(`select o.familyId, o.sentText, o.sentAt, ${CONTRACTOR('f')} familyName from lineOutbox o left join families f on f.id = o.familyId where o.status = 'sent' order by o.sentAt desc limit 300`).all()).results;
+  const by = new Map();
+  const get = (id, init) => { let t = by.get(id); if (!t) by.set(id, t = { id, who: 'inquiry', name: '', students: [], to: '', items: [], waiting: new Map(), unread: 0, replyDraft: null, fam: null, ...init }); return t; };
+  for (const f of fams) get(f.familyId, { who: 'family', name: f.family, students: f.students, to: f.to, fam: f });
+  for (const m of msgs) {
+    const fid = m.familyId || (m.contactStatus === 'linked' ? m.contactFamilyId : '');
+    const t = fid ? get(fid, { who: 'family', name: m.familyName || m.displayName || '名前なし' }) : get(m.contactId, { name: m.displayName || '名前なし' });
+    const open = ['new', 'drafted'].includes(m.status);
+    t.items.push({ dir: 'in', text: m.text, at: m.receivedAt, from: m.displayName || '名前なし', ...(open ? { open: true } : {}) });
+    if (m.replyText) t.items.push({ dir: 'out', text: m.replyText, at: m.repliedAt });
+    if (open) { t.unread++; t.waiting.set(m.contactId, m); if (m.draft) t.replyDraft = m; }
+  }
+  for (const o of outs) get(o.familyId, { who: 'family', name: o.familyName || '' }).items.push({ dir: 'out', text: o.sentText, at: o.sentAt });
+  // 日程・請求・前日の知らせなど、Stepwise が保護者 1 人ずつの LINE に送ったものも同じ流れに出す
+  const people = (await c.db.prepare("select id, lineId from lineContacts where kind = 'user'").all()).results;
+  const effects = (await c.db.prepare("select payload, sentAt from effects where kind = 'line' and status = 'sent' order by id desc limit 300").all()).results;
+  for (const e of effects) {
+    let p; try { p = JSON.parse(e.payload); } catch { continue; }
+    if (p.notice && OWN_TYPES.has(p.notice.type)) continue;
+    const who = people.filter(x => (p.to || []).includes(x.lineId)); if (!who.length) continue;
+    const t = by.get(p.familyId) || by.get(who[0].id); if (!t) continue;
+    t.items.push({ dir: 'out', text: String(p.text || ''), at: e.sentAt });
+  }
+  const list = [...by.values()].map(({ waiting, replyDraft, fam, ...t }) => {
+    t.items.sort((x, y) => x.at < y.at ? -1 : x.at > y.at ? 1 : 0);
+    const wait = [...waiting.values()], target = wait.filter(m => m.contactStatus !== 'left').at(-1);
+    return { ...t, lastAt: t.items.length ? t.items.at(-1).at : '', done: wait.map(m => m.id), blocked: wait.length > 0 && !target,
+      send: target ? { kind: 'reply', id: target.id, to: target.displayName || '名前なし', confirm: view(target).confirm } : fam ? { kind: 'out', to: fam.to, confirm: fam.confirm } : null,
+      draft: target ? (replyDraft ? { kind: 'reply', text: replyDraft.draft, by: replyDraft.draftBy, at: replyDraft.draftAt } : null) : fam && fam.draft ? { kind: 'out', text: fam.draft, by: fam.draftBy, at: fam.draftAt } : null };
+  });
+  // 並び：まだ済んでいない連絡のある相手、下書きのある相手、あとは新しいやり取りの順。やり取りの無い家族は名前の順で下に
+  const rank = t => t.unread ? 0 : t.draft ? 1 : t.lastAt ? 2 : 3;
+  return list.sort((x, y) => rank(x) - rank(y) || (x.lastAt < y.lastAt ? 1 : x.lastAt > y.lastAt ? -1 : 0) || x.name.localeCompare(y.name, 'ja'));
 }
 
 // ---- こちらから送る ----
@@ -61,7 +103,7 @@ async function outbox(c, b) {
   const all = await outboxFamilies(c);
   if (c.serviceWrite) return { outbox: all.filter(f => f.draft).map(({ confirm, ...f }) => outView(f)) }; // 会話の AI・事務員には、置いてある下書きだけ
   const sent = b.recent === false ? [] : (await c.db.prepare(`select o.id, o.familyId, o.sentText, o.sentTo, o.sentAt, ${CONTRACTOR('f')} familyName from lineOutbox o left join families f on f.id = o.familyId where o.status = 'sent' order by o.sentAt desc limit 5`).all()).results;
-  return { families: all.map(outView), sent: sent.map(r => ({ id: r.id, family: r.familyName || '', to: r.sentTo, text: r.sentText, sentAt: r.sentAt })) };
+  return { families: all.map(outView), sent: sent.map(r => ({ id: r.id, family: r.familyName || '', to: r.sentTo, text: r.sentText, sentAt: r.sentAt })), threads: await threads(c, all) };
 }
 const NO_LINE = 'この家族は公式 LINE（保護者 1 人ずつ）につながっていません（LINE なし。何も送っていません）';
 async function outboxFamily(c, familyId) {
@@ -165,6 +207,6 @@ export const lineInboxRoutes = {
     if (f.row) await c.db.prepare("update lineOutbox set draft = ?, draftBy = ?, draftAt = ?, version = version + 1 where id = ? and status = 'draft'").bind(draft, by, now, f.row.id).run();
     else await c.db.prepare("insert into lineOutbox (id, familyId, status, draft, draftBy, draftAt, version, createdAt) values (?, ?, 'draft', ?, ?, ?, 1, ?)").bind(newId('lo'), f.familyId, draft, by, now, now).run();
     return { familyId: f.familyId, family: f.family, students: f.students, to: f.to, state: 'draft', replaced: !!(f.row && f.row.draft),
-      note: '下書きを置きました。保護者には何も届いていません。送るのは代表が Stepwise の画面（ホームの「LINE の連絡」→「こちらから送る」）で届け先と本文を見て「送る」を押したときだけです' };
+      note: '下書きを置きました。保護者には何も届いていません。送るのは代表が Stepwise の画面（ホームの「LINE の連絡」→ その家族のトーク）で届け先と本文を見て「送る」を押したときだけです' };
   },
 };
