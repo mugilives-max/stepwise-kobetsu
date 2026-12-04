@@ -1,6 +1,6 @@
 'use strict';
 // 設計の大原則「人にメールが届く操作は、押す前に必ず確かめる」（AGENTS.md、2026-11-04 本人）。
-// スタッフの画面で、メールが届く道を呼ぶ前に confirm があることを見張る。メールが届く道を足したら、ここにも足す。
+// スタッフの画面で、メール（と公式 LINE）が届く道を呼ぶ前に confirm があることを見張る。メールが届く道を足したら、ここにも足す。
 // 確認が別の形のもの: employment/invite（宛先を書いた必須のチェック）、admin/effects/test（代表あて）。
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -15,6 +15,7 @@ const ROUTES = {
   'staff/app.js': ['admin/staff/invite', 'admin/staff/reinvite'],
   'staff/extras.js': ['admin/terms/request', 'admin/effects/retry'],
   'staff/payroll.js': ['payroll/confirm'],
+  'staff/home.js': ['admin/line/outbox/send', 'admin/line/messages/reply', 'line/remind/send'], // 公式 LINE で保護者に届く道（メールと同じ扱い。docs/LINE.md）
 };
 const WINDOW = 1500; // 呼び出しの前のこの文字数の中に確認があること（確定の前の計算が長い画面がある）
 

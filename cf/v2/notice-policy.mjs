@@ -15,6 +15,8 @@ export async function currentNotice(db, item, now = Date.now()) {
     const who=await db.prepare('select email,status from '+table+' where id = ?').bind(ch.subjectId).first();
     return !!who && who.status!=='stopped' && who.email===ch.email;
   }
+  // 代表がこちらから送る連絡（line-inbox.mjs の admin/line/outbox/send）: 届け先がまだ同じ家族とつながっているときだけ送る
+  if (n.type === 'lineMessage') return stillLinked(db, item.familyId, item.to);
   const tables = {plan:'planLines',condition:'conditions',special:'specials',invoice:'invoices',fee:'cancellationFees',schedule:'lessons',lesson:'lessons',invoiceVoid:'invoices',remind:'lessons',receipt:'invoices',reportAck:'invoices',requestAck:'lessons',moveOffer:'lessonMoves'};
   const table = tables[n.type]; if (!table) return false;
   for (const t of n.targets || []) {

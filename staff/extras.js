@@ -150,9 +150,9 @@ export function effectsPage(ctx) {
   if (effects.loading) return h + '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
   if (effects.error) return h + `<p class="notice error">${esc(effects.error)}</p>`;
   // メールとカレンダーをタブで分ける（2026-10-29 本人）。送れなかったものの数は、タブの名前に添える
-  const isMail = x => x.kind === 'mail', pick = list => list.filter(x => (effTab === 'mail') === isMail(x)), failed = pick(effects.failed), recent = pick(effects.recent);
+  const isMail = x => x.kind === 'mail' || x.kind === 'line', pick = list => list.filter(x => (effTab === 'mail') === isMail(x)), failed = pick(effects.failed), recent = pick(effects.recent);
   const nFail = k => effects.failed.filter(x => (k === 'mail') === isMail(x)).length;
-  h += '<div class="tabs2" role="tablist">' + [['mail', 'メール'], ['calendar', 'カレンダー']].map(([k, label]) => `<a role="tab" href="#effects" data-action="eff-tab" data-tab="${k}" class="${k === effTab ? 'on' : ''}"${k === effTab ? ' aria-selected="true"' : ''}>${label}${nFail(k) ? ` <span class="count">${nFail(k)}</span>` : ''}</a>`).join('') + '</div>';
+  h += '<div class="tabs2" role="tablist">' + [['mail', 'メール・LINE'], ['calendar', 'カレンダー']].map(([k, label]) => `<a role="tab" href="#effects" data-action="eff-tab" data-tab="${k}" class="${k === effTab ? 'on' : ''}"${k === effTab ? ' aria-selected="true"' : ''}>${label}${nFail(k) ? ` <span class="count">${nFail(k)}</span>` : ''}</a>`).join('') + '</div>';
   const row = x => `<button type="button" class="irow" data-action="eff-open" data-id="${x.id}"><span class="b"><b>${esc(x.subject || x.label)}</b><small>${esc(x.label)}${x.to ? '・' + esc(x.to) : ''}・${jst(x.createdAt)}${['unknown','sending'].includes(x.deliveryState) ? '・<span class="tag warn">送信結果の確認が必要</span>' : x.status === 'failed' ? `・<span class="tag danger">送れなかった</span>` : x.status === 'pending' ? '・<span class="tag warn">止まっている</span>' : ''}</small></span><span class="go">›</span></button>`;
   // 見出しは「送信エラー」「送信履歴」（2026-10-29 本人）
   h += `<div class="sec-title">送信エラー${failed.length ? ` <span class="count">${failed.length}</span>` : ''}${failed.length ? `<button class="small-btn primary" style="margin-left:auto" data-action="eff-retry-all"${ctx.dis()}>全部送り直す</button>` : ''}</div>`;

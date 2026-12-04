@@ -82,7 +82,8 @@ function lineRow(ctx, f, row, cell) {
   const mine = lineAll.contacts.filter(c => c.familyId === f.id && c.status === 'linked');
   const free = f.status === 'active' ? lineAll.contacts.filter(c => c.status === 'pending') : [];
   const pick = free.length ? `<select id="ln-pick" aria-label="つなぐ LINE">${free.map(c => `<option value="${ctx.esc(c.id)}">${c.kind === 'group' ? 'グループ' : '個人'}：${ctx.esc(c.displayName || '名前なし')}</option>`).join('')}</select><button class="small-btn" data-action="ln-link"${ctx.dis()}>この家族とつなぐ</button>` : '';
-  return row('LINE', cell(mine.length ? mine.map(c => `${c.kind === 'group' ? 'グループ' : '個人'}：${ctx.esc(c.displayName || '名前なし')}`).join('<br>') : 'つながっていません', pick));
+  const send = mine.some(c => c.kind !== 'group') ? `<a class="small-btn" href="#line=${encodeURIComponent(f.id)}">LINE を送る</a>` : ''; // こちらから送る（docs/LINE.md 12 章。保護者 1 人ずつにつながった家族だけ）
+  return row('LINE', cell(mine.length ? mine.map(c => `${c.kind === 'group' ? 'グループ' : '個人'}：${ctx.esc(c.displayName || '名前なし')}`).join('<br>') : 'つながっていません', send + pick));
 }
 export function familyDetailPage(ctx, id, tab = 'basic', kind = '') {
   const { esc } = ctx;

@@ -116,7 +116,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 - 送ったお知らせは `lessonNotices`（授業ごと・宛先は伏せ字・メールの effects の ID）。訂正しても消さない。送れなかった（未送信と確かめられた）メールは毎日の定時の処理が 3 回まで送り直し（`cf/v2/effects-admin.mjs`）、そのあとは管理画面の 設定 → 送信履歴と控え で送り直す。
 - **しないこと**：授業の削除、請求・金額・契約・同意の代行（保護者がくれた承諾を記録する `record_plan_consent` は別）・支払い、汎用の管理 API の直通。保存や訂正のついでのお知らせ。
 
-### 2-3. 事務員の道具（`src/toolsClerk.ts`。`/mcp` には書き込みの鍵があるとき 13 こ、`/clerk/mcp` には 11 こ）
+### 2-3. 事務員の道具（`src/toolsClerk.ts`。`/mcp` には書き込みの鍵があるときだけ出る。`/clerk/mcp` には `start_inbox_upload` と `answer_clerk_ask` を除いたもの）
 
 | ツール | Worker の道 | すること | メール |
 |---|---|---|---|
@@ -133,13 +133,17 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `read_inbox_file` | `mcp/inbox/read` | 提出箱のファイルの中身（4MB まで） | 0 |
 | `file_inbox_item` | `mcp/inbox/file` | 生徒・種類（成績票・学校の書類）・名前を決めて生徒の「資料」に振り分ける（塾の中だけ） | 0 |
 | `start_inbox_upload` | `mcp/inbox/upload` | 外のファイルを提出箱に入れる送る鍵（10 分・1 回）。**`/mcp` だけ**（Kura 側のエージェントが使う。事務員の入口には出さず、Worker も事務員の鍵では断る。2026-11-28、[MATERIALS.md](MATERIALS.md) 5 章） | 0 |
+| `list_line_messages` | `mcp/line/messages/list` | 公式 LINE の個別のトークに届いた連絡（open・recent）と、家族あてに置いてある下書き（`outbox`）を読む（[LINE.md](LINE.md) 8・12 章） | 0 |
+| `draft_line_reply` | `mcp/line/messages/draft` | 届いた連絡に返事の下書きを置く。保護者には届かない。送るのは代表が画面で | 0 |
+| `draft_line_message` | `mcp/line/outbox/draft` | 届いた文が無い家族にも、家族（生徒か家族の ID）あての連絡の下書きを置く。保護者には届かない。代表が画面（ホームの「LINE の連絡」→「こちらから送る」）で届け先と本文を見て「送る」を押したときだけ届く。LINE でつながっていない家族は `noLine`（2026-12-04） | 0 |
 
 ### 2-4. 事務員の入口（`/clerk/mcp`）に出るもの
 
-閲覧の 9 つ、書き込みのうち `CLERK_WRITE_TOOLS` の 7 つ（`save_lessons`・`get_lessons`・`fix_unsent_lesson`・`preview_lesson_notice`・`get_write_request`・`draft_month_plan`・`record_exam`）、事務員の道具の 11 こ（`start_inbox_upload` と `answer_clerk_ask` を除く）。Worker の `CLERK_WRITES` も同じ範囲で、柵は入口と Worker の二重。
+閲覧の 9 つ、書き込みのうち `CLERK_WRITE_TOOLS` の 7 つ（`save_lessons`・`get_lessons`・`fix_unsent_lesson`・`preview_lesson_notice`・`get_write_request`・`draft_month_plan`・`record_exam`）、事務員の道具（`start_inbox_upload` と `answer_clerk_ask` を除く。LINE の 3 つも出る）。Worker の `CLERK_WRITES` も同じ範囲で、柵は入口と Worker の二重。
 
 - `draft_month_plan` は新しい行だけ（`update` は断る）。
 - `record_exam` は新しい登録だけ。結果待ちのテストは `event_id` を付け、実施日がテストの予定の期間の中のときだけ（2026-11-28）。予定の無い過去の回は、その生徒の資料にある成績票の `file_id` を付け、その日に結果待ちのテストが無いときだけ（2026-11-30）。どちらも科目ごとの点数がそろい、合計が科目の和と合うときだけ Worker が通す（[CLERK.md](CLERK.md) 4-5）。
+- LINE の下書き（`draft_line_reply`・`draft_line_message`）は置けるが、送る道具は無い（送るのは代表が画面で）。
 - メールが届くもの・確定・調整中にする・変更・お休み・連絡を済みにするは出さない。事務員はお願い（ask）で代表に頼む。
 
 ## 3. 緊急停止と再開
