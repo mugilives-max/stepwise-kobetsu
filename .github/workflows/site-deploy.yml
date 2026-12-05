@@ -1,0 +1,37 @@
+name: Site deploy
+# 公開するサイト（画面のファイル）を Cloudflare Pages の stepwise-site に出す（scripts/build-site.mjs が集めたものだけ）。
+# API（stepwise-api）・台帳・ファイルには触れない。
+# - main に入ったら自動で出す。GitHub の鍵（CLOUDFLARE_API_TOKEN）に「Cloudflare Pages：編集」の権限を足してから
+#   （リポジトリの変数 SITE_AUTO_DEPLOY = true）。それまでは手元の `npm run site:deploy`（本人の Cloudflare のログインで出す）
+# - 手で動かすとき（Run workflow）は変数に関係なく出す（鍵の権限を確かめるときに使う）
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'robots.txt', 'sitemap.xml', 'og.png', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png', 'assets/**', 'family/**', 'staff/**', 'student/**', 'terms/**', 'media/**', 'hogosha/**', 'kanri/**', 'yoyaku/**', 'cf/site/**', 'scripts/build-site.mjs', '.github/workflows/site-deploy.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: stepwise-site
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.repository == 'mugilives-max/stepwise-kobetsu' && (github.event_name == 'workflow_dispatch' || vars.SITE_AUTO_DEPLOY == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Collect the files to publish
+        run: node scripts/build-site.mjs
+      - name: Publish to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: npx wrangler pages deploy cf/site/public --project-name stepwise-site --branch main --commit-hash "$GITHUB_SHA" --commit-message "site ${GITHUB_SHA::7}"
