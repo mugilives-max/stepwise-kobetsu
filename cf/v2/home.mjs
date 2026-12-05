@@ -13,6 +13,7 @@ import { testPrep } from './test-prep.mjs';
 import { remindWaiting } from './line-remind.mjs';
 import { lineInboxWaiting } from './line-inbox.mjs';
 import { webInquiryWaiting } from './site-inquiry.mjs';
+import { siteStats } from './site-stats.mjs';
 
 export const homeRoutes = {
   'home/today': async (c, b) => {
@@ -74,6 +75,6 @@ export const homeRoutes = {
     const lessons = range.lessons.filter(l => ['held', 'proposed', 'decided', 'done'].includes(l.status)).sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start))
       .map(l => ({ id: l.id, date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind, status: l.status, asked: l.asked, confirmBy: l.confirmBy, deliveryMode: l.deliveryMode, meetUrl: l.meetUrl, version: l.version,
         studentId: l.studentId, studentName: name[l.studentId] || '', staffName: staff[l.staffId] || '', needsRecord: pendingIds.has(l.id) }));
-    return { today, tomorrow, nowMs: c.now, alerts, clerk, inbox, testPrep: prep, todo, lessons, live: range.live };
+    return { today, tomorrow, nowMs: c.now, alerts, clerk, inbox, testPrep: prep, todo, lessons, live: range.live, site: manager ? await siteStats(c) : null };
   },
 };

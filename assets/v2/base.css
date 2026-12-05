@@ -1257,6 +1257,9 @@ main:has(.ln-app), body.has-tabs main:has(.ln-app) { padding-bottom: 0; }
 .ha-check svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
 .ha-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .ha-tile { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 12px 18px; background: var(--ha-card); border: 1px solid var(--ha-line); border-radius: 6px; color: inherit; text-decoration: none; }
+.ha-tile .n small { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--ha-muted); }
+.ha-tiles.ha-site { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.ha-site-note { margin: 8px 2px 0; font-size: 12.5px; line-height: 1.7; color: var(--ha-muted); }
 .ha-tile .n { font-size: 26px; font-weight: 700; color: var(--ha-ai); line-height: 1.3; }
 a.ha-row:hover, .ha-row a.b:hover, .ha-tile:hover, .ha-stat:hover { background: #fbf7ee; }
 /* 週のカレンダー（部品は生徒の画面と同じ。色だけ案A に） */

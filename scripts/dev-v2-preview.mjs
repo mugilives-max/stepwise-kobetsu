@@ -35,6 +35,7 @@ const server = http.createServer(async (req, res) => {
     const body = Buffer.concat(chunks);
     let out;
     if (url.pathname === '/v2/line/webhook') { out = await h.raw('POST', 'line/webhook', body, { 'x-line-signature': req.headers['x-line-signature'] || '' }); res.writeHead(out.status, { 'content-type': 'application/json' }); return res.end(Buffer.from(await out.arrayBuffer())); } // 公式 LINE の受け口は署名を生の中身で確かめる
+    if (url.pathname === '/v2/site/event') { out = await h.raw('POST', 'site/event', body, { 'user-agent': req.headers['user-agent'] || '' }); res.writeHead(out.status, { 'content-type': 'application/json' }); return res.end(Buffer.from(await out.arrayBuffer())); } // ホームページの計測は端末の名乗りで機械を外すので、名乗りを渡す
     if (req.method === 'POST' && (req.headers['content-type'] || '').includes('json') || (req.method === 'POST' && body.length && body[0] === 0x7b)) {
       let b = {}; try { b = JSON.parse(body.toString('utf8') || '{}'); } catch {}
       const r = await h.call(url.pathname.slice(4), b);

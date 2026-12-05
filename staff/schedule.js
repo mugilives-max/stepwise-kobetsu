@@ -4,7 +4,7 @@ import { automaticDeadline } from '/assets/v2/notice-view.js?v=20261027-principl
 //   ① LINE・対面で合意した → 「確定」で入れる  ② 塾から日程を送る → 保護者が保護者ページで「承認する」（締め切り・自動確定なし）
 // 前からの下書き・調整中は「対応すること」から進められる
 // 教室管理者はすべて、講師は自分の担当の授業と自分の休みだけ。
-import { STATUS, REQUEST, EVENT_KIND, mdw, endOf, statusTag, requestTags, stageLabel } from '/assets/v2/schedule-view.js?v=20261205-home';
+import { STATUS, REQUEST, EVENT_KIND, mdw, endOf, statusTag, requestTags, stageLabel } from '/assets/v2/schedule-view.js?v=20261205-site';
 import { nowLocal } from '/assets/v2/cancel-rate.js?v=20261028-r16b';
 import { RANK, startChips } from '/assets/v2/month-chips.js?v=20261120-mixpair';
 
