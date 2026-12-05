@@ -16,7 +16,8 @@ export function buildSite(out = OUT) {
   fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
   for (const d of SITE_DIRS) fs.cpSync(path.join(ROOT, d), path.join(out, d), { recursive: true });
   for (const f of SITE_FILES) fs.copyFileSync(path.join(ROOT, f), path.join(out, f));
-  for (const f of ['404.html', '_headers']) fs.copyFileSync(path.join(ROOT, 'cf', 'site', f), path.join(out, f));
+  for (const f of ['404.html', '_headers', '_routes.json']) fs.copyFileSync(path.join(ROOT, 'cf', 'site', f), path.join(out, f));
+  fs.copyFileSync(path.join(ROOT, 'cf', 'site', 'terms-gate.mjs'), path.join(out, '_worker.js')); // 規約のページの関門（/terms/* だけを通る）
   const files = fs.readdirSync(out, { recursive: true }).filter(f => fs.statSync(path.join(out, f)).isFile()).map(f => String(f).split(path.sep).join('/'));
   const bad = files.filter(f => /\.(md|mjs|cjs|sql|jsonc)$/.test(f) || /(^|\/)\./.test(f));
   if (bad.length) throw new Error('出してはいけないファイルが入っています: ' + bad.join(', '));

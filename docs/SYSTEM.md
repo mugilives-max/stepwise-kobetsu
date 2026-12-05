@@ -56,7 +56,7 @@ ChatGPT / Codex / 事務員 → Worker stepwise-mcp（別リポジトリ）の /
 | `/staff/` | 代表・講師 | メールアドレスとパスワード |
 | `/family/` | 保護者 | メールアドレスとパスワード（[PARENT_AUTH.md](PARENT_AUTH.md)） |
 | `/student/?k=<鍵>` | 生徒 | 専用リンク。料金は出さない（上の基本方針） |
-| `/terms/` | だれでも | 共通規約の公開版。版の一覧は `terms/versions.json`（[採用・公開の状態](terms-restructure-2026-11/README.md)） |
+| `/terms/` | 保護者ページかスタッフの画面にログインしている人 | 共通規約の正式版。版の一覧は `terms/versions.json`（[採用・公開の状態](terms-restructure-2026-11/README.md)）。ログインしていない人には「保護者ページからお読みいただけます」の画面だけを返す（関門 `cf/site/terms-gate.mjs` が Pages の `_worker.js` として `/terms/*` を通す。通行証は `cf/v2/terms-pass.mjs`・Cookie `sw_terms`・7 日。2026-12-05 本人「規約のページも保護者ページからだけ開けるようにして」） |
 | `/kanri/`・`/yoyaku/`・`/hogosha/` | 昔のリンクから来た人 | 中身は無く、`assets/v2-move.js` が `/staff/`・`/student/?k=…`・`/family/` へ転送するだけ（2026-11-05 から） |
 
 画面の組み立てと入口は [UX_STRUCTURE.md](UX_STRUCTURE.md)、画面の決まりは [AGENTS.md](../AGENTS.md) の「画面の大原則」、届くメールは [EMAIL_NOTIFICATIONS.md](EMAIL_NOTIFICATIONS.md)、要件は [REQUIREMENTS.md](REQUIREMENTS.md)。

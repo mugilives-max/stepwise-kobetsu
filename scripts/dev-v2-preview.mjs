@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { seed } from './demo-seed.mjs';
+import { termsGate } from '../cf/site/terms-gate.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 8790), LIVE = process.argv.includes('--live');
@@ -50,6 +51,14 @@ const server = http.createServer(async (req, res) => {
     const live = h.rows("select value from settings where key = 'live'")[0];
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     return res.end(JSON.stringify({ ok: true, service: 'stepwise-api', release: 'preview', cutover: { live: !!live && live.value === '1', oldReadOnlySince: '' } }));
+  }
+  // 規約のページは本番と同じ関門を通す（cf/site/terms-gate.mjs。通行証が無ければ「保護者ページから」の画面）
+  if (url.pathname.startsWith('/terms')) {
+    const out = await termsGate(new Request('http://x' + req.url, { headers: { cookie: req.headers.cookie || '' } }), {
+      check: async pass => { const r = await h.call('site/terms/check', { pass }); return !!(r.ok && r.valid); },
+      assets: async () => { let f = path.normalize(path.join(ROOT, decodeURIComponent(url.pathname))); if (!f.startsWith(ROOT)) return new Response('', { status: 403 }); if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html'); return fs.existsSync(f) ? new Response(fs.readFileSync(f), { headers: { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' } }) : new Response('not found', { status: 404 }); },
+    });
+    res.writeHead(out.status, Object.fromEntries(out.headers)); return res.end(Buffer.from(await out.arrayBuffer()));
   }
   let p = path.normalize(path.join(ROOT, decodeURIComponent(url.pathname)));
   if (!p.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
