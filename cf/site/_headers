@@ -1,0 +1,6 @@
+# Cloudflare Pages の応答に足すヘッダー（scripts/build-site.mjs が public/ へ写す）
+# 仮の URL（*.pages.dev）は検索に出さない。本番のドメインには付かない
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex

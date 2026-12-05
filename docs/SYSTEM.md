@@ -113,6 +113,17 @@ MCP のサーバーは別の Worker `stepwise-mcp`（`https://stepwise-mcp.stepw
 1. 台帳の形を変えるとき：先に控えを取る（`admin/backup/run`、または D1 の巻き戻しの時刻を控える）。`npm run cf:migrate:v2:remote` で `cf/migrations-v2` の未適用分を当てる。
 2. Worker：`npm run cf:deploy`（`cf/wrangler.jsonc` の `stepwise-api`）。
 3. 画面：PR を main にマージすると GitHub Pages が配る。main に入ると検証環境にも出る（6-0）。
+
+#### 画面の置き場を Cloudflare Pages へ移す（2026-12-05 から移行中）
+
+本人「Cloudflare への移行を進めて」。理由は、リポジトリを非公開にできるようにすること（GitHub Pages は公開リポジトリが要る）と、出すファイルを画面だけに絞ること（GitHub Pages はコードと資料も配っていた）。
+
+- 出すもの：`scripts/build-site.mjs` が `cf/site/public/` に集める画面のファイルだけ（`SITE_DIRS`・`SITE_FILES`、`cf/site/404.html`・`_headers`）。Cloudflare Pages のプロジェクト `stepwise-site`（仮の住所 `https://stepwise-site-bf9.pages.dev`、検索には出さない）
+- Workers ではなく Pages にした理由：ドメインの DNS が Cloudflare の外（dnsv.jp）にあり、外の DNS から `www` を CNAME で向けられるのは Pages だけ
+- 出し方：手元は `npm run site:deploy`。main に入ったら自動で出すのは `.github/workflows/site-deploy.yml`（変数 `SITE_AUTO_DEPLOY = true` と、鍵に Pages の編集の権限が要る）
+- GitHub Pages との違い：`/staff/index.html` や `/assets/line/richmenu.html` は `.html` なしの住所へ 308 で送られる（中身は同じ）。`/README.md`・`/docs/`・`/cf/` などは 404 になる
+- 切り替えの順：① Pages に独自ドメイン `www.stepwise-education.jp` を足す（ダッシュボード）→ ② DNS の `www` の CNAME を `stepwise-site-bf9.pages.dev` へ → ③ 数日見てから GitHub Pages を止め、リポジトリを非公開に。`www` なしの `stepwise-education.jp` は今 GitHub の IP を向いているので、③ の前に DNS 側で `www` へ転送する設定に替える
+- 切り替えが済むまでは、GitHub Pages と Cloudflare Pages の両方に同じ中身が出る
 4. `gas-effects/` を変えたときは、Apps Script へ手で反映する（[gas-effects/README.md](../gas-effects/README.md)）。Git へ入れただけでは反映されない。
 5. 出したあとは、変えた流れを本番で 1 回通す。メール・カレンダーが動く確かめは、【テスト】の生徒か代表あてで行い、作ったものを片付ける。
 
