@@ -1,0 +1,13 @@
+# ステップワイズ個別指導 https://www.stepwise-education.jp/
+# 検索に出すのはホームページ（トップ）だけ。中の画面（/staff/・/family/・/student/ と前の画面）は各ページの noindex で外す
+# （ここで止めると noindex が読まれないので、Disallow にはしない）。下は開発用の資料とコードで、noindex を書けないのでここで止める。
+User-agent: *
+Disallow: /cf/
+Disallow: /docs/
+Disallow: /scripts/
+Disallow: /test/
+Disallow: /gas-effects/
+Disallow: /prototypes/
+Disallow: /*.md$
+
+Sitemap: https://www.stepwise-education.jp/sitemap.xml
