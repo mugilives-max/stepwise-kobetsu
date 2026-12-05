@@ -154,17 +154,27 @@ section{scroll-margin-top:72px}
 .worries{border-top:2px solid var(--navy)}
 .worries li{padding:16px 0;border-bottom:1px solid var(--line);font-weight:700;line-height:1.7}
 .sub{font-size:1.2rem;font-weight:900;line-height:1.5}
-.examples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:clamp(32px,5vw,52px);align-items:start}
-.ex{background:var(--paper);border-radius:12px;border-top:6px solid var(--c);padding:22px 22px 26px;display:grid;gap:12px;align-content:start}
-.ex h3{font-size:1.15rem;font-weight:900;line-height:1.5;display:grid}
-.ex h3 small{font-size:.8rem;font-weight:700;color:var(--ink-2)}
-.ex p{font-size:.94rem;color:var(--ink-2);line-height:1.85}
-.ex .ex-en{font-family:var(--en);font-weight:600;font-size:1.02rem;color:var(--ink);line-height:1.9;background:#fff;border-radius:8px;padding:12px 16px}
-.ex .ex-en b{font-weight:800;background:linear-gradient(transparent 58%,rgba(248,206,65,.75) 0)}
+.shift{margin-top:clamp(32px,5vw,52px);border-top:2px solid var(--navy)}
+.shift-head,.shift-row{display:grid;grid-template-columns:5.5em minmax(0,1fr) 28px minmax(0,1.15fr);align-items:center;column-gap:clamp(12px,2.4vw,28px);border-bottom:1px solid var(--line)}
+.shift-head{padding:10px 0;font-size:.82rem;font-weight:700;color:var(--ink-2)}
+.shift-head span:nth-child(3){grid-column:4}
+.shift-row{padding:22px 0}
+.shift-row b{font-weight:900;border-left:6px solid var(--c);padding-left:12px;line-height:1.4}
+.shift-row span{color:var(--ink-2);line-height:1.7}
+.shift-row strong{grid-column:4;font-size:1.12rem;font-weight:900;line-height:1.6;position:relative}
+.shift-row strong::before{content:"";position:absolute;left:calc(-28px - clamp(12px,2.4vw,28px) / 2 - 6px);top:50%;width:22px;height:2px;background:var(--c)}
+.shift-row strong::after{content:"";position:absolute;left:calc(-14px - clamp(12px,2.4vw,28px) / 2 - 6px);top:50%;width:8px;height:8px;border-top:2px solid var(--c);border-right:2px solid var(--c);transform:translateY(-4px) rotate(45deg)}
+@media (max-width:860px){
+  .shift-head{display:none}
+  .shift-row{grid-template-columns:minmax(0,1fr);row-gap:6px;padding:18px 0}
+  .shift-row span{font-size:.92rem;padding-left:18px}
+  .shift-row strong{grid-column:1;padding-left:18px}
+  .shift-row strong::before,.shift-row strong::after{display:none}
+}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);margin-top:clamp(28px,4.5vw,44px)}
 .pair>div{border-top:6px solid var(--c);padding-top:18px;display:grid;gap:8px;align-content:start}
 .pair p{color:var(--ink-2)}
-@media (max-width:860px){.worry,.examples,.pair{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){.worry,.pair{grid-template-columns:minmax(0,1fr)}}
 
 /* ---------- lesson: the flow of one lesson, as stairs ---------- */
 .stairs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:end}
@@ -607,22 +617,12 @@ html.swl-lock{overflow:hidden}
           <p>どの単元にも、「ここを押さえれば解ける」という、いちばん大事な所があります。ステップワイズは、そこを先に取り出して教えます。解き方を1問ずつ覚えるのではなく、大事な所から自分で組み立てられるようにします。</p>
         </div>
       </div>
-      <ul class="examples">
-        <li class="ex" style="--c:var(--s1)">
-          <h3><small>英語</small>三単現の s と does</h3>
-          <p class="ex-en" lang="en">He play<b>s</b> tennis.<br><b>Does</b> he play tennis?<br>He <b>doesn't</b> play tennis.</p>
-          <p>3つの決まりとして覚えると、3つ分の暗記です。</p>
-          <p>「主語が三人称・単数で、現在のとき、動詞に s が付く。疑問文と否定文では、その s を do が引き受けて does になる」。こう分かれば、覚えるのは1つです。</p>
-        </li>
-        <li class="ex" style="--c:var(--s3)">
-          <h3><small>数学</small>相似の図形</h3>
-          <p>入試の相似の問題は、1つの図の中に、相似な三角形の組がいくつも隠れています。組ごとに取り出して並べると、どの辺とどの辺が対応するかが見え、1つの長さから次の長さが続けて求まります。問題ごとの解き方を覚える必要はありません。</p>
-        </li>
-        <li class="ex" style="--c:var(--s4)">
-          <h3><small>社会</small>歴史</h3>
-          <p>年号と出来事を1つずつ覚えるのではなく、「なぜそうなったか」でつなげます。前の出来事が次の出来事の理由になっていると分かれば、流れとして思い出せます。</p>
-        </li>
-      </ul>
+      <div class="shift" role="table" aria-label="覚える勉強と、分かる勉強">
+        <div class="shift-head" role="row"><span role="columnheader"></span><span role="columnheader">1つずつ覚えると</span><span role="columnheader">大事な所を押さえると</span></div>
+        <div class="shift-row" role="row" style="--c:var(--s1)"><b role="rowheader">英語</b><span role="cell">文法の決まりを、1つずつ覚える</span><strong role="cell">しくみが分かれば、覚えるのは1つ</strong></div>
+        <div class="shift-row" role="row" style="--c:var(--s3)"><b role="rowheader">数学</b><span role="cell">問題ごとに、解き方を覚える</span><strong role="cell">図の見方が分かれば、自分で解ける</strong></div>
+        <div class="shift-row" role="row" style="--c:var(--s4)"><b role="rowheader">社会</b><span role="cell">年号と出来事を、1つずつ覚える</span><strong role="cell">「なぜ」でつながり、流れで思い出せる</strong></div>
+      </div>
     </div>
   </section>
 
