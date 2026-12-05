@@ -229,6 +229,7 @@ export async function todayClick(ctx, a, b) {
       if (!confirm(`${t.name} さんあての下書きを消しますか？（何も送りません）`)) return true;
       r = await ctx.call('admin/line/outbox/drop', { familyId: t.id }); done = '下書きを消しました';
     }
+    if (r.ok && r.droppedDrafts) done += `（残っていた下書き ${r.droppedDrafts} 件は消しました）`; // 送ったら、その相手の下書きは役目を終えたとみなす
     if (r.ok) { ctx.say(done, 'ok'); if (a !== 'line-done') delete lineTyped[t.id]; lineInbox = null; today = null; }
     else if (!ctx.handleAuth(r)) { ctx.say(r.error.message, 'error'); lineInbox = null; }
     ctx.render(); return true;

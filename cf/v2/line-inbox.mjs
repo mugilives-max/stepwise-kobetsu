@@ -124,6 +124,14 @@ export async function lineInboxWaiting(c) {
   const drafts = lineReady(c.env || {}) ? Number((await c.db.prepare("select count(*) n from lineOutbox o where o.status = 'draft' and exists (select 1 from lineContacts l where l.familyId = o.familyId and l.kind = 'user' and l.status = 'linked')").first()).n || 0) : 0;
   return Number((await c.db.prepare("select count(*) n from lineMessages where status in ('new', 'drafted')").first()).n || 0) + drafts;
 }
+// 送ったら、その相手に残っている下書きを消す（2026-12-05 本人「送信したら下書きは自動で消されるようにするといいと思います」。同じ文を返事として送ったあと、こちらから送る下書きが残って欄にまた出た）
+// 消すのは、その家族あての こちらから送る下書き と、その家族の保護者（結びついていない方はその人）からのまだ済んでいない文に付いた返事の下書き。届いた文そのものは消さない（済んでいない印は残る）。送った文と違う下書きも消す（数を返し、画面に出す）
+async function clearDrafts(c, { familyId = '', contactId = '' }) {
+  let n = 0;
+  if (familyId) n += Number((await c.db.prepare("update lineOutbox set status = 'dropped', version = version + 1 where familyId = ? and status = 'draft'").bind(familyId).run()).meta?.changes || 0);
+  n += Number((await c.db.prepare(`update lineMessages set status = 'new', draft = '', draftBy = '', draftAt = '', version = version + 1 where status = 'drafted' and (contactId = ?${familyId ? " or contactId in (select id from lineContacts where familyId = ? and kind = 'user' and status = 'linked')" : ''})`).bind(contactId, ...(familyId ? [familyId] : [])).run()).meta?.changes || 0);
+  return n;
+}
 async function getMessage(c, id) { const r = await c.db.prepare(LIST_SQL + ' where m.id = ?').bind(String(id || '')).first(); if (!r) fail('notFound', '届いた文が見つかりません', 404); return r; }
 
 export const lineInboxRoutes = {
@@ -146,8 +154,9 @@ export const lineInboxRoutes = {
     // 同じ人からのまだ済んでいない前の文も、この返事で済みにする（まとめて返すことが多い）
     await c.db.prepare("update lineMessages set status = 'replied', repliedAt = ?, repliedBy = ?, version = version + 1 where contactId = ? and status in ('new', 'drafted') and receivedAt <= ?").bind(now, 'staff:' + c.actor.id, r.contactId, r.receivedAt).run();
     await c.db.prepare('update lineMessages set effectId = ? where id = ?').bind(queued[0].id, r.id).run();
-    await audit(c, 'lineReply', r.contactId, { message: r.id });
-    return { sent: true, to: r.displayName || '', effectId: queued[0].id };
+    const droppedDrafts = await clearDrafts(c, { familyId: r.familyId || (r.contactStatus === 'linked' ? r.contactFamilyId : ''), contactId: r.contactId });
+    await audit(c, 'lineReply', r.contactId, { message: r.id, droppedDrafts });
+    return { sent: true, to: r.displayName || '', effectId: queued[0].id, droppedDrafts };
   },
   'admin/line/messages/done': async (c, b) => {
     await requireStaff(c, b, 'manager');
@@ -189,10 +198,11 @@ export const lineInboxRoutes = {
     }
     c.queued = (c.queued || []).concat(queued);
     await c.db.prepare('update lineOutbox set effectId = ? where id = ?').bind(queued[0].id, row.id).run();
+    const droppedDrafts = await clearDrafts(c, { familyId: f.familyId }); // 残っている返事の下書きも消す（送った行はもう sent なので数えない）
     // 届け先の人からのまだ済んでいない文も、この連絡で済みにする（返事を送ったときと同じ。同じ文を返事としてもう一度送らせない）
     await c.db.prepare(`update lineMessages set status = 'done', repliedAt = ?, repliedBy = ?, version = version + 1 where status in ('new', 'drafted') and lineId in (${f.ids.map(() => '?').join(',')})`).bind(now, 'staff:' + c.actor.id, ...f.ids).run();
     await audit(c, 'lineMessage', f.familyId, { outbox: row.id });
-    return { sent: true, to: f.to, family: f.family, effectId: queued[0].id };
+    return { sent: true, to: f.to, family: f.family, effectId: queued[0].id, droppedDrafts };
   },
   'admin/line/outbox/drop': async (c, b) => {
     await requireStaff(c, b, 'manager');
