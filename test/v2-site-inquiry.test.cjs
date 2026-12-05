@@ -114,3 +114,33 @@ test('search: robots, sitemap, noindex on inner pages, structured data without s
   assert.ok(!ld.openingHoursSpecification.some(o => o.dayOfWeek.includes('Tuesday')));
   assert.ok(ld.sameAs.includes('https://line.me/R/ti/p/@500fulcf'));
 });
+
+// 計測（cf/v2/site-stats.mjs）：回数だけ。だれが見たかは残さない。機械の名乗りは数えない。代表のホームに 7 日の数
+test('site counts: only numbers are kept; bots are skipped; the manager sees the week', async () => {
+  const h = await createV2(); const auth = await h.owner();
+  const { handleV2 } = await import('../cf/v2/index.mjs');
+  const hit = async (body, ua = 'Mozilla/5.0 (iPhone)') => { const realNow = Date.now; Date.now = () => h.clock; try {
+    const res = await handleV2(new Request('https://api.example.invalid/v2/site/event', { method: 'POST', headers: { 'user-agent': ua, 'cf-connecting-ip': '203.0.113.9' }, body: JSON.stringify(body) }), h.env, null);
+    return res.status; } finally { Date.now = realNow; } };
+  assert.equal((await h.ok('home/today', { auth })).site.week.view, 0);
+  for (const b of [{ kind: 'view', src: 'search' }, { kind: 'view', src: 'search' }, { kind: 'view', src: 'direct' }, { kind: 'view', src: 'なにか' }, { kind: 'line', src: 'search' }, { kind: 'map', src: 'direct' }]) assert.equal(await hit(b), 200);
+  assert.equal(await hit({ kind: 'view', src: 'search' }, 'Googlebot/2.1'), 200); // 数えない
+  assert.equal(await hit({ kind: 'view', src: 'search' }, ''), 200);              // 名乗りなしも数えない
+  assert.equal(await hit({ kind: 'ほか', src: 'search' }), 200);                  // 知らない種類は捨てる
+  const rows = h.rows('select * from siteCounts');
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['day', 'kind', 'n', 'src']);     // 持つのは日・種類・来た元・回数だけ
+  assert.ok(!JSON.stringify(rows).includes('203.0.113') && !JSON.stringify(rows).includes('iPhone'));
+  await h.ok('site/inquiry', GOOD);
+  const s = (await h.ok('home/today', { auth })).site;
+  assert.deepEqual(s.week, { view: 4, line: 1, map: 1, form: 1 });
+  assert.deepEqual(s.src, { search: 2, sns: 0, direct: 1, other: 1 });
+  assert.deepEqual(s.prev, { view: 0, line: 0, map: 0, form: 0 });
+});
+
+// トップ：町名と最寄り駅、計測の一文、ボタンの印。番地・電話は出さない
+test('home page: town and station, counting note, no street number or phone', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  for (const good of ['埼玉県越谷市袋山', '大袋駅', '徒歩約5分', 'Cookie を使わずに', 'data-count="line"', 'data-count="map"', "'site/event'"]) assert.ok(html.includes(good), good);
+  for (const bad of ['1319', '343-0032', 'tel:', 'document.cookie', 'localStorage']) assert.ok(!html.includes(bad), bad);
+  assert.match(html, /var CF_WEB_ANALYTICS = '';/); // 印は代表が作ってから入れる
+});

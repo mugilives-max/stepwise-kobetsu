@@ -155,3 +155,7 @@ Webhook の URL は `https://stepwise-api.stepwise-edu.workers.dev/v2/line/webho
 - 会話の AI・事務員は `list_line_messages`（`mcp/line/messages/list`）の `web` で、まだ済んでいない相談を読める。
 - 迷惑投稿への備え：人には見えない欄（`website`）に何か入っている・開いて 2.5 秒以内の送信は、受け付けたように返して何も残さない。同じ送り主は 1 時間に 3 件まで、全体で 24 時間に 30 件まで（超えたら公式 LINE を案内）。同じ連絡先・同じ内容の 10 分以内の送り直しは 1 件。IP は残さず、回数を数えるための日ごとに変わる印（`ipHash`）だけ残す。
 - 学年の選択肢は `INQUIRY_GRADES`（サーバー）と `index.html` の `<option>` で同じ並び。テストは `test/v2-site-inquiry.test.cjs`（ページに「準備中」の言葉と Google フォームが残っていないことも見張る）。
+
+### ホームページの計測（2026-12-05）
+
+`cf/v2/site-stats.mjs`・`0057_site_counts.sql`。トップが開かれた回数と、公式 LINE・Google マップのボタンが押された回数を、日ごと・来た元（検索・SNS・直接・ほか）ごとに数える。Cookie・IP・端末の印は持たない（だれが見たかは残らない）。機械の名乗りは数えない。フォームの数は `webInquiries` から。代表のホームの下に、この 7 日の数と前の 7 日との差を出す（1 回も開かれていなければ出さない）。Cloudflare Web Analytics は `index.html` の `CF_WEB_ANALYTICS` に印を入れたときだけ読み込む（空のあいだは読み込まない）。手元のプレビューは計測だけ端末の名乗りを渡す（`scripts/dev-v2-preview.mjs`）。

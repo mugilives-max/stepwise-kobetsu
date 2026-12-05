@@ -1,6 +1,6 @@
 // スタッフの「ホーム」（docs/UX_STRUCTURE.md 3。2026-11-27 に「今日」から改名）。上の帯に「ホーム」と日付。事務員から（代表の番）、対応すること（色つきのアイコンと件数）と、今週の授業（7 日のカレンダー）。
 // 今日・明日の授業の一覧は、週のカレンダーと重なるので外した（2026-11-27 本人「今日の授業・明日の授業は不要」）。授業を押すとその日の予定の画面が開き、実施済み・記録はそこで
-import { mdw, endOf, statusTag } from '/assets/v2/schedule-view.js?v=20261205-home';
+import { mdw, endOf, statusTag } from '/assets/v2/schedule-view.js?v=20261205-site';
 import { iconBox, ICON } from '/staff/ui.js?v=20261124-noauto';
 import { classWeekBox, weekDates } from '/staff/student-week.js?v=20261127-nextbold';
 import { uploadFile } from '/assets/v2/grades-view.js?v=20261105-glatest';
@@ -198,6 +198,14 @@ export function todayPage(ctx, me) {
   const total = t.todo.reduce((n, x) => n + x.count, 0);
   if (t.todo.length) R += `<section class="ha-sec" aria-labelledby="ha-todo">${head('ha-todo', '対応すること', total)}<div class="ha-tiles">`
     + t.todo.map(x => `<a class="ha-tile" href="${esc(x.link)}"><span>${esc(x.label)}</span><span class="n serif">${x.count}</span></a>`).join('') + '</div></section>';
+  // ホームページ（cf/v2/site-stats.mjs）: この 7 日に開かれた回数と、押された回数。前の 7 日との差を小さく添える。まだ 1 回も開かれていなければ出さない
+  const s = t.site;
+  if (s && (s.week.view || s.prev.view || s.week.form)) {
+    const dif = k => { const d = s.week[k] - s.prev[k]; return d ? `<small>${d > 0 ? '+' : '−'}${Math.abs(d)}</small>` : ''; };
+    R += `<section class="ha-sec" aria-labelledby="ha-site">${head('ha-site', 'ホームページ', '')}<div class="ha-tiles ha-site">`
+      + [['view', '開かれた数'], ['line', 'LINE'], ['map', '地図'], ['form', 'フォーム']].map(([k, l]) => `<div class="ha-tile"><span>${l}</span><span class="n serif">${s.week[k]}${dif(k)}</span></div>`).join('')
+      + `</div><p class="ha-site-note">この 7 日（${Number(s.from.slice(5, 7))}/${Number(s.from.slice(8))} から）。小さい数字は前の 7 日との差。検索から ${s.src.search}・SNS から ${s.src.sns}・直接 ${s.src.direct}・ほか ${s.src.other}</p></section>`;
+  }
   L += P; // アラートが先、テスト前が後
   h += L + R;
   return `<div class="home-a">${h}</div>`;
