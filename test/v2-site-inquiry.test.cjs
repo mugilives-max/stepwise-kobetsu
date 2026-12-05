@@ -92,3 +92,25 @@ test('home page: the representative\'s name is not shown', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   for (const bad of ['麦倉', '優輔', 'mugilives']) assert.ok(!html.includes(bad), bad);
 });
+
+// 検索に出すのはトップだけ（robots.txt・sitemap.xml・各ページの noindex）。構造化データは町名まで（番地・電話・氏名を入れない）
+test('search: robots, sitemap, noindex on inner pages, structured data without street number or phone', () => {
+  const root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
+  const robots = read('robots.txt');
+  assert.match(robots, /Sitemap: https:\/\/www\.stepwise-education\.jp\/sitemap\.xml/);
+  for (const d of ['staff', 'family', 'student', 'hogosha', 'kanri', 'yoyaku']) {
+    assert.ok(!robots.includes('Disallow: /' + d + '/'), d + ' は noindex で外す（robots で止めると noindex が読まれない）');
+    assert.match(read(d + '/index.html'), /<meta name="robots" content="noindex/, d);
+  }
+  const locs = [...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+  assert.deepEqual(locs, ['https://www.stepwise-education.jp/']);
+  const html = read('index.html');
+  assert.ok(!/<meta name="robots"/.test(html));
+  const ld = JSON.parse(html.match(/<script type="application\/ld\+json">\n([\s\S]*?)\n<\/script>/)[1]);
+  assert.ok(ld['@type'].includes('LocalBusiness'));
+  assert.equal(ld.address.streetAddress, '袋山');
+  assert.equal(ld.telephone, undefined); assert.equal(ld.geo, undefined); assert.equal(ld.founder, undefined);
+  assert.ok(!/1319|080-/.test(JSON.stringify(ld)));
+  assert.ok(!ld.openingHoursSpecification.some(o => o.dayOfWeek.includes('Tuesday')));
+  assert.ok(ld.sameAs.includes('https://line.me/R/ti/p/@500fulcf'));
+});

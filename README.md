@@ -8,7 +8,7 @@ GitHub Pages (main ブランチ / root) で配信しています。
 
 画面の入口: 先生・講師は `/staff/`、保護者は `/family/`、生徒は `/student/`、共通規約は `/terms/`。前の画面の `/kanri/`・`/hogosha/`・`/yoyaku/` は新しい画面へ案内するだけのページです。API は Cloudflare Worker（`cf/`）。
 
-トップページ（`index.html`）は 2026-10-05 から準備中ページです。作り方と元データは非公開リポジトリ `mugilives-max/agents` の `stepwise-site/` にあります。それまでのホームページ（2026-09 版）は公開をやめ、控えを同じリポジトリの `stepwise-brand/old-homepage-2026-09/` に置いています（このリポジトリではコミット `57dd6bc` まで）。
+トップページ（`index.html`）は 2026-12-05 から正式版です（2026-10-05〜12-05 は準備中ページ。問い合わせは公式 LINE とページ内フォーム、docs/LINE.md 13 章。検索向けの `robots.txt`・`sitemap.xml` もここ）。作り方と元データは非公開リポジトリ `mugilives-max/agents` の `stepwise-site/` にあります。それまでのホームページ（2026-09 版）は公開をやめ、控えを同じリポジトリの `stepwise-brand/old-homepage-2026-09/` に置いています（このリポジトリではコミット `57dd6bc` まで）。
 
 ## 作業と資料の入口
 
