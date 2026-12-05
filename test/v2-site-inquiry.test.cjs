@@ -86,3 +86,9 @@ test('home page: no "coming soon", no Google Form; LINE and the form are both th
   assert.deepEqual(opts, INQUIRY_GRADES);
   for (const id of ['concept', 'lesson', 'movie', 'price', 'classroom', 'profile', 'contact']) assert.ok(html.includes(`id="${id}"`), id);
 });
+
+// 代表の氏名はトップに出さない（2026-12-05 本人「名前は就活に影響がありそうなので出さないでほしい」）
+test('home page: the representative\'s name is not shown', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  for (const bad of ['麦倉', '優輔', 'mugilives']) assert.ok(!html.includes(bad), bad);
+});
