@@ -12,6 +12,7 @@ import { inboxWaiting } from './inbox.mjs';
 import { testPrep } from './test-prep.mjs';
 import { remindWaiting } from './line-remind.mjs';
 import { lineInboxWaiting } from './line-inbox.mjs';
+import { webInquiryWaiting } from './site-inquiry.mjs';
 
 export const homeRoutes = {
   'home/today': async (c, b) => {
@@ -60,6 +61,7 @@ export const homeRoutes = {
     // 明日の授業の知らせ（公式 LINE。docs/LINE.md 段 3）: LINE で届く家族のうち、まだ送っていない家族の数。押すと #remind で家族ごとに見て送る
     // 公式 LINE の個別のトークに届いて、まだ済んでいない文（段 4。line-inbox.mjs）。押すと #line で読み、返事を送る
     if (manager) add('lineInbox', 'LINE の連絡', await lineInboxWaiting(c), '#line', '個別のトーク');
+    if (manager) add('webInquiry', 'ホームページの問い合わせ', await webInquiryWaiting(c), '#line', 'フォームから'); // site-inquiry.mjs。LINE の連絡と同じ画面に並ぶ
     if (manager) add('remind', '明日の知らせ', await remindWaiting(c), '#remind', '公式 LINE で送る');
     if (manager) add('effects', '送信失敗', failedEffects, '#effects', 'メール・カレンダー。送り直せます');
     // 提出箱に入って 1 日以上振り分けられていないファイル（2026-11-28。事務員の振り分け漏れ・塾の資料でないものが入った、に気づくため。docs/MATERIALS.md）

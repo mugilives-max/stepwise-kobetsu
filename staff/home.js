@@ -73,7 +73,7 @@ export function lineInboxPage(ctx, sel = '') {
   const list = lineInbox.threads || [];
   if (!list.length) return `${ctx.notice()}<div class="home-a"><p class="muted">公式 LINE の個別のトークは、まだありません。</p></div>`;
   const cur = list.find(t => t.id === sel) || null, shown = cur || list[0]; // 幅の広い画面では、選ぶ前からいちばん上の相手のトークを出す
-  const today = lnDay(new Date().toISOString()), sub = t => t.who === 'family' ? t.students.join('・') : '体験・相談';
+  const today = lnDay(new Date().toISOString()), sub = t => t.who === 'family' ? t.students.join('・') : t.who === 'web' ? 'ホームページ・' + t.grade : '体験・相談';
   const item = t => { const last = t.items[t.items.length - 1];
     return `<a class="ln-item${t.id === shown.id ? ' on' : ''}" href="#line=${encodeURIComponent(t.id)}"${t.id === shown.id ? ' aria-current="true"' : ''}><span class="b"><span class="t">${esc(t.name)}<span class="ha-n">${esc(sub(t))}</span></span>`
       + `<span class="d">${t.draft ? '<b class="ln-tag">下書き</b>' : ''}${last ? esc(last.text.replace(/\s+/g, ' ').slice(0, 60)) : ''}</span></span>`
@@ -92,7 +92,7 @@ function lineTalk(ctx, t, sub) {
       + (t.draft ? `<p class="ln-note"><span>下書き：${t.draft.by === 'clerk' ? '事務員' : '会話の AI'}　${lnDay(t.draft.at)} ${lnTime(t.draft.at)}</span>${t.draft.kind === 'out' ? `<button type="button" class="small-btn" data-action="line-drop" data-id="${id}"${ctx.dis()}>下書きを消す</button>` : ''}</p>` : '')
       + `<div class="ln-row"><textarea class="ln-reply grow" rows="1" data-id="${id}" data-sig="${esc(draftSig(t))}" placeholder="${esc(who)} さんへ" aria-label="${esc(who)} さんに送る文">${esc(val)}</textarea>`
       + `<button type="button" class="small-btn primary" data-action="line-send" data-id="${id}"${ctx.dis()}>送る</button></div></div>`
-    : `<p class="ln-write ln-off">${t.blocked ? 'ブロックされています（返せません）' : t.who === 'family' ? '公式 LINE のつながりが外れています（送れません）' : '結びついていない方には、届いた連絡への返事だけ送れます'}</p>`;
+    : `<p class="ln-write ln-off">${t.who === 'web' ? 'ホームページのフォームから（返事は上の連絡先へ。ここからは送れません）' : t.blocked ? 'ブロックされています（返せません）' : t.who === 'family' ? '公式 LINE のつながりが外れています（送れません）' : '結びついていない方には、届いた連絡への返事だけ送れます'}</p>`;
   return `<section class="ln-talk" aria-label="${esc(t.name)} さんとのトーク"><header class="ln-head"><a class="small-btn ln-back" href="#line">‹ 一覧</a>`
     + `<span class="b"><span class="t">${esc(t.name)}<span class="ha-n">${esc(sub)}</span></span>${t.to ? `<span class="d">${esc(t.to)}</span>` : ''}</span>`
     + (t.done.length ? `<button type="button" class="small-btn" data-action="line-done" data-id="${id}"${ctx.dis()}>済み</button>` : '') + '</header>'
@@ -222,8 +222,8 @@ export async function todayClick(ctx, a, b) {
         r = await ctx.call('admin/line/outbox/send', { familyId: t.id, text, confirm: s.confirm }); done = `${t.name} さんの ${s.to} に送りました`;
       }
     } else if (a === 'line-done') {
-      if (!confirm(`${t.name} さんの連絡を済みにしますか？（公式アカウントのチャットで返したときなど。何も送りません）`)) return true;
-      for (const id of t.done) { r = await ctx.call('admin/line/messages/done', { id }); if (!r.ok) break; }
+      if (!confirm(t.who === 'web' ? `${t.name} さんの問い合わせを済みにしますか？（連絡先へ返事をしたあとに。何も送りません）` : `${t.name} さんの連絡を済みにしますか？（公式アカウントのチャットで返したときなど。何も送りません）`)) return true;
+      for (const id of t.done) { r = await ctx.call(t.who === 'web' ? 'admin/site/inquiries/done' : 'admin/line/messages/done', { id }); if (!r.ok) break; }
       done = '済みにしました';
     } else {
       if (!confirm(`${t.name} さんあての下書きを消しますか？（何も送りません）`)) return true;

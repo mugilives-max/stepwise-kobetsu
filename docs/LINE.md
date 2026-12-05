@@ -143,3 +143,15 @@ Webhook の URL は `https://stepwise-api.stepwise-edu.workers.dev/v2/line/webho
 
 - 手元：`LINE_CHANNEL_SECRET` などを環境変数に入れて `node scripts/dev-v2-preview.mjs --live`（LINE の API には届かない値で）。署名つきの知らせを `http://localhost:8790/v2/line/webhook` に送る。テストは `test/v2-line.test.cjs`。
 - 本番：秘密を入れたら、テスト用の家族（testOnly）で番号を出し、本人の LINE で友だち追加して番号を送る。代表の画面にその家族の LINE が出れば段 1 は終わり。
+
+## 13. ホームページの問い合わせ（2026-12-05 本人「お問い合わせの経路も、以前は Google フォームだったが…考え直してよい」。`cf/v2/site-inquiry.mjs`・`0056_web_inquiries.sql`）
+
+ホームページ（`index.html` の「お問い合わせ」）の経路は 2 つ。Google フォームは外した。
+
+- 主は公式 LINE の友だち追加（`https://line.me/R/ti/p/@500fulcf`）。体験・相談の方のトークは、今までどおり `#line` に「体験・相談」として届く（8 章）。
+- LINE を使わない方に、ページ内の短いフォーム（お名前・お子さまの学年・連絡先・ご相談の内容）。送ると `site/inquiry`（ログインなし）が台帳 `webInquiries` に残し、代表の `#line` の相手の一覧に「ホームページ・学年」として同じ並びで出る。ホームの「対応すること」には「ホームページの問い合わせ」の数。
+- 送った方には何も自動で返さない（メール・LINE を出さない）。画面は「送信しました」と送った内容の控えに替わる。代表が連絡先へ自分で返し、`#line` の「済み」（`admin/site/inquiries/done`）で片付ける。書く欄は出さない。
+- 代表（教室管理者）には、届いたことをメールで 1 通知らせる（`staffNotice`。11 章と同じ）。
+- 会話の AI・事務員は `list_line_messages`（`mcp/line/messages/list`）の `web` で、まだ済んでいない相談を読める。
+- 迷惑投稿への備え：人には見えない欄（`website`）に何か入っている・開いて 2.5 秒以内の送信は、受け付けたように返して何も残さない。同じ送り主は 1 時間に 3 件まで、全体で 24 時間に 30 件まで（超えたら公式 LINE を案内）。同じ連絡先・同じ内容の 10 分以内の送り直しは 1 件。IP は残さず、回数を数えるための日ごとに変わる印（`ipHash`）だけ残す。
+- 学年の選択肢は `INQUIRY_GRADES`（サーバー）と `index.html` の `<option>` で同じ並び。テストは `test/v2-site-inquiry.test.cjs`（ページに「準備中」の言葉と Google フォームが残っていないことも見張る）。

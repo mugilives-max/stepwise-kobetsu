@@ -33,6 +33,7 @@ import { lineRoutes, handleLineWebhook } from './line.mjs';
 import { lineRichMenuRoutes } from './line-richmenu.mjs';
 import { lineRemindRoutes, autoRemindToday } from './line-remind.mjs';
 import { lineInboxRoutes } from './line-inbox.mjs';
+import { siteInquiryRoutes } from './site-inquiry.mjs';
 import { backupRoutes, backupToR2, backupAlerts } from './backup.mjs';
 import { trialRoutes } from './trial.mjs';
 import { enrollmentRoutes } from './enrollment.mjs';
@@ -51,7 +52,7 @@ import { agreementDocumentRoutes } from './agreement-documents.mjs';
 import { contractRoutes } from './contracts.mjs';
 import { tentativeCalendarRoutes, syncTentativeCalendar } from './tentative-calendar.mjs';
 
-const ROUTES = { ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...bankCreditRoutes, ...inboxRoutes, ...testSessionRoutes, ...testPrepRoutes, ...lineRoutes, ...lineRemindRoutes, ...lineInboxRoutes, ...lineRichMenuRoutes };
+const ROUTES = { ...siteInquiryRoutes, ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...bankCreditRoutes, ...inboxRoutes, ...testSessionRoutes, ...testPrepRoutes, ...lineRoutes, ...lineRemindRoutes, ...lineInboxRoutes, ...lineRichMenuRoutes };
 const MCP_WRITES = new Set([...SERVICE_WRITES, 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/plans/edit', 'mcp/plans/send', 'mcp/bank/credits', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/clerk/notes/answer', 'mcp/inbox/list', 'mcp/inbox/upload', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save', 'mcp/tests/prep', 'mcp/line/messages/list', 'mcp/line/messages/draft', 'mcp/line/outbox/draft']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の実行記録も。本人が会話で呼んだとき）
 const MAX_BODY = 200000;
 // 授業を作る・動かす・段階を変える道（調整中の写しをその場で直す。下の handleV2）
@@ -109,7 +110,7 @@ export async function handleV2(request, env, ctx, head = {}) {
   // スタッフのプレビューは表示だけ。読むだけの操作のほかは、ここですべて断る（書き込み・メール・ログアウト）
   if ((isPreviewToken(body.auth) || isPreviewToken(body.k)) && !PREVIEW_READS.has(route)) return reply(403, { ok: false, error: { code: 'preview', message: 'プレビュー中のため、変更はできません（表示だけです）' } });
 
-  const c = { route, env, db: env.DB2, now: Date.now(), effects: [], actor: null, userAgent: request.headers.get('user-agent') || '' };
+  const c = { route, env, db: env.DB2, now: Date.now(), effects: [], actor: null, userAgent: request.headers.get('user-agent') || '', ip: request.headers.get('cf-connecting-ip') || '' }; // ip は問い合わせフォームの回数を数えるためだけ（site-inquiry.mjs。残さない）
   // 外のサービス（MCP）の鍵: 読むだけの操作を、代表のスタッフとして通す（cf/v2/service.mjs）
   if (body.serviceKey !== undefined) {
     if (!SERVICE_READS.has(route)) return reply(403, { ok: false, error: { code: 'service', message: 'この鍵では読むことしかできません（登録・変更は管理画面で）' } });
