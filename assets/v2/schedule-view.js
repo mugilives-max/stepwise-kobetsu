@@ -8,7 +8,8 @@ export const STATUS = {
   held: ['gray', '下書き'], proposed: ['warn', '調整中'], decided: ['', '確定'], done: ['ok', '実施済み'], rested: ['gray', 'お休み'], cancelled: ['danger', 'キャンセル'],
 };
 export const ASKING = ['ask', '承認待ち']; // 保護者の承認待ち（2026-10-27）
-export const stageLabel = l => l.status === 'proposed' && l.asked ? ASKING[1] : (STATUS[l.status] || ['', l.status])[1];
+export const VOIDED = ['gray', '取り消し']; // 登録の取り消し（塾の画面だけ。保護者・生徒のページには出ない）
+export const stageLabel = l => l.voided ? VOIDED[1] : l.status === 'proposed' && l.asked ? ASKING[1] : (STATUS[l.status] || ['', l.status])[1];
 const byText = l => automaticDeadline(l) ? ' ' + Number(l.confirmBy.slice(5, 7)) + '/' + Number(l.confirmBy.slice(8)) + 'まで' : '';
 export const REQUEST = { move: '日時の変更のお願い', rest: 'お休みの連絡', late: '遅刻の連絡', cancel: 'キャンセル' };
 // [ボタン, 料金, 選んだときに出す一言（料金・取り消せない結果だけ。無いときは空）, 入力欄の例]
@@ -35,7 +36,7 @@ export const EVENT_KIND = { test: 'テスト', event: '行事', unavailable: '�
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 export const mdw = d => { const t = new Date(d + 'T00:00:00Z'); return (t.getUTCMonth() + 1) + '/' + t.getUTCDate() + '(' + WD[t.getUTCDay()] + ')'; };
 export const endOf = (start, minutes) => { const m = Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + Number(minutes); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
-export const statusTag = l => { if (l.status === 'proposed' && l.asked) return `<span class="tag ${ASKING[0]}">${ASKING[1]}${byText(l)}</span>`; const [cls, label] = STATUS[l.status] || ['gray', l.status]; return `<span class="tag ${cls}">${label}</span>`; };
+export const statusTag = l => { if (l.voided) return `<span class="tag ${VOIDED[0]}">${VOIDED[1]}</span>`; if (l.status === 'proposed' && l.asked) return `<span class="tag ${ASKING[0]}">${ASKING[1]}${byText(l)}</span>`; const [cls, label] = STATUS[l.status] || ['gray', l.status]; return `<span class="tag ${cls}">${label}</span>`; };
 export const requestTags = l => (l.requests || []).filter(r => r.status === 'open').map(r => `<span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}">${REQUEST[r.kind]}</span>`).join('');
 
 export function eventList(events, { names = {}, canDelete = () => false } = {}) {
