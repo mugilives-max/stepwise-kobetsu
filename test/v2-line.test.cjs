@@ -717,3 +717,57 @@ test('threads: an outbox draft shows in the composer even while a received messa
   assert.deepEqual([t.draft, t.unread, t.done, t.send.kind, t.items.at(-1).text], [null, 0, [], 'out', '検定の件、あらためてお知らせします。塾より']);
   assert.equal((await h.ok('home/today', { auth })).todo.find(x => x.key === 'lineInbox'), undefined);
 });
+
+// 2026-12-05 本人「送信したら下書きは自動で消されるようにするといいと思います」
+test('sending clears the drafts left for that family (reply or outbox), and a failed send keeps them', async () => {
+  const { h, auth, fam, fauth, sent, hook } = await world();
+  const live = v => h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', ?, '2026-10-01T00:00:00Z')").run(v);
+  live('1');
+  const pushes = () => sent.filter(x => /\/message\/(push|multicast)$/.test(x.url));
+  const mine = async () => (await h.ok('admin/line/messages', { auth })).threads.find(t => t.id === fam.id);
+  const msg = (text, id) => { h.clock += 60000; return { type: 'message', replyToken: 'r' + id, timestamp: h.clock, source: { type: 'user', userId: 'U1' }, message: { type: 'text', id, text } }; };
+  { const { code } = await h.ok('family/line/code', { auth: fauth }); await hook([{ type: 'message', replyToken: 'a', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: code } }]); }
+  // 届いた文に返事の下書き（古い）、あとから こちらから送る下書き（新しい）。代表は欄の文を返事として送り直すこともある
+  await hook([msg('ありがとうございます', 'c1')]);
+  const open = (await h.ok('admin/line/messages', { auth })).open.at(-1);
+  h.clock += 60000; await h.ok('mcp/line/outbox/draft', { auth, familyId: fam.id, draft: '検定の件のお知らせです。' });
+  h.clock += 60000; await h.ok('mcp/line/messages/draft', { auth, id: open.id, draft: 'こちらこそありがとうございます。' });
+  let t = await mine();
+  assert.deepEqual([t.draft.kind, t.send.kind], ['reply', 'reply']);
+  // 切り替え前で送れなかったときは、どちらの下書きも残る
+  live('0');
+  assert.equal((await h.call('admin/line/messages/reply', { auth, id: t.send.id, text: '検定の件のお知らせです。', confirm: t.send.confirm })).error.code, 'notLive');
+  assert.equal(h.rows("select count(*) n from lineOutbox where status = 'draft'")[0].n, 1);
+  assert.equal(h.rows("select draft from lineMessages where id = ?", open.id)[0].draft, 'こちらこそありがとうございます。');
+  live('1');
+  // 返事として送る（欄の文を直して）→ こちらから送る下書きも消える。もう欄に出ない
+  t = await mine();
+  const p0 = pushes().length;
+  const r = await h.ok('admin/line/messages/reply', { auth, id: t.send.id, text: '検定の件のお知らせです。塾より', confirm: t.send.confirm });
+  assert.equal(r.droppedDrafts, 1);
+  assert.equal(pushes().length, p0 + 1);
+  t = await mine();
+  assert.deepEqual([t.draft, t.unread, t.send.kind], [null, 0, 'out']);
+  assert.deepEqual(h.rows('select status from lineOutbox').map(x => x.status), ['dropped']);
+  assert.equal((await h.ok('home/today', { auth })).todo.find(x => x.key === 'lineInbox'), undefined);
+  assert.deepEqual((await h.ok('mcp/line/messages/list', { auth })).families.map(f => f.draft), ['']);
+  // こちらから送る → 済んでいない文に残っていた返事の下書きも消える（数が返る）
+  await hook([msg('日程はいつでしょうか', 'c2')]);
+  const m2 = (await h.ok('admin/line/messages', { auth })).open.at(-1);
+  h.clock += 60000; await h.ok('mcp/line/messages/draft', { auth, id: m2.id, draft: '確認してお知らせします。' });
+  h.clock += 60000; await h.ok('mcp/line/outbox/draft', { auth, familyId: fam.id, draft: '日程は 12/12 です。' });
+  t = await mine();
+  assert.deepEqual([t.draft.kind, t.send.kind], ['out', 'out']);
+  const r2 = await h.ok('admin/line/outbox/send', { auth, familyId: fam.id, text: '日程は 12/12 です。', confirm: t.send.confirm });
+  assert.equal(r2.droppedDrafts, 1);
+  assert.equal(pushes().length, p0 + 2);
+  t = await mine();
+  assert.deepEqual([t.draft, t.unread], [null, 0]);
+  assert.equal(h.rows("select count(*) n from lineMessages where draft <> '' and status in ('new', 'drafted')")[0].n, 0);
+  // 返事の下書きをそのまま送ったとき（ほかに下書きが無い）は 0
+  await hook([msg('承知しました', 'c3')]);
+  const m3 = (await h.ok('admin/line/messages', { auth })).open.at(-1);
+  await h.ok('mcp/line/messages/draft', { auth, id: m3.id, draft: 'よろしくお願いいたします。' });
+  t = await mine();
+  assert.equal((await h.ok('admin/line/messages/reply', { auth, id: t.send.id, text: t.draft.text, confirm: t.send.confirm })).droppedDrafts, 0);
+});
