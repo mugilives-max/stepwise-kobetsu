@@ -60,7 +60,10 @@ const lnDay = s => { const d = jst(s); return Number(d.slice(5, 7)) + '/' + Numb
 const lnTime = s => jst(s).slice(11, 16);
 const lnDate = s => { const d = jst(s); return lnDay(s) + '（' + '日月火水木金土'[new Date(d.slice(0, 10) + 'T00:00:00Z').getUTCDay()] + '）'; };
 // 押すと画面が描き直される（app.js の run）ので、その前に、書きかけの文を相手ごとに覚えておく。覚えないと、直した文が下書きに戻る
-const keepTyped = () => document.querySelectorAll('textarea.ln-reply').forEach(t => { lineTyped[t.dataset.id] = t.value; });
+// 覚えるのは「どの下書きの上に書いたか」（sig）つき。あとから下書きが置かれた・置き直されたら、その下書きを出す（空の書きかけが新しい下書きを隠さない。2026-12-05）
+const keepTyped = () => document.querySelectorAll('textarea.ln-reply').forEach(t => { lineTyped[t.dataset.id] = { text: t.value, sig: t.dataset.sig || '' }; });
+const draftSig = t => t.draft ? t.draft.kind + ' ' + t.draft.at : '';
+const typedFor = t => { const k = lineTyped[t.id], d = t.draft ? t.draft.text : ''; return k && k.sig === draftSig(t) && (k.text.trim() || !d) ? k.text : d; };
 export function captureLineInputs() { keepTyped(); }
 export function lineInboxPage(ctx, sel = '') {
   const { esc } = ctx;
@@ -84,10 +87,10 @@ function lineTalk(ctx, t, sub) {
     if (lnDate(m.at) !== day) { day = lnDate(m.at); h += `<p class="ln-day"><span>${day}</span></p>`; }
     h += `${many && m.dir === 'in' ? `<small class="ln-from">${esc(m.from)}</small>` : ''}<div class="ln-msg ${m.dir}"><p class="ln-bubble">${esc(m.text)}</p><time>${lnTime(m.at)}</time></div>`;
   }
-  const val = lineTyped[t.id] ?? (t.draft ? t.draft.text : ''), who = t.who === 'family' ? t.name : t.send ? t.send.to : t.name;
+  const val = typedFor(t), who = t.who === 'family' ? t.name : t.send ? t.send.to : t.name;
   const write = t.send ? `<div class="ln-write">`
       + (t.draft ? `<p class="ln-note"><span>下書き：${t.draft.by === 'clerk' ? '事務員' : '会話の AI'}　${lnDay(t.draft.at)} ${lnTime(t.draft.at)}</span>${t.draft.kind === 'out' ? `<button type="button" class="small-btn" data-action="line-drop" data-id="${id}"${ctx.dis()}>下書きを消す</button>` : ''}</p>` : '')
-      + `<div class="ln-row"><textarea class="ln-reply grow" rows="1" data-id="${id}" placeholder="${esc(who)} さんへ" aria-label="${esc(who)} さんに送る文">${esc(val)}</textarea>`
+      + `<div class="ln-row"><textarea class="ln-reply grow" rows="1" data-id="${id}" data-sig="${esc(draftSig(t))}" placeholder="${esc(who)} さんへ" aria-label="${esc(who)} さんに送る文">${esc(val)}</textarea>`
       + `<button type="button" class="small-btn primary" data-action="line-send" data-id="${id}"${ctx.dis()}>送る</button></div></div>`
     : `<p class="ln-write ln-off">${t.blocked ? 'ブロックされています（返せません）' : t.who === 'family' ? '公式 LINE のつながりが外れています（送れません）' : '結びついていない方には、届いた連絡への返事だけ送れます'}</p>`;
   return `<section class="ln-talk" aria-label="${esc(t.name)} さんとのトーク"><header class="ln-head"><a class="small-btn ln-back" href="#line">‹ 一覧</a>`
@@ -208,7 +211,7 @@ export async function todayClick(ctx, a, b) {
     const t = lineInbox && lineInbox.threads ? lineInbox.threads.find(x => x.id === b.dataset.id) : null; if (!t) return true;
     let r, done = '';
     if (a === 'line-send') {
-      const text = String(lineTyped[t.id] ?? (t.draft ? t.draft.text : '')).trim(), s = t.send;
+      const text = String(typedFor(t)).trim(), s = t.send;
       if (!s) return true;
       if (!text) { ctx.say('送る文を書いてください', 'error'); return true; }
       if (s.kind === 'reply') {

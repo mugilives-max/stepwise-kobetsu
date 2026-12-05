@@ -72,9 +72,14 @@ async function threads(c, fams) {
   const list = [...by.values()].map(({ waiting, replyDraft, fam, ...t }) => {
     t.items.sort((x, y) => x.at < y.at ? -1 : x.at > y.at ? 1 : 0);
     const wait = [...waiting.values()], target = wait.filter(m => m.contactStatus !== 'left').at(-1);
+    // 下書きは 1 つだけ欄に出す。返事の下書きと、こちらから送る下書きの両方があれば新しい方（古い方は、新しい方を送るか消したあとに出る）。
+    // 送る道は欄に出した下書きに合わせる（こちらから送る下書きなら out。届いた連絡が済んでいなくても同じ）。前は、届いた連絡が済んでいない間こちらから送る下書きを隠していて、置いた下書きが欄に出なかった（2026-12-05）
+    const rd = target && replyDraft ? { kind: 'reply', text: replyDraft.draft, by: replyDraft.draftBy, at: replyDraft.draftAt } : null;
+    const od = fam && fam.draft ? { kind: 'out', text: fam.draft, by: fam.draftBy, at: fam.draftAt } : null;
+    const draft = rd && od ? (od.at > rd.at ? od : rd) : rd || od;
     return { ...t, lastAt: t.items.length ? t.items.at(-1).at : '', done: wait.map(m => m.id), blocked: wait.length > 0 && !target,
-      send: target ? { kind: 'reply', id: target.id, to: target.displayName || '名前なし', confirm: view(target).confirm } : fam ? { kind: 'out', to: fam.to, confirm: fam.confirm } : null,
-      draft: target ? (replyDraft ? { kind: 'reply', text: replyDraft.draft, by: replyDraft.draftBy, at: replyDraft.draftAt } : null) : fam && fam.draft ? { kind: 'out', text: fam.draft, by: fam.draftBy, at: fam.draftAt } : null };
+      send: target && !(draft && draft.kind === 'out') ? { kind: 'reply', id: target.id, to: target.displayName || '名前なし', confirm: view(target).confirm } : fam ? { kind: 'out', to: fam.to, confirm: fam.confirm } : null,
+      draft };
   });
   // 並び：まだ済んでいない連絡のある相手、下書きのある相手、あとは新しいやり取りの順。やり取りの無い家族は名前の順で下に
   const rank = t => t.unread ? 0 : t.draft ? 1 : t.lastAt ? 2 : 3;
@@ -184,6 +189,8 @@ export const lineInboxRoutes = {
     }
     c.queued = (c.queued || []).concat(queued);
     await c.db.prepare('update lineOutbox set effectId = ? where id = ?').bind(queued[0].id, row.id).run();
+    // 届け先の人からのまだ済んでいない文も、この連絡で済みにする（返事を送ったときと同じ。同じ文を返事としてもう一度送らせない）
+    await c.db.prepare(`update lineMessages set status = 'done', repliedAt = ?, repliedBy = ?, version = version + 1 where status in ('new', 'drafted') and lineId in (${f.ids.map(() => '?').join(',')})`).bind(now, 'staff:' + c.actor.id, ...f.ids).run();
     await audit(c, 'lineMessage', f.familyId, { outbox: row.id });
     return { sent: true, to: f.to, family: f.family, effectId: queued[0].id };
   },
