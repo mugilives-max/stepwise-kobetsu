@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "include": ["/terms", "/terms/*"],
+  "exclude": []
+}

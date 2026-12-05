@@ -435,6 +435,9 @@ function render() {
 }
 function signedIn(r) {
   store.set(r.auth); me = r.me; resetEnroll(); sched = null; calData = {}; cal = null; learning = null; money = null; contracts = null; line = lineCode = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; grades = null; say('');
+  // 規約のページ（/terms/…。ログインしている人だけが開ける。cf/site/terms-gate.mjs）から来たときは、その規約へ戻す
+  let doc = ''; try { doc = sessionStorage.getItem('sw_terms_next') || ''; sessionStorage.removeItem('sw_terms_next'); } catch {}
+  if (/^\/terms\/[\w./-]*$/.test(doc) && !doc.includes('..') && !pendingLink()) { location.href = doc; return; }
   let next = ''; try { next = sessionStorage.getItem(NEXT_KEY) || ''; sessionStorage.removeItem(NEXT_KEY); } catch {}
   location.hash = '#' + (pendingLink() ? 'account' : safeFamilyTarget(r.returnTo) || safeFamilyTarget(next) || 'home');
   if (pendingLink()) setTimeout(claimLine, 0);

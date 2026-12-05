@@ -7,6 +7,16 @@ let termsStep = '', termsFams = null, termsSite = null, termsPick = []; // 共�
 let terms = null, effects = null, effOpen = 0, backups = null, effTab = 'mail'; // effTab: 送信の記録のタブ（mail / calendar）
 export function resetExtras() { termsStep = ''; termsPick = []; termsFams = null; termsSite = null; terms = null; effects = null; effOpen = 0; backups = null; }
 export function leaveExtras() { effOpen = 0; termsStep = ''; effects = null; } // 開き直すたびに送信の記録を読み直す
+// サイトの規約のファイル（/terms/…）は、通行証（Cookie の sw_terms）が無いと開けない（cf/site/terms-gate.mjs）。
+// 断られたら通行証を受け取って、もう一度読む
+async function termsFile(ctx, path) {
+  const res = await fetch(path, { cache: 'no-store' });
+  if (res.status !== 401) return res;
+  const r = await ctx.call('terms/pass', { as: 'staff' });
+  if (!r.ok || !r.pass) return res;
+  document.cookie = `sw_terms=${r.pass}; path=/terms; max-age=${r.maxAge}; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
+  return fetch(path, { cache: 'no-store' });
+}
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>`;
 const jst = t => t ? new Date(Date.parse(t) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/') : '';
 
@@ -59,7 +69,7 @@ export function termsPage(ctx) {
   const { esc } = ctx;
   if (!terms) {
     terms = { loading: true };
-    Promise.all([ctx.call('admin/terms/get'), ctx.call('admin/families/list'), fetch('/terms/versions.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)]).then(([r, fl, site]) => {
+    Promise.all([ctx.call('admin/terms/get'), ctx.call('admin/families/list'), termsFile(ctx, '/terms/versions.json').then(r => r && r.ok ? r.json() : null).catch(() => null)]).then(([r, fl, site]) => {
       terms = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r);
       termsFams = fl.ok ? fl.families.filter(f => !f.testOnly && f.status !== 'stopped') : null; termsSite = site; ctx.render();
     });
