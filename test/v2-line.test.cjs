@@ -672,6 +672,48 @@ test('threads: the staff screen keeps what was typed and sends only through the 
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'staff/home.js'), 'utf8');
   assert.match(src, /export function captureLineInputs\(\) \{ keepTyped\(\); \}/);
   assert.match(src, /textarea class="ln-reply grow" rows="1" data-id="\$\{id\}"/);
+  // 空の書きかけ・前の下書きの上の書きかけが、あとから置かれた下書きを隠さない
+  assert.match(src, /data-sig="\$\{esc\(draftSig\(t\)\)\}"/);
+  assert.match(src, /k\.sig === draftSig\(t\) && \(k\.text\.trim\(\) \|\| !d\) \? k\.text : d/);
   assert.equal((src.match(/call\('admin\/line\/(messages\/reply|outbox\/send)'/g) || []).length, 2);
   assert.match(src, /confirm: s\.confirm \}\);/);
+});
+
+// 2026-12-05：届いた連絡が済んでいない家族に、こちらから送る下書きを置いても書く欄に出なかった（返事の古い下書きの印だけが出た）
+test('threads: an outbox draft shows in the composer even while a received message is still open (the newer draft wins)', async () => {
+  const { h, auth, fam, fauth, sent, hook } = await world();
+  h.db2._sqlite.prepare("insert or replace into settings (key, value, updatedAt) values ('live', '1', '2026-10-01T00:00:00Z')").run();
+  const pushes = () => sent.filter(x => /\/message\/(push|multicast)$/.test(x.url));
+  const mine = async () => (await h.ok('admin/line/messages', { auth })).threads.find(t => t.id === fam.id);
+  { const { code } = await h.ok('family/line/code', { auth: fauth }); await hook([{ type: 'message', replyToken: 'a', source: { type: 'user', userId: 'U1' }, message: { type: 'text', text: code } }]); }
+  // 保護者のスタンプに、事務員が返事の下書きを置いたまま（済んでいない）
+  h.clock += 60000;
+  await hook([{ type: 'message', replyToken: 's', timestamp: h.clock, source: { type: 'user', userId: 'U1' }, message: { type: 'sticker', id: 'd1' } }]);
+  const open = (await h.ok('admin/line/messages', { auth })).open.at(-1);
+  h.clock += 60000;
+  await h.ok('mcp/line/messages/draft', { auth, id: open.id, draft: 'ご連絡ありがとうございます。' });
+  let t = await mine();
+  assert.deepEqual([t.draft.kind, t.draft.text, t.send.kind], ['reply', 'ご連絡ありがとうございます。', 'reply']);
+  // あとから、こちらから送る下書きを置く → 新しい方が欄に出て、送る道もこちらから送る連絡になる
+  h.clock += 86400000;
+  await h.ok('mcp/line/outbox/draft', { auth, familyId: fam.id, draft: '検定の件、あらためてお知らせします。' });
+  t = await mine();
+  assert.deepEqual([t.draft.kind, t.draft.text, t.draft.by, t.send.kind, t.send.to, t.unread], ['out', '検定の件、あらためてお知らせします。', 'ai', 'out', 'LINE（青木 花子）', 1]);
+  // 返事の下書きがあとから置き直されたら、そちらが新しい
+  h.clock += 60000;
+  await h.ok('mcp/line/messages/draft', { auth, id: open.id, draft: 'スタンプありがとうございます。' });
+  t = await mine();
+  assert.deepEqual([t.draft.kind, t.send.kind], ['reply', 'reply']);
+  h.clock += 60000;
+  await h.ok('mcp/line/outbox/draft', { auth, familyId: fam.id, draft: '検定の件、あらためてお知らせします。塾より' });
+  t = await mine();
+  assert.equal(t.draft.kind, 'out');
+  // 送る（1 通だけ）。届いていた文も済みになり、古い返事の下書きの印は残らない
+  const p0 = pushes().length;
+  h.clock += 60000;
+  await h.ok('admin/line/outbox/send', { auth, familyId: fam.id, text: t.draft.text, confirm: t.send.confirm });
+  assert.equal(pushes().length, p0 + 1);
+  t = await mine();
+  assert.deepEqual([t.draft, t.unread, t.done, t.send.kind, t.items.at(-1).text], [null, 0, [], 'out', '検定の件、あらためてお知らせします。塾より']);
+  assert.equal((await h.ok('home/today', { auth })).todo.find(x => x.key === 'lineInbox'), undefined);
 });
