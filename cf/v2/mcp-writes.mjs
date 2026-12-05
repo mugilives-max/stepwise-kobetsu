@@ -13,6 +13,7 @@
 // 10. mcp/lessons/show    … 選んだ下書きを調整中にする（保護者・生徒のページに「調整中」で出る。メール・カレンダーは 0。体験生は除く）
 // 11. mcp/lessons/unsend  … 選んだ調整中・確認待ちを下書きに戻す（保護者・生徒のページから消える。メール・カレンダーは 0）
 // 12. mcp/lessons/rest    … お休みにする。確定した授業はカレンダーから消す。前日23時を過ぎた確定の授業は取消料の判断が要るので管理画面で
+// 12b. mcp/lessons/void   … 登録の取り消し（実施済みも。請求・回数・カレンダーから外れる。メール・LINE は 0。取消料なし。dryRun の confirm が要る。戻すのは管理画面）
 // 13. mcp/teacherOff/add  … 先生の休みを登録する（1 人か教室全体。重なる授業は見せるだけで動かさない）
 // 14. mcp/contacts/resolve … 生徒・保護者からの連絡を済みにする（授業は変えない）
 // 15. mcp/exams/save      … 試験の結果（試験と科目ごとの点数）を登録・更新する（成績票の添付は管理画面）
@@ -31,7 +32,7 @@ import { fail, audit, newId, iso, sha256Hex, selectIn, CONTRACTOR } from './util
 import { requireStaff } from './staff.mjs';
 import { recordEffects } from './effects.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
-import { assertFirmPairs, scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, askText, FAMILY_URL, overPlanWarnings, MOVED_SUBJECT, movedText, isCalMarker } from './schedule.mjs';
+import { assertFirmPairs, scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, voidCheck, voidCalendar, askText, FAMILY_URL, overPlanWarnings, MOVED_SUBJECT, movedText, isCalMarker } from './schedule.mjs';
 import { gradesRoutes, scoreFields } from './grades.mjs';
 import { extrasFor } from './plan-extra.mjs';
 import { studentHubRoutes } from './student-hub.mjs';
@@ -500,6 +501,32 @@ export const mcpWriteRoutes = {
     if (req.status === 'done') return { ...parse(req.result), repeated: true };
     const r = await scheduleRoutes['schedule/lessons/rest'](c, { id: l.id, version: l.version });
     const result = { requestId: b.requestId, lesson: r.lesson, mails: 0, calendar: preview.effects.calendar };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
+  // 登録の取り消し（2026-12-05 本人）。管理画面の「登録の取り消し」と同じ。お休み（生徒が休んだ記録）とは別で、登録そのものを無かったことにする。
+  // 実施済みも取り消せる（時刻が過ぎて自動で実施済みになった、来なかった授業など）。保護者へのメール・LINE はない。取消料はかからない。請求・給与に入った授業は断る
+  'mcp/lessons/void': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const l = await c.db.prepare('select * from lessons where id = ?').bind(String(b.lessonId || '')).first();
+    if (!l) fail('notFound', '授業が見つかりません', 404);
+    const reason = String(b.reason || '').trim().slice(0, 200);
+    const again = await repeatedRequest(c, b, 'lessonVoid'); if (again) return again;
+    if (Number(b.version) !== Number(l.version)) fail('conflict', 'ほかの操作で変わりました。lessons/get で読み直してください', 409);
+    const s = await studentWithFamily(c, l.studentId); checkScope(c, s);
+    await voidCheck(c, l);
+    const fee = await c.db.prepare('select amount from cancellationFees where lessonId = ?').bind(l.id).first();
+    const tentative = await c.db.prepare('select 1 from tentativeEvents where lessonId = ?').bind(l.id).first();
+    const preview = { lessonId: l.id, student: studentLabel(s), date: l.date, start: l.start, end: endOf(l.start, l.minutes), subject: l.subject, kind: l.kind, status: l.status, stage: stageOf(l), becomes: 'voided', reason,
+      effects: { mails: 0, line: 0, calendar: tentative ? 'delete' : voidCalendar(l), billing: 'excluded', planUsage: 'excluded', cancelFee: fee ? 'dropped' : 'none', ...(fee ? { droppedFee: fee.amount } : {}) } };
+    const confirm = hash({ ...preview, version: l.version }).slice(0, 32);
+    if (b.dryRun === true) return { dryRun: true, ...preview, confirm, note: '登録を取り消すと、請求・受講計画の回数・給与に入らず、塾のカレンダーから消え、保護者・生徒のページにも出なくなります。保護者へのメール・LINE はありません。取消料はかかりません。行は残り、管理画面の「登録に戻す」で戻せます。確かめてから confirm を付けて実行してください' };
+    if (String(b.confirm || '') !== confirm) fail('needConfirm', '先に dryRun で確かめ、その confirm を付けて実行してください（何も変えていません）', 409);
+    const req = await beginRequest(c, b.requestId, 'lessonVoid', { lessonId: l.id, version: l.version, reason });
+    if (req.status === 'done') return { ...parse(req.result), repeated: true };
+    const r = await scheduleRoutes['schedule/lessons/void'](c, { id: l.id, version: l.version, reason });
+    const result = { requestId: b.requestId, lesson: r.lesson, voided: true, mails: 0, line: 0, calendar: r.calendar, droppedFee: r.droppedFee };
     await finishRequest(c, b.requestId, 'done', result);
     return result;
   },

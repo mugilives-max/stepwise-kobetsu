@@ -82,7 +82,7 @@ export const stageOf = l => l.status === 'held' ? 'draft' : l.status === 'propos
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 export function lessonView(l, extra = {}) {
   return { id: l.id, studentId: l.studentId, staffId: l.staffId, date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind, deliveryMode: l.deliveryMode,
-    noticeState: l.noticeState || '', noticeAt: l.noticeAt || '', status: l.status, locked: !!(l.invoiceId || l.payrollId), stage: stageOf(l), asked: !!l.askedAt, confirmBy: l.confirmBy, meetUrl: l.meetUrl, lateStart: !!l.lateStart, lostMinutes: Number(l.lostMinutes || 0), noCharge: !!l.noCharge, version: l.version, ...extra };
+    noticeState: l.noticeState || '', noticeAt: l.noticeAt || '', status: l.status, locked: !!(l.invoiceId || l.payrollId), stage: stageOf(l), asked: !!l.askedAt, confirmBy: l.confirmBy, meetUrl: l.meetUrl, lateStart: !!l.lateStart, lostMinutes: Number(l.lostMinutes || 0), noCharge: !!l.noCharge, version: l.version, ...(l.voidedAt ? { voided: true } : {}), ...extra };
 }
 // 連絡を受けた時刻（新しい決まりの取消料）。b.noNotice = 連絡なし（''）。b.receivedAt は ISO か 'YYYY-MM-DDTHH:MM'（日本時間）。空なら fallback（ふつうは今）
 export function noticeAt(c, b, fallback) {
@@ -328,6 +328,7 @@ async function withdrawRequest(c, studentIds, b) {
   const r = await c.db.prepare('select * from lessonRequests where id = ?').bind(String(b.requestId || '')).first();
   if (!r || !studentIds.includes(r.studentId)) fail('notFound', '連絡が見つかりません', 404);
   const l = await getLesson(c, r.lessonId);
+  if (l.voidedAt) fail('closed', 'この連絡はもう対応が済んでいます', 409); // 登録を取り消した授業は、連絡の取り下げで戻さない
   if (c.now >= startMs(l.date, l.start)) fail('started', '授業が始まっているため、取り下げられません', 409);
   if (r.status === 'withdrawn') return { lesson: lessonView(l) };
   let next = l;
@@ -440,11 +441,11 @@ async function familyScheduleOf(c, studentIds, from, to, familyId = '', onlyStud
   const meetings = await portalMeetings(c, familyId, from, to, onlyStudentId);
   if (!studentIds.length) return { lessons: [], events: [], requests: [], meetings };
   const q = `(${studentIds.map(() => '?').join(', ')})`;
-  const lessons = (await c.db.prepare(`select * from lessons where studentId in ${q} and date between ? and ? and status <> 'held' order by date, start`).bind(...studentIds, from, to).all()).results;
+  const lessons = (await c.db.prepare(`select * from lessons where studentId in ${q} and date between ? and ? and status <> 'held' and voidedAt = '' order by date, start`).bind(...studentIds, from, to).all()).results;
   const events = (await c.db.prepare(`select * from sharedEvents where studentId in ${q} and dateTo >= ? and date <= ? order by date`).bind(...studentIds, from, to).all()).results;
   const ids = lessons.map(l => l.id);
   // 授業の id を1つずつ渡さない（D1 は1回の問い合わせに渡せる値が100個まで。2026-10-27 授業が100件を超えて予定が開かなくなった）
-  const requests = ids.length ? (await c.db.prepare(`select r.* from lessonRequests r join lessons l on l.id = r.lessonId where l.studentId in ${q} and l.date between ? and ? and l.status <> 'held' and r.status <> 'withdrawn' order by r.receivedAt`).bind(...studentIds, from, to).all()).results : [];
+  const requests = ids.length ? (await c.db.prepare(`select r.* from lessonRequests r join lessons l on l.id = r.lessonId where l.studentId in ${q} and l.date between ? and ? and l.status <> 'held' and l.voidedAt = '' and r.status <> 'withdrawn' order by r.receivedAt`).bind(...studentIds, from, to).all()).results : [];
   // 新しい決まりの授業で、開始を遅らせる・キャンセルを選べるものには、取消料の計算に使う1回の授業料を添える（画面で今の金額を出す）
   const quote = {};
   for (const l of lessons) if (choicesFor(l, c.now).includes('cancel') && await usesRate(c.db, l)) quote[l.id] = await lessonFee(c.db, l);
@@ -582,6 +583,18 @@ async function agreeLessons(c, me, b) {
   return { decided: done.length, lessons: done.map(l => lessonView(l)) };
 }
 
+// 登録の取り消しができるか（管理画面と MCP の下見で同じ確かめ）。止めるときは理由を返す
+export async function voidCheck(c, l) {
+  if (l.voidedAt) fail('badStatus', 'この登録はもう取り消してあります');
+  if (!['proposed', 'decided', 'done'].includes(l.status)) fail('badStatus', l.status === 'held' ? '下書きは「削除」で消してください' : '登録を取り消せるのは、調整中・確認待ち・確定・実施済みの授業です（お休み・キャンセルにした授業はそのまま）');
+  if (l.invoiceId) fail('invoiced', 'この授業は請求書に入っているため、取り消せません。先に請求のページで、その請求書を取り消してください', 409);
+  if (l.payrollId) fail('paid', 'この授業は給与の明細に入っているため、取り消せません。先に給与のページで、その明細を取り消してください', 409);
+  if ((await c.db.prepare("select 1 from cancellationFees where lessonId = ? and invoiceId <> ''").bind(l.id).first())) fail('invoiced', 'この授業の取消料を請求しているため、取り消せません。先に請求のページで、その請求書を取り消してください', 409);
+  if ((await c.db.prepare("select 1 from lessonRecords where lessonId = ? and status = 'published'").bind(l.id).first())) fail('hasRecord', 'この授業は記録を公開しているため、取り消せません。行っていない授業なら、先に記録を取り消してください', 409);
+}
+// 取り消しで塾のカレンダーから消える予定があるか
+export const voidCalendar = l => l.calendarEventId && !isCalMarker(l.calendarEventId) ? 'delete' : 'none';
+
 export const scheduleRoutes = {
   // Recovery is a new notice with a fresh response window, never a change to consent.
   'schedule/lessons/renotify': async (c,b) => {
@@ -649,7 +662,7 @@ export const scheduleRoutes = {
       adjustingAll: adjustingAll.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note })),
       unsettledAll: unsettledAll.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note })),
       usual,
-      lessons: lessons.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note, agreement: l.agreement || '', decidedBy: l.decidedBy || '', requests: requests.filter(r => r.lessonId === l.id).map(requestView), ...(offers[l.id] ? { offer: offers[l.id] } : {}) })),
+      lessons: lessons.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note, agreement: l.agreement || '', decidedBy: l.decidedBy || '', ...(l.voidedAt ? { voidedAt: l.voidedAt, voidReason: l.voidReason || '', voidedFrom: l.voidedFrom || '' } : {}), requests: requests.filter(r => r.lessonId === l.id).map(requestView), ...(offers[l.id] ? { offer: offers[l.id] } : {}) })),
       openRequests: openRequests.map(r => ({ ...requestView(r), studentId: r.studentId, studentName: nameOf[r.studentId] || '', date: r.date, start: r.start, subject: r.subject, lessonStatus: r.lessonStatus, ...(reqOffers[r.lessonId] && r.kind === 'move' ? { offer: reqOffers[r.lessonId] } : {}) })),
       events: events.map(e => ({ ...eventView(e), studentName: nameOf[e.studentId] || '' })),
       unavailability: offs.map(o => ({ id: o.id, staffId: o.staffId, date: o.date, start: o.start, end: o.end, note: o.note })),
@@ -825,6 +838,41 @@ export const scheduleRoutes = {
     if (l.status === 'decided') await calendarEffect(c, 'delete', l, '');
     await closeRequests(c, l.id, ['move', 'late', 'rest'], 'staff:' + c.actor.id);
     await audit(c, 'lessonRest', l.id);
+    return { lesson: lessonView(next) };
+  },
+  // 登録の取り消し（2026-12-05 本人「お休みというよりも、登録自体を取り消す経路を作った方がよさそう」）。
+  // 生徒が休んだ記録（お休み・キャンセル）ではなく、「この登録は無かったことにする」（間違って入れた・来ないことになった）。実施済みも取り消せる。
+  // 行は消さず、status を rested（請求・受講計画の回数・給与に数えない。お休みと同じ扱いなので、お金の計算は変えない）にして、取り消した時刻・人・理由・もとの状態を残す。
+  // 保護者へのメール・LINE は出さない。取消料はかからない（付いていた遅刻などの取消料は外す）。塾のカレンダーの予定は消す。保護者・生徒のページには出ない。
+  // 請求・給与に入った授業、取消料を請求した授業、記録を公開した授業は止める
+  'schedule/lessons/void': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const l = await getLesson(c, b.id); sameVersion(l, b);
+    await voidCheck(c, l);
+    const reason = String(b.reason || '').trim().slice(0, 200);
+    const fee = await c.db.prepare('select amount from cancellationFees where lessonId = ?').bind(l.id).first();
+    const next = await setLesson(c, l, { status: 'rested', voidedAt: iso(c.now), voidedBy: 'staff:' + c.actor.id, voidReason: reason, voidedFrom: l.status, lostMinutes: 0 });
+    await dropCancelFee(c, l.id);
+    const live = await isLive(c);
+    await calendarEffect(c, 'delete', l, '');
+    const tentative = await dropTentative(c, l.id, live); // 調整中の予定（毎晩の写し）があれば、それも消す
+    const now = iso(c.now);
+    await c.db.prepare("update lessonMoves set status = 'withdrawn', updatedAt = ?, version = version + 1 where lessonId = ? and status = 'open'").bind(now, l.id).run();
+    await closeRequests(c, l.id, ['move', 'late', 'rest', 'cancel'], 'staff:' + c.actor.id);
+    await audit(c, 'lessonVoid', l.id, { from: l.status, reason, date: l.date, start: l.start, ...(fee ? { droppedFee: fee.amount } : {}), ...(Number(l.lostMinutes || 0) ? { lostMinutes: Number(l.lostMinutes) } : {}) });
+    return { lesson: lessonView(next, { voidedAt: next.voidedAt, voidReason: reason, voidedFrom: l.status }), calendar: tentative ? 'delete' : voidCalendar(l), droppedFee: fee ? fee.amount : 0 };
+  },
+  // 登録に戻す（取り消しの取り消し）。取り消す前の状態に戻る。確定・実施済みでカレンダーに予定があった授業は、予定を作り直す。メール・LINE は出さない。
+  // 戻した授業は、請求の前の授業として、次の請求と回数に入る。同じ生徒の授業と重なる・同じ講師が 3 人同時になるなら戻さない
+  'schedule/lessons/unvoid': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const l = await getLesson(c, b.id); sameVersion(l, b);
+    if (!l.voidedAt) fail('badStatus', '取り消した登録だけ戻せます');
+    const back = ['proposed', 'decided', 'done'].includes(l.voidedFrom) ? l.voidedFrom : 'decided';
+    await checkConflicts(c, [{ ...l, status: back }], { force: true, exceptId: l.id, firm: firmLesson({ ...l, status: back }) });
+    let next = await setLesson(c, l, { status: back, voidedAt: '', voidedBy: '', voidReason: '', voidedFrom: '' });
+    if (['decided', 'done'].includes(back) && l.calendarEventId) next = await setLesson(c, next, { calendarEventId: await calendarEffect(c, 'create', { ...next, calendarEventId: '' }, fullName(await studentRow(c, l.studentId))) });
+    await audit(c, 'lessonUnvoid', l.id, { to: back, voidedAt: l.voidedAt, voidedBy: l.voidedBy, reason: l.voidReason });
     return { lesson: lessonView(next) };
   },
   // 予定の授業の代わりに、その場で授業をした（規約下書き 第11条3項。2026-10-27 本人「他の曜日の授業を代わりに実施したいなどの要望が生徒から直接受けた場合…
