@@ -18,6 +18,7 @@ import { requireStaff } from './staff.mjs';
 import { isLive } from './accounts.mjs';
 import { recordEffects } from './effects.mjs';
 import { lineReady, lineLabel } from './line-send.mjs';
+import { webThreads, openInquiries } from './site-inquiry.mjs';
 
 const TYPE_LABEL = { image: '［画像］', sticker: '［スタンプ］', video: '［動画］', audio: '［音声］', file: '［ファイル］', location: '［位置情報］' };
 
@@ -36,7 +37,7 @@ const view = r => ({ id: r.id, contactId: r.contactId, from: r.displayName || '�
 async function listMessages(c, b) {
   const open = (await c.db.prepare(LIST_SQL + " where m.status in ('new', 'drafted') order by m.receivedAt, m.rowid").all()).results;
   const recent = b.recent === false ? [] : (await c.db.prepare(LIST_SQL + " where m.status in ('replied', 'done') order by m.receivedAt desc, m.rowid desc limit 20").all()).results;
-  return { open: open.map(view), recent: recent.map(view), ...(await outbox(c, b)) };
+  return { open: open.map(view), recent: recent.map(view), web: await openInquiries(c), ...(await outbox(c, b)) }; // web：ホームページのフォームから届いて、まだ済んでいない相談（site-inquiry.mjs）
 }
 
 // ---- 相手ごとのトーク（代表の画面 #line。docs/LINE.md 8 章。2026-12-04 本人「もっと使いやすい表示にならないかな。一般的なメッセージアプリみたいに」） ----
@@ -81,6 +82,7 @@ async function threads(c, fams) {
       send: target && !(draft && draft.kind === 'out') ? { kind: 'reply', id: target.id, to: target.displayName || '名前なし', confirm: view(target).confirm } : fam ? { kind: 'out', to: fam.to, confirm: fam.confirm } : null,
       draft };
   });
+  list.push(...await webThreads(c)); // ホームページのフォームから届いた相談も同じ並びに（返す欄は無い。連絡先へ返して「済み」）
   // 並び：まだ済んでいない連絡のある相手、下書きのある相手、あとは新しいやり取りの順。やり取りの無い家族は名前の順で下に
   const rank = t => t.unread ? 0 : t.draft ? 1 : t.lastAt ? 2 : 3;
   return list.sort((x, y) => rank(x) - rank(y) || (x.lastAt < y.lastAt ? 1 : x.lastAt > y.lastAt ? -1 : 0) || x.name.localeCompare(y.name, 'ja'));

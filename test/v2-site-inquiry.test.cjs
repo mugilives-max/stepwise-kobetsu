@@ -1,0 +1,94 @@
+'use strict';
+// ホームページの問い合わせフォーム（cf/v2/site-inquiry.mjs、0056_web_inquiries.sql、docs/LINE.md 13 章）。名前・連絡先はすべて架空。
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createV2 } = require('./helpers/v2-harness.cjs');
+
+const GOOD = { name: '【テスト】山田 花子', grade: '中学2年', contact: 'yamada@example.invalid', message: '数学の相談です。\n体験はできますか。', website: '', elapsed: 9000 };
+
+test('inquiry: stored, shown to the manager with the LINE threads, and nothing goes to the sender', async () => {
+  const h = await createV2(); const auth = await h.owner();
+  const before = h.mails().length;
+  assert.deepEqual(await h.ok('site/inquiry', GOOD), { status: 200, ok: true, received: true });
+  const rows = h.rows('select * from webInquiries');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, 'new');
+  // 届くメールは代表あての 1 通だけ（送った方には何も出さない）
+  const mails = h.mails().slice(before);
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0].audience, 'staff');
+  assert.match(mails[0].subject, /【ホームページの問い合わせ】【テスト】山田 花子さん（中学2年）/);
+  assert.ok(!mails.some(m => m.to === GOOD.contact));
+  assert.equal(h.rows("select count(*) n from effects where kind = 'line'")[0].n, 0);
+  // ホームの数と、LINE の連絡の並び
+  const home = await h.ok('home/today', { auth });
+  assert.equal(home.todo.find(x => x.key === 'webInquiry').count, 1);
+  const list = await h.ok('admin/line/messages', { auth });
+  const t = list.threads.find(x => x.who === 'web');
+  assert.equal(t.name, GOOD.name); assert.equal(t.to, GOOD.contact); assert.equal(t.unread, 1); assert.equal(t.send, null);
+  assert.match(t.items[0].text, /学年：中学2年\n連絡先：yamada@example\.invalid\n\n数学の相談です。/);
+  assert.equal(list.web.length, 1);
+  // 済みにする
+  await h.ok('admin/site/inquiries/done', { auth, id: t.done[0] });
+  assert.equal((await h.call('admin/site/inquiries/done', { auth, id: t.done[0] })).status, 409);
+  const after = await h.ok('admin/line/messages', { auth });
+  assert.equal(after.threads.find(x => x.who === 'web').unread, 0);
+  assert.equal(after.web.length, 0);
+  assert.equal((await h.ok('home/today', { auth })).todo.find(x => x.key === 'webInquiry'), undefined);
+});
+
+test('inquiry: only the manager can close; validation', async () => {
+  const h = await createV2(); await h.owner();
+  assert.equal((await h.call('admin/site/inquiries/done', { id: 'x' })).ok, false);
+  for (const [patch, code] of [[{ name: ' ' }, 'needName'], [{ grade: '大学' }, 'needGrade'], [{ contact: 'abc' }, 'needContact'], [{ contact: 'れんらくさき' }, 'needContact'], [{ message: '' }, 'needMessage'], [{ message: 'あ'.repeat(1001) }, 'tooLong']]) {
+    const r = await h.call('site/inquiry', { ...GOOD, ...patch });
+    assert.equal(r.error && r.error.code, code, JSON.stringify(patch));
+  }
+  assert.equal(h.rows('select count(*) n from webInquiries')[0].n, 0);
+  await h.ok('site/inquiry', { ...GOOD, contact: '090-0000-0000' }); // 電話番号でもよい
+});
+
+test('inquiry: bots and floods leave nothing behind', async () => {
+  const h = await createV2(); await h.owner();
+  const before = h.mails().length;
+  await h.ok('site/inquiry', { ...GOOD, website: 'http://spam.example.invalid' }); // 見えない欄
+  await h.ok('site/inquiry', { ...GOOD, elapsed: 300 });                          // 開いてすぐ
+  assert.equal(h.rows('select count(*) n from webInquiries')[0].n, 0);
+  assert.equal(h.mails().length, before);
+  // 同じ内容の二度押しは 1 件
+  await h.ok('site/inquiry', GOOD); await h.ok('site/inquiry', GOOD);
+  assert.equal(h.rows('select count(*) n from webInquiries')[0].n, 1);
+  // 同じ送り主は 1 時間に 3 件まで
+  const { handleV2 } = await import('../cf/v2/index.mjs');
+  const from = async (ip, n) => { const realNow = Date.now; Date.now = () => h.clock; try {
+    const res = await handleV2(new Request('https://api.example.invalid/v2/site/inquiry', { method: 'POST', headers: { 'cf-connecting-ip': ip }, body: JSON.stringify({ ...GOOD, message: 'そうだん ' + ip + n }) }), h.env, null);
+    return res.status; } finally { Date.now = realNow; } };
+  assert.deepEqual([await from('203.0.113.5', 1), await from('203.0.113.5', 2), await from('203.0.113.5', 3), await from('203.0.113.5', 4)], [200, 200, 200, 429]);
+  assert.equal(await from('203.0.113.6', 1), 200);
+  assert.ok(!h.rows('select ipHash from webInquiries').some(r => r.ipHash.includes('203.0.113'))); // IP そのものは残さない
+  // 1 日の総数
+  for (let i = 0; i < 40; i++) await h.call('site/inquiry', { ...GOOD, message: '多い ' + i });
+  assert.equal(h.rows('select count(*) n from webInquiries')[0].n, 30);
+  assert.equal((await h.call('site/inquiry', { ...GOOD, message: 'さらに' })).error.code, 'busy');
+});
+
+// トップページ：準備中の言葉と Google フォームが残っていない・問い合わせの 2 つの道がある・学年の選択肢がサーバーと同じ
+test('home page: no "coming soon", no Google Form; LINE and the form are both there', async () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  for (const bad of ['準備中', 'COMING SOON', 'NOW PREPARING', '作り直して', 'forms.gle', 'docs.google.com/forms']) assert.ok(!html.includes(bad), bad);
+  assert.ok(html.includes('https://line.me/R/ti/p/@500fulcf'));
+  assert.ok(html.includes("'site/inquiry'"));
+  assert.ok(html.includes('name="website"'));
+  const { INQUIRY_GRADES } = await import('../cf/v2/site-inquiry.mjs');
+  const opts = [...html.matchAll(/<option value="([^"]+)">/g)].map(m => m[1]);
+  assert.deepEqual(opts, INQUIRY_GRADES);
+  for (const id of ['concept', 'lesson', 'movie', 'price', 'classroom', 'profile', 'contact']) assert.ok(html.includes(`id="${id}"`), id);
+});
+
+// 代表の氏名はトップに出さない（2026-12-05 本人「名前は就活に影響がありそうなので出さないでほしい」）
+test('home page: the representative\'s name is not shown', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  for (const bad of ['麦倉', '優輔', 'mugilives']) assert.ok(!html.includes(bad), bad);
+});
