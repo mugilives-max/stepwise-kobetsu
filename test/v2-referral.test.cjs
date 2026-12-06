@@ -94,7 +94,9 @@ test('referral: a code told in the official LINE talk is matched for people who 
 test('referral screens: the two promises only, closable banner, words on every button, nothing about money is computed', () => {
   const ui = read('assets/v2/referral.js');
   for (const s of ['最初の1か月', '（4回）', '1回分', '（4,500円）', '入会が決まった翌月の授業料から', 'data-action="ref-close"', '>閉じる<', 'LINE で送る', '紹介文をコピー', 'line.me/R/share']) assert.ok(ui.includes(s), s);
-  for (const bad of ['先生', '成績が上が', '1:2', '１：２', '体験']) assert.ok(!ui.includes(bad), bad); // 塾を先生と呼ばない・断定しない・友達どうしの 1:2 を約束しない・決まっていない条件を書かない
+  for (const bad of ['先生', '成績が上が', '1:2', '１：２']) assert.ok(!ui.includes(bad), bad); // 塾を先生と呼ばない・断定しない・友達どうしの 1:2 を約束しない
+  // 条件（2026-12-06 本人）：体験授業とは別・入会は最初の有料の月の請求の確定・何人でも 1 家庭につき 1 回分・きょうだいは無料だけ
+  for (const s of ['体験授業（無料）とは別', '最初の有料の月のご請求が確定した、翌月の授業料から', '何人ご紹介いただいても、ご入会の1家庭につき1回分', 'ごきょうだいのご入会は、最初の1か月（4回）無料のみ']) assert.ok(ui.includes(s), s);
   for (const f of ['family/app.js', 'student/app.js']) { const s = read(f); assert.match(s, /referralBanner\(/); assert.match(s, /referralPage\(/); assert.match(s, /referralClick\(/); }
   const v = s => (/referral\.js\?v=([0-9a-z-]+)/.exec(s) || [])[1];
   assert.ok(v(read('family/app.js'))); assert.equal(v(read('family/app.js')), v(read('student/app.js')));

@@ -1,6 +1,6 @@
 import { automaticDeadline } from '/assets/v2/notice-view.js?v=20261027-principles';
-import { safeFamilyTarget, targetParts, targetPurpose, familyTarget } from '/assets/v2/family-target.js?v=20261206-referral';
-import { referral, referralBanner, referralRow, referralPage, referralClick, resetReferral } from '/assets/v2/referral.js?v=20261206-referral';
+import { safeFamilyTarget, targetParts, targetPurpose, familyTarget } from '/assets/v2/family-target.js?v=20261206-referral2';
+import { referral, referralBanner, referralRow, referralPage, referralClick, resetReferral } from '/assets/v2/referral.js?v=20261206-referral2';
 import { openAgreementDocument } from '/assets/v2/agreement-document.js?v=20261130-docicon';
 import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enrollClick, enrollInput, enrollChange, resetEnroll } from '/family/enroll.js?v=20261130-docicon';
 // 保護者の画面（作り直し v2）。入口は ホーム・予定・学習・お支払い（docs/UX_STRUCTURE.md 4）。子どもが2人以上なら上で切り替える。

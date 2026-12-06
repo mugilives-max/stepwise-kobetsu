@@ -1528,3 +1528,5 @@ body .ref-card h2 { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: v
 @media (max-width: 560px) { .ref-two { grid-template-columns: 1fr; } .ref-acts > * { flex: 1 1 100%; text-align: center; } }
 /* 代表の「LINE の連絡」：紹介で来た方の紹介元（cf/v2/referral.mjs） */
 .ln-head .d.ln-ref { color: var(--ha-ai, #1f2f57); font-weight: 700; }
+.ref-terms { margin: 0 0 4px; padding: 12px 14px 12px 32px; font-size: 14px; }
+.ref-terms li + li { margin-top: 4px; }

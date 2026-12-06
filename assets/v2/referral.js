@@ -1,5 +1,6 @@
 // 紹介制度（保護者と生徒の画面で同じ部品。サーバーは cf/v2/referral.mjs）。2026-11-24 本人が決めた中身だけを書く：
-// 紹介された方は最初の 1 か月（4 回）無料／ご紹介くださったご家庭は、入会が決まった翌月の授業料から 1 回分（4,500 円）を引く。細かい条件は決まるまで書かない。
+// 紹介された方は最初の 1 か月（4 回）無料／ご紹介くださったご家庭は、入会が決まった翌月の授業料から 1 回分（4,500 円）を引く。
+// 条件は 2026-12-06 に本人が決めた：入会＝最初の有料の月の請求が確定したとき／体験授業とは別に 4 回／きょうだいは無料だけ／何人でも毎回 1 回分。
 // - ホームのバナー（閉じられる。閉じたことはこの端末で覚え、そのあとは下の 1 行から開ける）
 // - 紹介のページ（#referral）：中身 2 つ、紹介文、LINE で送る・コピー
 // - リンクは家族ごとの印つき（?ref=印#contact）。印から家族の名前は分からない
@@ -27,6 +28,13 @@ export function referralBanner(r, who) {
 }
 // ホームの下の 1 行（バナーを閉じたあとの入口）
 export const referralRow = r => r.open && r.code && closed() ? `<div class="group ref-row"><a class="todo-row" href="#referral"><span class="ref-ic">${ICON}</span><span class="v"><span class="lbl">ご紹介</span></span><span></span><span class="go">›</span></a></div>` : '';
+// 条件（2026-12-06 本人が決めた 4 つ。請求の行にするのは 2 段目）
+const TERMS = [
+  '無料の4回は、体験授業（無料）とは別です。',
+  '割引は、ご紹介の方の最初の有料の月のご請求が確定した、翌月の授業料から引きます。',
+  '何人ご紹介いただいても、ご入会の1家庭につき1回分を割引します。',
+  'ごきょうだいのご入会は、最初の1か月（4回）無料のみです。',
+];
 // 紹介のページ
 export function referralPage(esc, r, who) {
   if (!r.open || !r.code) return '<p class="muted" style="margin-top:20px">ご紹介の受け付けは、まだ始まっていません。</p><p><a href="#home">ホームへ</a></p>';
@@ -34,6 +42,7 @@ export function referralPage(esc, r, who) {
   return `<div class="ref-page"><div class="ref-two">`
     + `<section class="ref-card"><h2>${kid ? '紹介された友だち' : 'ご紹介された方'}</h2><p class="ref-big">最初の1か月<span>（4回）</span>無料</p></section>`
     + `<section class="ref-card"><h2>${kid ? 'あなたのご家庭' : 'ご紹介くださったご家庭'}</h2><p class="ref-big">1回分<span>（4,500円）</span>割引</p><p class="ref-when">入会が決まった翌月の授業料から</p></section></div>`
+    + `<div class="sec-title">条件</div><ul class="sheet ref-terms">${TERMS.map(t => `<li>${t}</li>`).join('')}</ul>`
     + `<div class="sec-title">紹介文</div><div class="sheet ref-text"><p id="ref-text">${esc(text)}</p></div>`
     + `<div class="ref-acts"><a class="btn primary" href="https://line.me/R/share?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">LINE で送る</a>`
     + `<button type="button" data-action="ref-copy" data-what="text">${copied === 'text' ? 'コピーしました' : '紹介文をコピー'}</button>`
