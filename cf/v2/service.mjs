@@ -8,6 +8,7 @@ export const SERVICE_READS = new Set([
   'billing/month', 'billing/family', 'billing/plans/list', 'billing/fees/list', 'plans/usage', 'students/plan',
   'records/pending', 'homework/reported', 'grades/overview', 'grades/student',
   'admin/families/list', 'admin/families/get', 'admin/effects/list', 'admin/terms/get','admin/backup/list','admin/conditions/get','admin/specials/get','admin/docs/sample',
+  'admin/consents/list', 'admin/notices/sent', // 同意・条件書の状態と送信の記録（cf/v2/service-reads.mjs。2026-12-06）
 ]);
 const same = (a, b) => a.length === b.length && sha256Hex(a) === sha256Hex(b); // 長さの違いで落ちる以外は時間が一定
 // 鍵が合えば代表のスタッフの行、合わなければ null。鍵が設定されていなければ null
