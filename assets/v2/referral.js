@@ -28,9 +28,9 @@ export function referralBanner(r, who) {
 }
 // ホームの下の 1 行（バナーを閉じたあとの入口）
 export const referralRow = r => r.open && r.code && closed() ? `<div class="group ref-row"><a class="todo-row" href="#referral"><span class="ref-ic">${ICON}</span><span class="v"><span class="lbl">ご紹介</span></span><span></span><span class="go">›</span></a></div>` : '';
-// 条件（2026-12-06 本人が決めたこと。体験 4 回は初回から 1 か月以内。請求の行にするのは 2 段目）
+// 条件（2026-12-06 本人が決めたこと。体験 4 回は初回から 6 週間以内。請求の行にするのは 2 段目）
 const TERMS = [
-  '無料の体験授業は、通常1回のところ4回です。初回から1か月以内にお受けください。',
+  '無料の体験授業は、通常1回のところ4回です。初回から6週間以内にお受けください。',
   'ご入会は、体験授業のあとに決められます。',
   '割引は、ご紹介の方の最初の有料の月のご請求が確定した、翌月の授業料から引きます。',
   '何人ご紹介いただいても、ご入会の1家庭につき1回分を割引します。',
