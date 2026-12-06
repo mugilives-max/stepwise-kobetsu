@@ -93,7 +93,7 @@ test('referral: a code told in the official LINE talk is matched for people who 
 
 test('referral screens: the two promises only, closable banner, words on every button, the lesson fee calculation is untouched', () => {
   const ui = read('assets/v2/referral.js');
-  for (const s of ['体験授業 4回無料', '（通常1回）', '無料の体験授業を4回受けられます（通常は1回）', '1回分', '（4,500円）', '入会が決まった翌月の授業料から', 'data-action="ref-close"', '>閉じる<', 'LINE で送る', '紹介文をコピー', 'line.me/R/share']) assert.ok(ui.includes(s), s);
+  for (const s of ['体験授業 4回無料', '（通常1回）', 'オーダーメイドの授業をしています', '体験授業は通常1回ですが、ご紹介の方は4回、無料で受けていただけます', 'じっくり試してから、ご入会をお決めください', '1回分', '（4,500円）', '入会が決まった翌月の授業料から', 'data-action="ref-close"', '>閉じる<', 'LINE で送る', '紹介文をコピー', 'line.me/R/share']) assert.ok(ui.includes(s), s);
   for (const bad of ['先生', '成績が上が', '1:2', '１：２']) assert.ok(!ui.includes(bad), bad); // 塾を先生と呼ばない・断定しない・友達どうしの 1:2 を約束しない
   // 条件（2026-12-06 本人）：無料の 4 回は体験として出す（入会はそのあと）・入会は最初の有料の月の請求の確定・何人でも 1 家庭につき 1 回分・きょうだいは無料だけ
   for (const s of ['通常1回のところ4回です。初回から6週間以内にお受けください', 'ご入会は、体験授業のあとに決められます', '最初の有料の月のご請求が確定した、翌月の授業料から', '何人ご紹介いただいても、ご入会の1家庭につき1回分', 'ごきょうだいのご入会は、体験授業4回無料のみ']) assert.ok(ui.includes(s), s);
