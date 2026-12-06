@@ -63,7 +63,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 
 `stepwise-mcp` origin/main の一覧。足したり外したりしたら、この表を直す。
 
-### 2-1. 閲覧（9 つ。`src/toolsV2.ts`。`/mcp` と `/clerk/mcp`）
+### 2-1. 閲覧（11 こ。`src/toolsV2.ts`。`/mcp` と `/clerk/mcp`）
 
 | ツール | Worker の道 | 返すもの |
 |---|---|---|
@@ -76,6 +76,8 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `get_plan_usage` | `plans/usage` | 月・科目×種類ごとの受講計画の回数と、入っている授業の数・差 |
 | `get_month_plan` | `students/plan` | 1 人の月の科目×種類ごとの予定・実施済み・確定・合意待ちと単価、計画書ごとの状態・回数、見込み額、計画書に入らない授業 |
 | `get_pending_tests` | `grades/overview` | 終わって 60 日以内で結果が入っていないテスト |
+| `get_consents` | `admin/consents/list` | 家族ごとの共通規約の同意と、生徒ごとの個別受講条件書が 無い・お願い中・同意済み のどれか（版・日時・方法）。生徒を省くと全家族。連絡先と書面の本文は返さない（2026-12-06。`cf/v2/service-reads.mjs`） |
+| `list_sent_notices` | `admin/notices/sent` | 保護者に送ったメールと LINE の記録（送信の控え）：いつ・誰に（契約者の名前）・何の種類・成否。期間（既定 14 日、長くて 92 日）と生徒で絞る。宛先のアドレスと本文は返さない（2026-12-06） |
 
 ### 2-2. 書き込み（24 こ。`src/toolsV2Write.ts`。書き込みの鍵があるときだけ `/mcp` に出る）
 
@@ -140,7 +142,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 
 ### 2-4. 事務員の入口（`/clerk/mcp`）に出るもの
 
-閲覧の 9 つ、書き込みのうち `CLERK_WRITE_TOOLS` の 7 つ（`save_lessons`・`get_lessons`・`fix_unsent_lesson`・`preview_lesson_notice`・`get_write_request`・`draft_month_plan`・`record_exam`）、事務員の道具（`start_inbox_upload` と `answer_clerk_ask` を除く。LINE の 3 つも出る）。Worker の `CLERK_WRITES` も同じ範囲で、柵は入口と Worker の二重。
+閲覧の 11 こ、書き込みのうち `CLERK_WRITE_TOOLS` の 7 つ（`save_lessons`・`get_lessons`・`fix_unsent_lesson`・`preview_lesson_notice`・`get_write_request`・`draft_month_plan`・`record_exam`）、事務員の道具（`start_inbox_upload` と `answer_clerk_ask` を除く。LINE の 3 つも出る）。Worker の `CLERK_WRITES` も同じ範囲で、柵は入口と Worker の二重。
 
 - `draft_month_plan` は新しい行だけ（`update` は断る）。
 - `record_exam` は新しい登録だけ。結果待ちのテストは `event_id` を付け、実施日がテストの予定の期間の中のときだけ（2026-11-28）。予定の無い過去の回は、その生徒の資料にある成績票の `file_id` を付け、その日に結果待ちのテストが無いときだけ（2026-11-30）。どちらも科目ごとの点数がそろい、合計が科目の和と合うときだけ Worker が通す（[CLERK.md](CLERK.md) 4-5）。
