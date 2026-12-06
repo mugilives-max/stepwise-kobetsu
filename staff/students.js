@@ -7,7 +7,7 @@ import { weekBox, weekDates } from '/staff/student-week.js?v=20261127-nextbold';
 import { ICON, sheet, rowButton } from '/staff/ui.js?v=20261124-noauto';
 import { gradeOptions } from '/assets/v2/grade-options.js?v=20261114-newformat';
 import { subjectFields, readSubjects } from '/assets/v2/subject-options.js?v=20261026-subjects';
-import { renewalBox } from '/staff/families.js?v=20261204-lineout';
+import { renewalBox } from '/staff/families.js?v=20261206-referral';
 import { schedulePage } from '/staff/schedule.js?v=20261205-site'; // app.js と同じ URL（同じ部品の状態を使う）
 
 let list = null, query = '', hub = null, hubFor = '', noteEdit = false;
@@ -15,7 +15,7 @@ let profEdit = false, goalEdit = '', mrEdit = ''; // 生徒のことの文章を
 let wd = null; // 退塾の手続きの画面（admin/withdrawal/show の答え）
 let ctr = null; // 契約のタブ（students/contracts の答え。for = 生徒の id）
 let wkFor = '', wkOff = 0, wkWeeks = {}; // 概要の週の移動（wkOff = 今週から何週ずれているか。wkWeeks = 読んだ週の授業。週の日曜の日付ごと）
-export function resetStudents() { list = null; hub = null; hubFor = ''; wd = null; ctr = null; wkWeeks = {}; }
+export function resetStudents() { list = null; hub = null; hubFor = ''; wd = null; ctr = null; wkWeeks = {}; refInfo = null; }
 const yen = n => Number(n || 0).toLocaleString('ja-JP') + '円';
 const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
 const TABS = [['summary', '概要'], ['schedule', '予定'], ['grades', '資料'], ['money', '計画と請求', true], ['contracts', '契約', true], ['basic', '基本情報', true]];
@@ -57,9 +57,34 @@ export function studentsPage(ctx) {
   if (addOpen === 'trial') h += sheet(esc, '体験生を登録', `<form class="stack" data-form="trial-create">
     <div class="row"><label style="flex:1">名字<input name="familyName" maxlength="40" required placeholder="田中"></label><label style="flex:1">名前<input name="givenName" maxlength="40" placeholder="花子"></label><label style="flex:1">学年<select name="grade">${gradeOptions(esc, '')}</select></label></div>
     <label>学校<input name="school" maxlength="60" placeholder="〇〇中学校"></label>
-    <label>メモ（紹介・志望など）<input name="note" maxlength="1000"></label>
+    <label>紹介元<select name="referrerFamilyId"><option value="">なし</option>${(list.families || []).filter(f => f.id && f.students.some(s => !s.trial && s.status !== 'left')).map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select></label>
+    <label>メモ（志望など）<input name="note" maxlength="1000"></label>
     <div class="row"><button class="primary"${ctx.dis()}>登録する</button></div></form>`, 'stu-add-close');
   return h;
+}
+// ---------- 紹介（紹介制度の 2 段目。cf/v2/referral.mjs） ----------
+// 紹介元を結ぶ・この家族が紹介した家族・体験の回数と期限。体験は紹介・きょうだいが 4 回（初回から 6 週間）、ほかは 1 回。止めはせず、目印だけ
+let refInfo = null; // { familyId, loading } | { familyId, referredBy, made, trials, candidates }
+const refOf = (ctx, familyId) => {
+  if (!refInfo || refInfo.familyId !== familyId) { refInfo = { familyId, loading: true }; ctx.call('admin/referrals/family', { familyId }).then(r => { if (!refInfo || refInfo.familyId !== familyId) return; refInfo = r.ok ? { familyId, ...r } : { familyId, error: r.error.message }; ctx.render(); }); }
+  return refInfo.loading || refInfo.error ? null : refInfo;
+};
+const mdShort = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
+function trialMark(ctx, x) {
+  const r = x.basic && refOf(ctx, x.basic.familyId), t = r && r.trials.find(t => t.studentId === x.student.id);
+  if (!t) return '';
+  const over = t.count > t.limit, late = t.until && x.today && String(x.today).slice(0, 10) > t.until && t.count < t.limit;
+  return `　<span class="tag ${over || late ? 'warn' : 'gray'}">体験 ${t.count} / ${t.limit}${t.until ? '・' + mdShort(t.until) + ' まで' : ''}</span>${t.why === 'referral' ? ' <span class="small muted">紹介</span>' : t.why === 'sibling' ? ' <span class="small muted">きょうだい</span>' : ''}`;
+}
+function referralBox(ctx, x) {
+  const { esc } = ctx, r = x.basic && refOf(ctx, x.basic.familyId);
+  if (!r) return '';
+  const by = r.referredBy, who = f => esc(f.name) + (f.students.length ? '（' + esc(f.students.join('・')) + '）' : '');
+  const form = `<form class="row" data-form="ref-set" data-fid="${esc(r.familyId)}" style="margin-top:6px"><select name="referrerFamilyId" aria-label="紹介元" style="flex:1 1 160px"><option value="">なし</option>${r.candidates.map(f => `<option value="${esc(f.familyId)}"${by && by.familyId === f.familyId ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select><button${ctx.dis()}>紹介元を保存</button></form>`;
+  const state = m => m.rewardMonth ? `${Number(m.rewardMonth.slice(5))}月分の請求で割引済み` : m.joinedMonth ? `${Number(m.joinedMonth.slice(5))}月ご入会・割引は${m.hold ? '今は入れない' : '次の請求から'}` : '入会前';
+  let h = `<h2>紹介</h2><table class="grid-table"><tbody><tr><th scope="row"><span>紹介元</span></th><td>${by ? who(by) : '<span class="muted">なし</span>'}${by && by.locked ? '' : by ? `<details style="margin-top:4px"><summary class="small">紹介元を変える</summary>${form}</details>` : form}</td></tr>`;
+  if (r.made.length) h += `<tr><th scope="row"><span>紹介した家族</span></th><td>${r.made.map(m => `<div>${who(m)}<small class="muted" style="display:block">${state(m)}</small></div>`).join('')}</td></tr>`;
+  return h + '</tbody></table>';
 }
 export function studentsInput(ctx, name, el) {
   if (name === 'wd-last') { for (const i of el.form.querySelectorAll('input[name="keep"]:not(:disabled)')) i.checked = !!el.value && i.dataset.date <= el.value; return true; }
@@ -271,12 +296,13 @@ function basic(ctx, x) {
   const row = (k, v) => v ? `<tr><th scope="row"><span>${k}</span></th><td>${esc(v)}</td></tr>` : ''; // 項目名は span で 1 行のまま（スマホで 1 文字ずつ折れないように）
   // 生徒の専用リンク（生徒の情報のいちばん下。2026-10-28 本人）。作り直すと前のリンクはすぐ使えなくなる
   const linkRow = `<tr><th scope="row"><span>専用リンク</span></th><td><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="flex:1 1 220px;min-width:0;overflow-wrap:anywhere">${b.studentLink ? esc(b.studentLink) : 'まだありません'}</span>${b.studentLink ? `<button class="small-btn" data-action="pv-open" data-kind="student" data-id="${esc(s.id)}">↗ プレビュー</button><button class="small-btn" data-action="copy" data-text="${esc(b.studentLink)}">コピー</button>` : ''}<button class="small-btn" data-action="hub-newlink" data-id="${esc(s.id)}" data-version="${b.studentVersion}" data-has="${b.studentLink ? 1 : ''}"${ctx.dis()}>${b.studentLink ? '作り直す' : '作る'}</button></div></td></tr>`;
-  const trialBox = s.trial ? `<div class="notice" style="margin-top:12px"><strong>体験生</strong>（授業は無料）・<a href="#student=${encodeURIComponent(s.id)}/summary">入塾の手続き</a>
+  const trialBox = s.trial ? `<div class="notice" style="margin-top:12px"><strong>体験生</strong>（授業は無料）${trialMark(ctx, x)}・<a href="#student=${encodeURIComponent(s.id)}/summary">入塾の手続き</a>
     <details style="margin-top:8px"><summary class="small">保護者ページを使わずに入塾にする</summary><div class="row" style="margin-top:8px"><button data-action="trial-enroll" data-id="${esc(s.id)}"${ctx.dis()}>入塾にする</button></div><p class="small muted" style="margin:6px 0 0">共通規約・個別受講条件書の同意は、契約者の画面で別に記録してください。</p></details></div>` : '';
   // 契約者（保護者）の表。家族の名前の行は出さない（2026-10-29 本人「「家族」という行は要らなくて、契約者（保護者）ですね」）。
   // 生徒ページ・保護者ページのプレビューは、それぞれ専用リンク・保護者ページの行から（2026-11-03 本人「『その人の目で見る』をなくして…↗プレビュー」）
   return trialBox + `<h2>生徒</h2><table class="grid-table"><tbody>${row('ふりがな', s.kana)}${row('学年', s.grade)}${row('学校', b.school)}${row('受講科目', b.subjects)}${row('入塾日', b.enrolledOn)}${row('授業の形式', s.deliveryMode === 'online' ? 'オンライン' : s.deliveryMode === 'in_person' ? '対面' : '')}${row('授業料（90分）', (Number(b.baseFee90 || 0) || Number(b.baseRate30 || 0) * 3) ? yen(Number(b.baseFee90 || 0) || Number(b.baseRate30 || 0) * 3) + '／90分' : '')}${row('個別受講条件書', b.condition && b.condition.latest ? `第${b.condition.latest.no}版 1回${b.condition.latest.minutes}分 ${yen(b.condition.latest.fee)}・${b.condition.latest.deliveryLabel}（${b.condition.needs ? '同意待ち' : '同意済み'}）` : '')}${row('メモ', b.note)}${linkRow}</tbody></table>
     <h2>契約者（保護者）</h2><table class="grid-table"><tbody>${row('氏名', b.guardianName)}${row('メール', b.email)}${row('電話', b.phone)}<tr><th scope="row"><span>保護者ページ</span></th><td><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="flex:1 1 120px">${b.familyStatus === 'active' ? '登録済み' : b.familyStatus === 'stopped' ? '停止' : 'まだ'}</span><button class="small-btn" data-action="pv-open" data-kind="family" data-id="${esc(b.familyId)}">↗ プレビュー</button></div></td></tr></tbody></table>
+    ${referralBox(ctx, x)}
     ${enrollRows(x, row)}
     <p style="margin-top:12px"><a class="small-btn" href="#family=${encodeURIComponent(b.familyId)}">直す・招待・専用リンク（契約者の画面）</a></p>` + leaveBox(ctx, x);
 }
@@ -491,10 +517,18 @@ export async function studentsSubmit(ctx, kind, el) {
     await enrollDone(ctx, r, '入塾の案内を送りました');
     return true;
   }
+  if (kind === 'ref-set') {
+    const v = Object.fromEntries(new FormData(el).entries());
+    const r = await ctx.call('admin/referrals/set', { familyId: el.dataset.fid, referrerFamilyId: v.referrerFamilyId || '' });
+    if (r.ok) { refInfo = { familyId: el.dataset.fid, ...r }; ctx.say(v.referrerFamilyId ? '紹介元を保存しました' : '紹介元を外しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
   if (kind !== 'trial-create') return false;
   const v = Object.fromEntries(new FormData(el).entries());
   const r = await ctx.call('admin/trials/create', { familyName: v.familyName, givenName: v.givenName, grade: v.grade, school: v.school, note: v.note });
-  if (r.ok) { list = null; addOpen = ''; ctx.say(`${v.familyName}${v.givenName ? ' ' + v.givenName : ''}さんを体験生で登録しました`, 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+  // 紹介元を選んでいたら、そのまま結ぶ（体験が 4 回・初回から 6 週間になる）
+  const linked = r.ok && v.referrerFamilyId ? await ctx.call('admin/referrals/set', { familyId: r.familyId, referrerFamilyId: v.referrerFamilyId }) : null;
+  if (r.ok) { list = null; refInfo = null; addOpen = ''; ctx.say(`${v.familyName}${v.givenName ? ' ' + v.givenName : ''}さんを体験生で登録しました${linked ? (linked.ok ? '（紹介：体験 4回）' : '。紹介元は結べませんでした：' + linked.error.message) : ''}`, linked && !linked.ok ? 'error' : 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
   return true;
 }
 export async function studentsClick(ctx, a, b) {

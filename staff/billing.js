@@ -297,7 +297,7 @@ function detailPart(ctx) {
   }
   if (detail.loading) return '<p class="muted">読み込んでいます…</p>';
   if (detail.error) return `<p class="notice error">${esc(detail.error)}</p>`;
-  const row = i => `<tr><td>${md(i.date)}</td><td>${esc(i.subject)}${i.lessonKind && i.lessonKind !== '通常' ? '（' + esc(i.lessonKind) + '）' : ''}${i.label ? ' <span class="small muted">' + esc(i.label) + '</span>' : ''}${i.carried ? ' <span class="small muted">前の月の分</span>' : ''}</td><td>${i.kind === 'lesson' ? i.minutes + '分' : ''}</td><td style="text-align:right">${yen(i.amount)}</td></tr>`;
+  const row = i => `<tr><td>${i.date ? md(i.date) : ''}</td><td>${esc(i.subject)}${i.lessonKind && i.lessonKind !== '通常' ? '（' + esc(i.lessonKind) + '）' : ''}${i.label ? ' <span class="small muted">' + esc(i.label) + '</span>' : ''}${i.carried ? ' <span class="small muted">前の月の分</span>' : ''}</td><td>${i.kind === 'lesson' ? i.minutes + '分' : ''}</td><td style="text-align:right">${yen(i.amount)}</td></tr>`;
   if (detail.invoice) {
     const v = detail.invoice, byStudent = {};
     for (const i of detail.items) (byStudent[i.studentName] = byStudent[i.studentName] || []).push(i);
@@ -318,6 +318,8 @@ function detailPart(ctx) {
     h += '</div>';
   }
   h += `<div><strong>合計 ${yen(p.total)}</strong></div>`;
+  // ご紹介のお礼（紹介制度の 2 段目）: 入っている行は外せる。外したもの・請求が足りないものは次の月へ
+  for (const r of p.rewards || []) h += `<div class="row small"><span style="flex:1">ご紹介のお礼（${esc(r.label)}）${r.applied ? '' : r.hold ? '：今は入れていません' : '：請求が 4,500円に足りないので次の月へ'}</span>${r.applied || r.hold ? `<button class="small-btn" data-action="bl-ref-hold" data-id="${esc(r.referralId)}" data-hold="${r.hold ? '' : 1}"${ctx.dis()}>${r.hold ? '請求に入れる' : '今は入れない'}</button>` : ''}</div>`;
   // 確かめること: この請求から外して次の月へ（家族の請求ごとは止めない。点検の 1）
   if (p.issues.length) h += `<div><strong class="small">外して次の月へ（${p.issues.length}件）</strong><ul class="small" style="margin-top:4px">${p.issues.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`;
   const ended = billMonth < thisMonth();
@@ -421,6 +423,11 @@ export async function billingClick(ctx, a, b) {
   if (a === 'pl-line') { lineOpen = b.dataset.id; editing = consentFor = addFor = previewKey = ''; ctx.say(''); return true; }
   if (a === 'fee-open') { feeOpen = b.dataset.id; ctx.say(''); return true; }
   if (a === 'fee-close') { feeOpen = ''; return true; }
+  if (a === 'bl-ref-hold') {
+    const r = await ctx.call('admin/referrals/hold', { id: b.dataset.id, hold: !!b.dataset.hold });
+    if (r.ok) { detail = null; bill = null; ctx.say(b.dataset.hold ? 'ご紹介のお礼を外しました（次の月へ）' : 'ご紹介のお礼を請求に入れました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
   if (a === 'bl-close') { openFamily = ''; detail = null; return true; }
   if (a === 'bk-apply') {
     const via = await viaFor(ctx, { kind: 'invoice', id: b.dataset.invoice });

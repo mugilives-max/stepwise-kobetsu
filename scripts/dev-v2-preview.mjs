@@ -17,6 +17,20 @@ const PORT = Number(process.env.PORT || 8790), LIVE = process.argv.includes('--l
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 
 const { h, k, kh } = await seed({ live: LIVE });
+h.env.REFERRAL_OPEN = process.env.REFERRAL_OPEN === undefined ? '1' : process.env.REFERRAL_OPEN; // 紹介制度（cf/v2/referral.mjs）。手元では見せる。見せない状態を試すときは REFERRAL_OPEN= を空で渡す
+// 紹介制度の 2 段目を画面で見るための見本（REFERRAL_DEMO=1 のときだけ）：紹介で入会した架空の家族（10 月分を支払い済み）と、体験中の架空の家族。
+// 架空家の 11 月分の請求の内訳に「ご紹介のお礼」の行が出る
+if (process.env.REFERRAL_DEMO) {
+  h.clock = Date.parse('2026-11-05T09:00:00+09:00');
+  const auth = (await h.ok('staff/login', { email: 'owner@example.invalid', password: 'correct horse battery' })).auth;
+  const fam = h.rows("select id from families where email = 'parent@example.invalid'")[0];
+  const joined = await h.ok('admin/trials/create', { auth, familyName: '【テスト】見本', givenName: '入会', grade: '中1' });
+  const trying = await h.ok('admin/trials/create', { auth, familyName: '【テスト】見本', givenName: '体験', grade: '中2' });
+  for (const t of [joined, trying]) await h.ok('admin/referrals/set', { auth, familyId: t.familyId, referrerFamilyId: fam.id });
+  await h.ok('admin/trials/enroll', { auth, studentId: joined.studentId, enrolledOn: '2026-10-01' });
+  const t = new Date(h.clock).toISOString();
+  h.db2._sqlite.prepare("insert into invoices (id, familyId, month, status, total, confirmedAt, confirmedBy, createdAt, updatedAt) values ('iv_referral_demo', ?, '2026-10', 'paid', 18000, ?, 'staff:demo', ?, ?)").run(joined.familyId, t, t, t);
+}
 if (process.env.V2_SERVICE_KEY) h.env.V2_SERVICE_KEY = process.env.V2_SERVICE_KEY; // MCP の読み取りの鍵を試すとき
 if (process.env.V2_SERVICE_WRITE_KEY) h.env.V2_SERVICE_WRITE_KEY = process.env.V2_SERVICE_WRITE_KEY; // MCP の書き込みの鍵を試すとき（mcp/ の道だけ）
 if (process.env.V2_CLERK_KEY) h.env.V2_CLERK_KEY = process.env.V2_CLERK_KEY; // 事務員の鍵を試すとき（docs/CLERK.md 6 章）

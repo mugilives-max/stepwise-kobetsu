@@ -1502,3 +1502,31 @@ html.doc-ov-open, html.doc-ov-open body { overflow: hidden; }
 .cw-row .d { color: var(--muted); white-space: pre-wrap; }
 .cw-add { margin-bottom: 18px; }
 .ha-opts .ha-does { display: block; white-space: pre-wrap; color: var(--muted, #666); font-size: 12px; font-weight: 400; margin-top: 2px; }
+
+/* ---- 紹介制度（assets/v2/referral.js。保護者と生徒の画面）。ホームのバナー（閉じられる）と、紹介のページ ---- */
+.ref-banner { display: flex; align-items: stretch; margin: 14px 0 4px; background: #1f2f57; color: #fff; border-radius: 12px; overflow: hidden; }
+.ref-banner > a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 12px 6px 12px 14px; color: inherit; text-decoration: none; }
+.ref-banner .b { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.ref-banner small { font-size: 12px; letter-spacing: .12em; color: #edc43f; font-weight: 700; }
+.ref-banner strong { font-size: 15px; line-height: 1.45; }
+.ref-banner .go { font-size: 20px; opacity: .7; }
+.ref-ic { flex: none; width: 28px; height: 28px; display: grid; place-items: center; }
+.ref-ic svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ref-banner .ref-x { all: unset; box-sizing: border-box; cursor: pointer; flex: none; display: grid; place-items: center; min-width: 56px; padding: 0 12px; font-size: 12px; color: #c9d1e2; border-left: 1px solid rgba(255, 255, 255, .18); }
+.ref-banner .ref-x:hover { color: #fff; background: rgba(255, 255, 255, .08); }
+.ref-banner > a:focus-visible, .ref-banner .ref-x:focus-visible { outline: 2px solid #edc43f; outline-offset: -3px; border-radius: 10px; }
+.ref-row { margin-top: 10px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 1px 12px; color: #1f2f57; }
+.ref-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.ref-card { background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 18px; }
+body .ref-card h2 { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--muted); font-family: inherit; }
+.ref-big { margin: 0; font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; font-size: 24px; font-weight: 700; line-height: 1.4; color: #1f2f57; }
+.ref-big span { font-size: 16px; }
+.ref-when { margin: 6px 0 0; font-size: 13px; }
+.ref-text p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.ref-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.ref-acts a.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--white); font-weight: 700; }
+@media (max-width: 560px) { .ref-two { grid-template-columns: 1fr; } .ref-acts > * { flex: 1 1 100%; text-align: center; } }
+/* 代表の「LINE の連絡」：紹介で来た方の紹介元（cf/v2/referral.mjs） */
+.ln-head .d.ln-ref { color: var(--ha-ai, #1f2f57); font-weight: 700; }
+.ref-terms { margin: 0 0 4px; padding: 12px 14px 12px 32px; font-size: 14px; }
+.ref-terms li + li { margin-top: 4px; }

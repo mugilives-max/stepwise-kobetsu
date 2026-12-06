@@ -36,6 +36,7 @@ import { lineRemindRoutes, autoRemindToday } from './line-remind.mjs';
 import { lineInboxRoutes } from './line-inbox.mjs';
 import { siteInquiryRoutes } from './site-inquiry.mjs';
 import { siteStatsRoutes } from './site-stats.mjs';
+import { referralRoutes } from './referral.mjs';
 import { termsPassRoutes } from './terms-pass.mjs';
 import { backupRoutes, backupToR2, backupAlerts } from './backup.mjs';
 import { trialRoutes } from './trial.mjs';
@@ -55,7 +56,7 @@ import { agreementDocumentRoutes } from './agreement-documents.mjs';
 import { contractRoutes } from './contracts.mjs';
 import { tentativeCalendarRoutes, syncTentativeCalendar } from './tentative-calendar.mjs';
 
-const ROUTES = { ...serviceReadRoutes, ...siteInquiryRoutes, ...siteStatsRoutes, ...termsPassRoutes, ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...bankCreditRoutes, ...inboxRoutes, ...testSessionRoutes, ...testPrepRoutes, ...lineRoutes, ...lineRemindRoutes, ...lineInboxRoutes, ...lineRichMenuRoutes };
+const ROUTES = { ...serviceReadRoutes, ...siteInquiryRoutes, ...referralRoutes, ...siteStatsRoutes, ...termsPassRoutes, ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...bankCreditRoutes, ...inboxRoutes, ...testSessionRoutes, ...testPrepRoutes, ...lineRoutes, ...lineRemindRoutes, ...lineInboxRoutes, ...lineRichMenuRoutes };
 const MCP_WRITES = new Set([...SERVICE_WRITES, 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/plans/edit', 'mcp/plans/send', 'mcp/bank/credits', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/clerk/notes/answer', 'mcp/inbox/list', 'mcp/inbox/upload', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save', 'mcp/tests/prep', 'mcp/line/messages/list', 'mcp/line/messages/draft', 'mcp/line/outbox/draft']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の実行記録も。本人が会話で呼んだとき）
 const MAX_BODY = 200000;
 // 授業を作る・動かす・段階を変える道（調整中の写しをその場で直す。下の handleV2）

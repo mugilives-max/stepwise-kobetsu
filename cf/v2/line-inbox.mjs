@@ -19,6 +19,7 @@ import { isLive } from './accounts.mjs';
 import { recordEffects } from './effects.mjs';
 import { lineReady, lineLabel } from './line-send.mjs';
 import { webThreads, openInquiries } from './site-inquiry.mjs';
+import { withReferrers } from './referral.mjs';
 
 const TYPE_LABEL = { image: '［画像］', sticker: '［スタンプ］', video: '［動画］', audio: '［音声］', file: '［ファイル］', location: '［位置情報］' };
 
@@ -85,7 +86,8 @@ async function threads(c, fams) {
   list.push(...await webThreads(c)); // ホームページのフォームから届いた相談も同じ並びに（返す欄は無い。連絡先へ返して「済み」）
   // 並び：まだ済んでいない連絡のある相手、下書きのある相手、あとは新しいやり取りの順。やり取りの無い家族は名前の順で下に
   const rank = t => t.unread ? 0 : t.draft ? 1 : t.lastAt ? 2 : 3;
-  return list.sort((x, y) => rank(x) - rank(y) || (x.lastAt < y.lastAt ? 1 : x.lastAt > y.lastAt ? -1 : 0) || x.name.localeCompare(y.name, 'ja'));
+  // 紹介のリンク・印から来た方には紹介元（ref）を付ける（referral.mjs）
+  return (await withReferrers(c, list)).sort((x, y) => rank(x) - rank(y) || (x.lastAt < y.lastAt ? 1 : x.lastAt > y.lastAt ? -1 : 0) || x.name.localeCompare(y.name, 'ja'));
 }
 
 // ---- こちらから送る ----
