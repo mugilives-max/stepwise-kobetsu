@@ -107,8 +107,8 @@ test('referral screens: the two promises only, closable banner, words on every b
   assert.ok(part.length > 200 && !/localStorage|sessionStorage|cookie/.test(part));
   // 代表の画面
   assert.match(read('staff/home.js'), /紹介：\$\{esc\(t\.ref\.name\)\}/);
-  // 始める印は、本番では空（代表が日を決めてから）
-  assert.match(read('cf/wrangler.jsonc'), /"REFERRAL_OPEN": ""/);
+  // 始める印は、本番では 2027-01-01（2026-12-06 本人。準備が整えば早める）
+  assert.match(read('cf/wrangler.jsonc'), /"REFERRAL_OPEN": "2027-01-01"/);
   // 授業料の計算（plan-calc）には手を入れていない。請求に足すのは「ご紹介のお礼」の行だけ（2 段目。test/v2-referral-rewards.test.cjs）
   for (const f of ['cf/v2/monthly.mjs', 'cf/v2/plan-calc.mjs']) assert.ok(!/referral|紹介/.test(read(f)), f);
 });
