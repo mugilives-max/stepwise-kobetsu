@@ -23,6 +23,7 @@ import { partsOf } from '../../assets/v2/plan-view.js';
 import { agreedByLesson, feeOutsidePlan } from './lesson-plan.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
 import { PAYNO_FROM, ensurePayNo, payNoLine, payNoExample } from './pay-no.mjs';
+import { rewardsFor, rewardStmts, rewardVoidStmt } from './referral.mjs';
 
 const validDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !isNaN(Date.parse(d + 'T00:00:00Z'));
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
@@ -190,6 +191,11 @@ export async function monthPreview(c, familyId, month, { ignoreInvoiceId = '', p
     if (row.items.length || row.pending.length) out.students.push(row);
   }
   const items = out.students.reduce((n, s) => n + s.items.length, 0);
+  // ご紹介のお礼（紹介制度の 2 段目。cf/v2/referral.mjs）: 紹介した家族の請求に −4,500 円の行。請求するものがある月だけ、合計が 0 円を下回らない分だけ。
+  // 確定は代表が押すので、行になるのは代表が見て押したときだけ。外した分（hold）と足りない分は rewards に残して次の月へ
+  out.rewards = items > 0 && !planned ? await rewardsFor(c, familyId, month, out.total, ignoreInvoiceId) : [];
+  { const row = out.students.find(s => s.items.length);
+    for (const r of out.rewards.filter(r => r.applied)) { row.items.push({ kind: 'referralReward', feeId: r.referralId, lessonId: '', planLineId: '', date: '', start: '', minutes: 0, subject: 'ご紹介のお礼', lessonKind: '', label: r.label, amount: r.amount }); row.total += r.amount; out.total += r.amount; } }
   out.canConfirm = items > 0; // 確かめることは外して次の月へ（上）
   out.auto = out.canConfirm && !out.issues.length && !out.pendingCount;
   out.normalDue = normalDueDate(month);
@@ -234,6 +240,7 @@ export async function confirmInvoice(c, familyId, month, by, expectedTotal, due 
     stmts.push(db.prepare('insert into invoiceItems (id, invoiceId, studentId, kind, lessonId, feeId, planLineId, date, start, minutes, subject, lessonKind, label, amount, sortOrder) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(newId('ii'), id, s.studentId, i.kind, i.lessonId || '', i.feeId || '', i.planLineId || '', i.date, i.start, i.minutes, i.subject, i.lessonKind || '', i.label || '', i.amount, order++));
     if (i.kind === 'lesson') stmts.push(db.prepare("update lessons set invoiceId = ?, updatedAt = ?, version = version + 1 where id = ? and invoiceId = ''").bind(id, now, i.lessonId));
+    else if (i.kind === 'referralReward') stmts.push(...rewardStmts(db, id, [i.feeId], now));
     else stmts.push(db.prepare("update cancellationFees set invoiceId = ?, updatedAt = ?, version = version + 1 where id = ? and invoiceId = ''").bind(id, now, i.feeId));
   }
   await db.batch(stmts);
@@ -655,6 +662,7 @@ export const billingRoutes = {
       c.db.prepare("update invoices set status = 'void', voidedAt = ?, voidReason = ?, updatedAt = ?, version = version + 1 where id = ? and version = ?").bind(now, reason, now, v.id, v.version),
       c.db.prepare("update lessons set invoiceId = '', updatedAt = ?, version = version + 1 where invoiceId = ?").bind(now, v.id),
       c.db.prepare("update cancellationFees set invoiceId = '', updatedAt = ?, version = version + 1 where invoiceId = ?").bind(now, v.id),
+      rewardVoidStmt(c.db, v.id, now), // ご紹介のお礼も請求前に戻る
     ]);
     const st=await c.db.prepare('select id from students where familyId = ? order by createdAt limit 1').bind(v.familyId).first();
     if(st) await familyNotice(c,st.id,'請求取消しのお知らせ',v.month+'月分の請求（'+yen(v.total)+'）を取り消しました。\nこの請求でのお支払いは不要です。\n理由：'+reason+'\nすでに振り込まれた場合は教室へご連絡ください。訂正後の請求は改めてお知らせします。',

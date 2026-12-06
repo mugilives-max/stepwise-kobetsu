@@ -65,7 +65,7 @@ const issuer = `<div class="issuer"><div class="name">ステップワイズ個�
 // 請求書。inv: invoices の行、items: invoiceItems（studentName つき）、family、settings { bank, note }
 export function invoiceDocHtml({ inv, items, family, settings }) {
   const num = `${inv.month}-${String(inv.id).slice(-4).toUpperCase()}`;
-  const rows = items.map(i => `<tr><td>${esc(md(i.date))}</td><td>${esc(i.studentName)}</td><td>${esc(i.kind === 'cancelFee' ? 'キャンセル料' : i.subject)}${i.lessonKind && i.lessonKind !== '通常' ? `（${esc(i.lessonKind)}）` : ''}${i.label ? ` <span style="color:#556;font-size:11px">${esc(i.label)}</span>` : ''}</td><td class="num">${i.minutes ? i.minutes + '分' : ''}</td><td class="num">${yen(i.amount)}</td></tr>`).join('');
+  const rows = items.map(i => `<tr><td>${esc(i.date ? md(i.date) : '')}</td><td>${esc(i.studentName)}</td><td>${esc(i.kind === 'cancelFee' ? 'キャンセル料' : i.subject)}${i.lessonKind && i.lessonKind !== '通常' ? `（${esc(i.lessonKind)}）` : ''}${i.label ? ` <span style="color:#556;font-size:11px">${esc(i.label)}</span>` : ''}</td><td class="num">${i.minutes ? i.minutes + '分' : ''}</td><td class="num">${yen(i.amount)}</td></tr>`).join('');
   const [, dueDay, dueNote] = /^(\d{4}-\d{2}-\d{2})(.*)$/.exec(invoiceDueText(inv));
   const cell = (k, v, wide) => `<th>${k}</th><td${wide ? ' colspan="3"' : ''}>${v}</td>`;
   const payRows = `<tr>${cell('お支払期限', `${esc(ymd(dueDay))} <small>${esc(dueNote)}</small>`, true)}</tr>` + bankRows(settings.bank).map(r => `<tr>${r.map(([k, v]) => cell(k, esc(v), r.length === 1)).join('')}</tr>`).join('')

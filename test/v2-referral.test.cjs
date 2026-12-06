@@ -91,7 +91,7 @@ test('referral: a code told in the official LINE talk is matched for people who 
   assert.deepEqual(codesIn('123456 と K7M4P2XQ9 と HELLO'), []); // 結びつけの番号（数字 6 桁）・長さの違うものは拾わない
 });
 
-test('referral screens: the two promises only, closable banner, words on every button, nothing about money is computed', () => {
+test('referral screens: the two promises only, closable banner, words on every button, the lesson fee calculation is untouched', () => {
   const ui = read('assets/v2/referral.js');
   for (const s of ['体験授業 4回無料', '（通常1回）', '無料の体験授業を4回受けられます（通常は1回）', '1回分', '（4,500円）', '入会が決まった翌月の授業料から', 'data-action="ref-close"', '>閉じる<', 'LINE で送る', '紹介文をコピー', 'line.me/R/share']) assert.ok(ui.includes(s), s);
   for (const bad of ['先生', '成績が上が', '1:2', '１：２']) assert.ok(!ui.includes(bad), bad); // 塾を先生と呼ばない・断定しない・友達どうしの 1:2 を約束しない
@@ -109,6 +109,6 @@ test('referral screens: the two promises only, closable banner, words on every b
   assert.match(read('staff/home.js'), /紹介：\$\{esc\(t\.ref\.name\)\}/);
   // 始める印は、本番では空（代表が日を決めてから）
   assert.match(read('cf/wrangler.jsonc'), /"REFERRAL_OPEN": ""/);
-  // 請求の計算には手を入れていない
-  for (const f of ['cf/v2/billing.mjs', 'cf/v2/monthly.mjs', 'cf/v2/plan-calc.mjs']) assert.ok(!/referral|紹介/.test(read(f)), f);
+  // 授業料の計算（plan-calc）には手を入れていない。請求に足すのは「ご紹介のお礼」の行だけ（2 段目。test/v2-referral-rewards.test.cjs）
+  for (const f of ['cf/v2/monthly.mjs', 'cf/v2/plan-calc.mjs']) assert.ok(!/referral|紹介/.test(read(f)), f);
 });
