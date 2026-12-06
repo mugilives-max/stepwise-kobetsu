@@ -220,6 +220,13 @@ section{scroll-margin-top:72px}
 .way-line p{color:#d5dbe6;font-size:.95rem}
 .way-line .btn{margin-top:6px;white-space:normal;text-align:center}
 .way-line .id{font-family:var(--en);font-weight:700;font-size:.9rem;color:var(--on-navy-2)}
+/* 紹介のリンク（?ref=印）から来た方だけに出す（cf/v2/referral.mjs） */
+.ref-note{margin-top:18px;display:inline-block;padding:10px 16px;border-radius:10px;background:rgba(237,196,63,.14);box-shadow:inset 0 0 0 1px rgba(237,196,63,.55);color:#fff;font-weight:700}
+.ref-line{display:grid;gap:8px;justify-items:start;padding-top:12px;border-top:1px solid rgba(255,255,255,.16);width:100%}
+.ref-line b{font-family:var(--en);font-size:1.15rem;letter-spacing:.14em;color:#fff}
+.ref-line button{font:inherit;font-size:.86rem;font-weight:700;color:#fff;background:none;border:1px solid rgba(255,255,255,.5);border-radius:999px;padding:6px 16px;cursor:pointer}
+.ref-line button:hover{background:rgba(255,255,255,.1)}
+[hidden]{display:none!important}
 .way-form{background:#fff;color:var(--ink)}
 .form{display:grid;gap:16px;margin-top:18px}
 .form label{display:grid;gap:6px;font-size:.9rem;font-weight:700}
@@ -639,12 +646,14 @@ html.swl-lock{overflow:hidden}
     <div class="wrap">
       <h2 id="h-contact" class="sec-title">お問い合わせ</h2>
       <p class="sec-lead">体験授業（90分・無料）のお申し込みも、ご相談だけでも受け付けています。体験のあとに、無理に入会をお勧めすることはありません。</p>
+      <p class="ref-note" id="refNote" hidden>ご紹介の方は、最初の1か月（4回）の授業料が無料です。</p>
       <div class="ways sec-body">
         <div class="way way-line">
           <h3>公式 LINE</h3>
           <p>友だち追加のあと、トークでそのままご相談ください。</p>
           <a class="btn btn-apply" data-count="line" href="https://line.me/R/ti/p/@500fulcf" target="_blank" rel="noopener">公式 LINE を友だち追加する</a>
           <p class="id">@500fulcf</p>
+          <div class="ref-line" id="refLine" hidden><p>トークで、紹介コードをお伝えください。</p><b id="refCode"></b><button type="button" id="refCopy">紹介コードをコピー</button></div>
         </div>
         <div class="way way-form" id="formBox">
           <h3 id="h-form">フォーム</h3>
@@ -792,17 +801,29 @@ html.swl-lock{overflow:hidden}
   var CF_WEB_ANALYTICS = '';
   if (CF_WEB_ANALYTICS && /stepwise-education\.jp$/.test(location.hostname)) { var cf = document.createElement('script'); cf.defer = true; cf.src = 'https://static.cloudflareinsights.com/beacon.min.js'; cf.setAttribute('data-cf-beacon', JSON.stringify({ token: CF_WEB_ANALYTICS })); document.head.appendChild(cf); }
 
+  /* ---- referral link (?ref=CODE#contact, cf/v2/referral.mjs): the code rides along with the inquiry. Nothing is stored in the browser ---- */
+  var rcode = '', refOk = false;
+  try { rcode = (new URLSearchParams(location.search).get('ref') || '').toUpperCase(); } catch (e) {}
+  if (!/^[A-HJKMNP-Z2-9]{8}$/.test(rcode)) rcode = '';
+  if (rcode) fetch(API + 'site/referral', { method: 'POST', body: JSON.stringify({ code: rcode }) }).then(function (r) { return r.json(); }).then(function (r) {
+    if (!(r && r.ok && r.valid)) return;
+    refOk = true;
+    document.getElementById('refNote').hidden = false; document.getElementById('refLine').hidden = false; document.getElementById('refCode').textContent = rcode;
+    var cp = document.getElementById('refCopy');
+    cp.addEventListener('click', function () { try { navigator.clipboard.writeText(rcode).then(function () { cp.textContent = 'コピーしました'; }); } catch (e) {} });
+  }).catch(function () {});
+
   var form = document.getElementById('inquiry'), err = document.getElementById('formErr'), send = document.getElementById('sendBtn'), box = document.getElementById('formBox');
   function el(tag, text, cls) { var n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; }
   function showDone(v) {
     var d = el('div', null, 'done'), h = el('h3', '送信しました'), dl = el('dl', null, 'rows');
-    [['お名前', v.name], ['学年', v.grade], ['連絡先', v.contact]].forEach(function (r) { var row = el('div'); row.appendChild(el('dt', r[0])); row.appendChild(el('dd', r[1])); dl.appendChild(row); });
+    [['お名前', v.name], ['学年', v.grade], ['連絡先', v.contact]].concat(refOk ? [['紹介コード', rcode]] : []).forEach(function (r) { var row = el('div'); row.appendChild(el('dt', r[0])); row.appendChild(el('dd', r[1])); dl.appendChild(row); });
     d.appendChild(h); d.appendChild(el('p', '3日以内に、塾から下の連絡先へご連絡します。')); d.appendChild(dl);
     box.textContent = ''; box.appendChild(d); h.tabIndex = -1; h.focus();
   }
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var f = form.elements, v = { name: f.name.value.trim(), grade: f.grade.value, contact: f.contact.value.trim(), message: f.message.value.trim(), website: f.website.value, elapsed: Date.now() - opened };
+    var f = form.elements, v = { name: f.name.value.trim(), grade: f.grade.value, contact: f.contact.value.trim(), message: f.message.value.trim(), website: f.website.value, elapsed: Date.now() - opened, ref: rcode };
     var miss = !v.name ? ['お名前を入れてください', f.name] : !v.grade ? ['お子さまの学年を選んでください', f.grade] : !v.contact ? ['連絡先（メールアドレスか電話番号）を入れてください', f.contact] : !v.message ? ['ご相談の内容を入れてください', f.message] : null;
     if (miss) { err.textContent = miss[0]; miss[1].focus(); return; }
     err.textContent = ''; send.disabled = true; send.textContent = '送信しています…';

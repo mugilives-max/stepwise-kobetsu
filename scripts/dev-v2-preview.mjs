@@ -17,6 +17,7 @@ const PORT = Number(process.env.PORT || 8790), LIVE = process.argv.includes('--l
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 
 const { h, k, kh } = await seed({ live: LIVE });
+h.env.REFERRAL_OPEN = process.env.REFERRAL_OPEN === undefined ? '1' : process.env.REFERRAL_OPEN; // 紹介制度（cf/v2/referral.mjs）。手元では見せる。見せない状態を試すときは REFERRAL_OPEN= を空で渡す
 if (process.env.V2_SERVICE_KEY) h.env.V2_SERVICE_KEY = process.env.V2_SERVICE_KEY; // MCP の読み取りの鍵を試すとき
 if (process.env.V2_SERVICE_WRITE_KEY) h.env.V2_SERVICE_WRITE_KEY = process.env.V2_SERVICE_WRITE_KEY; // MCP の書き込みの鍵を試すとき（mcp/ の道だけ）
 if (process.env.V2_CLERK_KEY) h.env.V2_CLERK_KEY = process.env.V2_CLERK_KEY; // 事務員の鍵を試すとき（docs/CLERK.md 6 章）

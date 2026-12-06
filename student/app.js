@@ -8,6 +8,7 @@ import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
 import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261204-meetings';
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261130-calign';
+import { referral, referralBanner, referralRow, referralPage, referralClick } from '/assets/v2/referral.js?v=20261206-referral';
 import { EVENT_KIND } from '/assets/v2/schedule-view.js?v=20261130-latelabel';
 import { lessonRows, dayRows, meetingSheet, meetingChip, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261204-meetings';
 
@@ -45,7 +46,8 @@ const ICON = {
   learning: '<path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5c.8 0 1.5-.7 1.5-1.5z"/>',
 };
 const TABS = [['home', 'ホーム'], ['schedule', '予定'], ['learning', '学習']];
-const TITLE = { home: '', schedule: '予定', learning: '学習' };
+const TITLE = { home: '', schedule: '予定', learning: '学習', referral: 'ご紹介' };
+const loadReferral = () => referral(() => call('student/referral', { k }), render); // 紹介制度（assets/v2/referral.js）
 const loadingHtml = '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
 const secTitle = (t, extra = '') => `<div class="sec-title">${t}${extra}</div>`;
 function needLearning() { if (!learning) { learning = { loading: true }; call('student/learning', { k }).then(r => { learning = r.ok ? r : { records: [], homework: [] }; if (!r.ok) say(r.error.message, 'error'); render(); }); } return learning.loading; }
@@ -111,17 +113,22 @@ function render() {
       if (needLearning()) h += loadingHtml;
       else { const hw = learning.homework.filter(w => w.status !== 'confirmed'); h += secTitle(`宿題${hw.length ? ` <span class="count">${hw.length}</span>` : ''}`) + homeworkRows(hw) + secTitle('授業の記録') + recordCards(learning.records, learning.homework); }
     } else h += needGrades() ? loadingHtml : gradesView(grades, { who: 'student', dis: busy ? ' disabled' : '' });
+  } else if (page === 'referral') {
+    h += noticeHtml() + referralPage(esc, loadReferral(), 'student');
   } else {
     // ホーム: 次の授業（大きく）・宿題（左の丸を押して「できた」）・次のテスト
     h += `${preview ? '' : prep()}${noticeHtml()}`;
     // 次の授業は、調整中・確認待ちも入れる（印で分かるように。2026-11-27 本人「調整中であっても、次回の授業には一応反映されるように…次回の授業がなしと表記されていたので来ない、という可能性もある」）
     const next = upcoming().slice().sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     h += portalWeekBox(esc, sched.today, homeWeek(), null, next[0]); // 1 週間の予定を先頭に（2026-11-27 本人「生徒や保護者もこれを先頭に」）。次の授業は週の下に 1 行（前の大きな枠をまとめた）
+    const ref = loadReferral();
+    h += referralBanner(ref, 'student'); // 紹介制度のバナー（閉じられる）
     h += secTitle('宿題');
     if (needLearning()) h += loadingHtml;
     else h += homeworkRows(learning.homework.filter(w => w.status !== 'confirmed'));
     const test = sched.events.filter(e => e.kind === 'test' && e.dateTo >= sched.today)[0];
     if (test) h += secTitle('次のテスト') + `<div class="group"><div class="evrow"><span class="t">${md(test.date)}</span><span class="b"><span class="nm">${esc(test.title || 'テスト')}</span><small>${esc(daysText(test.date, sched.today) || '今日')}</small></span><span></span></div></div>`;
+    h += referralRow(ref);
   }
   keepSheet(app, () => { app.innerHTML = h + sheetHtml(); });
   if (page === 'schedule' && cal) cal.afterRender(render);
@@ -144,6 +151,7 @@ app.addEventListener('click', ev => {
   const a = b.dataset.action;
   if (cal) { const c = cal.click(a, b); if (c === 'ignore') return; if (c) return render(); } // 'ignore': 取っ手・スワイプの直後の押し（描き直さない）
   if (gradesClickShared(a, b)) return render();
+  if (referralClick(a, b, render, say)) return;
   if (a === 'lesson') { sheetState = { kind: 'lesson', id: b.dataset.id, pick: '', note: '' }; return render(); }
   if (a === 'meeting') { sheetState = { kind: 'meeting', id: b.dataset.id }; return render(); }
   if (a === 'pwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return render(); }

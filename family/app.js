@@ -1,5 +1,6 @@
 import { automaticDeadline } from '/assets/v2/notice-view.js?v=20261027-principles';
-import { safeFamilyTarget, targetParts, targetPurpose, familyTarget } from '/assets/v2/family-target.js?v=20261130-shortcut';
+import { safeFamilyTarget, targetParts, targetPurpose, familyTarget } from '/assets/v2/family-target.js?v=20261206-referral';
+import { referral, referralBanner, referralRow, referralPage, referralClick, resetReferral } from '/assets/v2/referral.js?v=20261206-referral';
 import { openAgreementDocument } from '/assets/v2/agreement-document.js?v=20261130-docicon';
 import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enrollClick, enrollInput, enrollChange, resetEnroll } from '/family/enroll.js?v=20261130-docicon';
 // 保護者の画面（作り直し v2）。入口は ホーム・予定・学習・お支払い（docs/UX_STRUCTURE.md 4）。子どもが2人以上なら上で切り替える。
@@ -46,7 +47,7 @@ const specialChecked = {}; // 特別単価の「承認します」の印
 
 // ログインしていないときに開いた画面（メール・LINE のリンク。例 #confirm）。ログインや再設定のあと、その画面へ戻す
 const NEXT_KEY = 'sw2_family_next';
-const PAGES = ['home', 'schedule', 'confirm', 'learning', 'money', 'account', 'events', 'grades', 'enroll', 'plan', 'agree', 'contracts'];
+const PAGES = ['home', 'schedule', 'confirm', 'learning', 'money', 'account', 'events', 'grades', 'enroll', 'plan', 'agree', 'contracts', 'referral'];
 const decodeLink = v => {try{return decodeURIComponent(v);}catch{return '';}};
 function route() {
   const h = location.hash;
@@ -100,7 +101,7 @@ const ICON = {
   contracts: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 13l2 2 3-4"/>',
 };
 const TABS = [['home', 'ホーム'], ['schedule', '予定'], ['learning', '学習'], ['money', 'お支払い'], ['contracts', '契約']];
-const TITLE = { home: 'ホーム', schedule: '予定', confirm: '予定', learning: '学習', money: 'お支払い', account: 'アカウント', enroll: '入塾のお申込み', plan: '受講計画の承認', agree: '同意のお願い', contracts: '契約' };
+const TITLE = { home: 'ホーム', schedule: '予定', confirm: '予定', learning: '学習', money: 'お支払い', account: 'アカウント', enroll: '入塾のお申込み', plan: '受講計画の承認', agree: '同意のお願い', contracts: '契約', referral: 'ご紹介' };
 // 前の URL（#events・#grades）も開けるように
 const pageOf = p => p === 'events' ? 'schedule' : p === 'grades' ? 'learning' : p;
 
@@ -151,6 +152,9 @@ function homePage() {
   const next = upcoming().slice().sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   // 1 週間の予定を先頭に（2026-11-27 本人「生徒や保護者もこれを先頭に」）。きょうだいがいるときは名前を添える
   h += portalWeekBox(esc, sched.today, homeWeek(), multiKids() ? Object.fromEntries(kids().map(s => [s.id, given(s.name)])) : null, next[0]); // 次の授業は週の下に 1 行（前の大きな枠をまとめた。2026-11-27 本人）
+  // 紹介制度のバナー（閉じられる。assets/v2/referral.js）。入塾のお申込みの途中の家族には出さない
+  const ref = enrollTodo(ectx()) ? { open: false } : loadReferral();
+  h += referralBanner(ref, 'family');
   // やること（押すとその画面へ）。行の下は値（だれ・どの月・締め切り・金額）だけ
   const todo = [], { asks, acks } = planGroups(money.plans);
   const enroll = enrollTodo(ectx()), covers = enrollCovers(ectx()); if (enroll) todo.push(enroll); // 入塾のお申込み（いちばん上）。申込みで規約・条件書にもまとめて同意する
@@ -178,8 +182,9 @@ function homePage() {
   const hw = learning.homework.filter(w => w.status === 'open');
   h += `<div class="home-links"><a class="todo-row" href="#learning">${ibox('book', '#2f6fd6', '授業記録')}<span class="v"><span class="lbl">授業記録</span></span><span></span><span class="go">›</span></a>`
     + `<a class="todo-row" href="#learning">${ibox('homework', '#7b4fd6', 'お子様の宿題')}<span class="v"><span class="lbl">お子様の宿題</span></span><span class="cnt">${hw.length || ''}</span><span class="go">›</span></a></div>`;
-  return h;
+  return h + referralRow(ref);
 }
+const loadReferral = () => referral(() => call('family/referral', {}, store.get()), render);
 // 予定: 月の表（スタッフと同じ動き）。子どもを選べる。日を押すとその日の一覧、授業を押すと下から出る画面で「変更・お休みの連絡」。テスト・行事を知らせるは上の帯の右
 // 表の上: 確認待ちは日程の確認へのリンク、調整中は色の印（オレンジ）と件数だけ
 const RANK = { proposed: 1, decided: 2, done: 3 };
@@ -425,7 +430,7 @@ function render() {
   else if (!me) h = r.page === 'forgot' ? `<h1>パスワードの再設定</h1>${noticeHtml()}<form class="stack" data-form="forgot"><label>メールアドレス<input type="email" name="email" required></label><button class="primary"${dis()}>再設定のメールを送る</button></form><p><a href="#">ログインに戻る</a></p>` : loginPage();
   else if (linkView) h = linkDonePage();
   else if (doneView) h = donePage(doneView);
-  else h = page === 'schedule' ? schedulePage() : page === 'confirm' ? confirmToSchedule() : page === 'learning' ? learningPage(sub || (r.page === 'grades' ? 'grades' : '')) : page === 'money' ? moneyPage() : page === 'plan' ? planPage() : page === 'agree' ? agreePage() : page === 'contracts' ? contractsPage() : page === 'account' ? accountPage() : page === 'enroll' ? enrollPage(ectx()) : homePage();
+  else h = page === 'schedule' ? schedulePage() : page === 'confirm' ? confirmToSchedule() : page === 'learning' ? learningPage(sub || (r.page === 'grades' ? 'grades' : '')) : page === 'money' ? moneyPage() : page === 'plan' ? planPage() : page === 'agree' ? agreePage() : page === 'contracts' ? contractsPage() : page === 'account' ? accountPage() : page === 'enroll' ? enrollPage(ectx()) : page === 'referral' ? noticeHtml() + referralPage(esc, loadReferral(), 'family') : homePage();
   app.className = !me || linkView || doneView ? 'narrow' : '';
   renderBar(me && !linkView && !doneView ? page : '');
   keepSheet(app, () => { app.innerHTML = previewBar() + h + sheetHtml(); });
@@ -434,7 +439,7 @@ function render() {
   if (box && notice && notice.k === 'error') box.querySelector('.bsheet-body').insertAdjacentHTML('afterbegin', noticeHtml()); // 下から出る画面の中でも見えるように
 }
 function signedIn(r) {
-  store.set(r.auth); me = r.me; resetEnroll(); sched = null; calData = {}; cal = null; learning = null; money = null; contracts = null; line = lineCode = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; grades = null; say('');
+  store.set(r.auth); me = r.me; resetEnroll(); resetReferral(); sched = null; calData = {}; cal = null; learning = null; money = null; contracts = null; line = lineCode = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; grades = null; say('');
   // 規約のページ（/terms/…。ログインしている人だけが開ける。cf/site/terms-gate.mjs）から来たときは、その規約へ戻す
   let doc = ''; try { doc = sessionStorage.getItem('sw_terms_next') || ''; sessionStorage.removeItem('sw_terms_next'); } catch {}
   if (/^\/terms\/[\w./-]*$/.test(doc) && !doc.includes('..') && !pendingLink()) { location.href = doc; return; }
@@ -538,6 +543,7 @@ app.addEventListener('click', ev => {
   if (cal) { const c = cal.click(a, b); if (c === 'ignore') return; if (c) return render(); } // 'ignore': 取っ手・スワイプの直後の押し（描き直さない）
   if (gradesClickShared(a, b)) return render();
   if (enrollClick(ectx(), a, b)) { ev.preventDefault(); return; }
+  if (referralClick(a, b, render, say)) return;
   if (a === 'kid') { kid = b.dataset.id; try { sessionStorage.setItem(KID_KEY, kid); } catch {} ev.preventDefault(); return render(); }
   if (a === 'lesson') { sheetState = { kind: 'lesson', id: b.dataset.id, pick: '', note: '' }; return render(); }
   if (a === 'meeting') { sheetState = { kind: 'meeting', id: b.dataset.id }; return render(); }
@@ -621,7 +627,7 @@ app.addEventListener('click', ev => {
     else if (a === 'del-event') { r = await call('family/events/delete', { id: b.dataset.id }, store.get()); if (r.ok) { sched = null; calData = {}; return say('消しました', 'ok'); } }
     else if (a === 'line-code') { r = await call('family/line/code', {}, store.get()); if (r.ok) { lineCode = r; return render(); } }
     else if (a === 'line-unlink') { if (!confirm('この LINE でのお知らせをやめますか？')) return; r = await call('family/line/unlink', { id: b.dataset.id }, store.get()); if (r.ok) { line = null; lineCode = null; return say('LINE でのお知らせをやめました', 'ok'); } }
-    else if (a === 'logout') { await call('family/logout', {}, store.get()); store.set(''); me = null; money = contracts = null; line = lineCode = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; resetEnroll(); location.hash = ''; return say('ログアウトしました', 'ok'); }
+    else if (a === 'logout') { await call('family/logout', {}, store.get()); store.set(''); me = null; money = contracts = null; line = lineCode = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; resetEnroll(); resetReferral(); location.hash = ''; return say('ログアウトしました', 'ok'); }
     if (r) failed(r);
   });
 });

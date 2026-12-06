@@ -76,7 +76,7 @@ export function lineInboxPage(ctx, sel = '') {
   const today = lnDay(new Date().toISOString()), sub = t => t.who === 'family' ? t.students.join('・') : t.who === 'web' ? 'ホームページ・' + t.grade : '体験・相談';
   const item = t => { const last = t.items[t.items.length - 1];
     return `<a class="ln-item${t.id === shown.id ? ' on' : ''}" href="#line=${encodeURIComponent(t.id)}"${t.id === shown.id ? ' aria-current="true"' : ''}><span class="b"><span class="t">${esc(t.name)}<span class="ha-n">${esc(sub(t))}</span></span>`
-      + `<span class="d">${t.draft ? '<b class="ln-tag">下書き</b>' : ''}${last ? esc(last.text.replace(/\s+/g, ' ').slice(0, 60)) : ''}</span></span>`
+      + `<span class="d">${t.ref ? '<b class="ln-tag">紹介</b>' : ''}${t.draft ? '<b class="ln-tag">下書き</b>' : ''}${last ? esc(last.text.replace(/\s+/g, ' ').slice(0, 60)) : ''}</span></span>`
       + `<span class="ln-side"><small>${last ? (lnDay(last.at) === today ? lnTime(last.at) : lnDay(last.at)) : ''}</small>${t.unread ? `<span class="ln-badge" aria-label="まだ済んでいない連絡 ${t.unread}件">${t.unread}</span>` : ''}</span></a>`; };
   return `<div class="ln-wrap">${ctx.notice()}<div class="ln-app${cur ? ' sel' : ''}"><div class="ln-list" role="navigation" aria-label="相手">${list.map(item).join('')}</div>${lineTalk(ctx, shown, sub(shown))}</div></div>`; // 送った・消した・止まった理由もこの画面に出す
 }
@@ -94,7 +94,7 @@ function lineTalk(ctx, t, sub) {
       + `<button type="button" class="small-btn primary" data-action="line-send" data-id="${id}"${ctx.dis()}>送る</button></div></div>`
     : `<p class="ln-write ln-off">${t.who === 'web' ? 'ホームページのフォームから（返事は上の連絡先へ。ここからは送れません）' : t.blocked ? 'ブロックされています（返せません）' : t.who === 'family' ? '公式 LINE のつながりが外れています（送れません）' : '結びついていない方には、届いた連絡への返事だけ送れます'}</p>`;
   return `<section class="ln-talk" aria-label="${esc(t.name)} さんとのトーク"><header class="ln-head"><a class="small-btn ln-back" href="#line">‹ 一覧</a>`
-    + `<span class="b"><span class="t">${esc(t.name)}<span class="ha-n">${esc(sub)}</span></span>${t.to ? `<span class="d">${esc(t.to)}</span>` : ''}</span>`
+    + `<span class="b"><span class="t">${esc(t.name)}<span class="ha-n">${esc(sub)}</span></span>${t.to ? `<span class="d">${esc(t.to)}</span>` : ''}${t.ref ? `<span class="d ln-ref">紹介：${esc(t.ref.name)}${t.ref.students.length ? '（' + esc(t.ref.students.join('・')) + '）' : ''}</span>` : ''}</span>`
     + (t.done.length ? `<button type="button" class="small-btn" data-action="line-done" data-id="${id}"${ctx.dis()}>済み</button>` : '') + '</header>'
     + `<div class="ln-scroll"><div class="ln-msgs">${h}</div></div>${write}</section>`;
 }
