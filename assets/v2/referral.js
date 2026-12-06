@@ -15,7 +15,18 @@ export function referral(load, render) {
 }
 export const resetReferral = () => { data = null; copied = ''; };
 export const referralUrl = code => `${location.origin}/?ref=${encodeURIComponent(code)}#contact`;
-export const referralText = code => `ステップワイズ個別指導（越谷市・大袋駅から徒歩約5分）の紹介です。\n下のリンクからお問い合わせいただくと、無料の体験授業を4回受けられます（通常は1回）。\n${referralUrl(code)}`;
+export const referralText = code => [
+  'ステップワイズ個別指導（越谷市・大袋駅から徒歩約5分）のご案内です。',
+  '',
+  '授業になかなか追いつけない。ところどころ忘れてしまっている。学校の内容では物足りない。',
+  'そんなお一人おひとりに合わせた、オーダーメイドの授業をしています。',
+  '',
+  '個別指導は相性が大切です。体験授業は通常1回ですが、ご紹介の方は4回、無料で受けていただけます。',
+  'じっくり試してから、ご入会をお決めください。',
+  '',
+  'お問い合わせはこちらから',
+  referralUrl(code),
+].join('\n');
 
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><path d="M18 8v6M15 11h6"/></svg>';
 // ホーム：バナー（閉じたあとは 1 行）。見せないとき（始める前・印が無い）は何も出さない
