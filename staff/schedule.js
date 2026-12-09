@@ -385,7 +385,8 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
     if (!ls.length) { sheet = null; return ''; }
     title = '保護者に見せていない授業';
     body = sids.map(sid => stageGroup(ctx, sid, nameOf, 'held')).join('');
-  } else if (sheet.kind === 'line') {
+  } else if (sheet.kind === 'moveMany') { title = 'まとめて日時を直す'; body = moveManyHtml(ctx); }
+  else if (sheet.kind === 'line') {
     title = sheet.title || 'LINE に貼る文';
     body = `<p class="small" style="margin:0 0 6px">保護者にメールを送りました。LINE に貼る文：</p>
       <textarea class="line-copy" readonly>${esc(sheet.text)}</textarea><div class="row" style="margin-top:8px"><button class="primary" data-action="sch-copy">コピーする</button><button data-action="sch-close">閉じる</button></div>`;
@@ -456,10 +457,20 @@ function createForm(ctx, me) {
       : '<div class="send-seg" role="radiogroup" aria-label="入れ方"><label><input type="radio" name="send" value="decide" checked> 確定で入れる<small>LINE・対面で合意した</small></label><label><input type="radio" name="send" value="ask"> 保護者に承認をお願いする<small>メールで日程を送る</small></label></div>'}
     <div class="row"><button class="primary"${ctx.dis()}>作る</button></div></form>`;
 }
+// 一緒に動かせる授業: 同じ家族の、同じ日の、まだ終わっていない授業（2026-12-09 本人。同じ日の 2 コマを 1 件ずつ動かすと、保護者にお知らせが 2 通届いた）
+const MOVABLE = ['held', 'proposed', 'decided'];
+const familyOf = sid => ((data.students || []).find(s => s.id === sid) || {}).familyId || '';
+const moveMates = l => !MOVABLE.includes(l.status) || !familyOf(l.studentId) ? [] : data.lessons.filter(x => x.id !== l.id && x.date === l.date && MOVABLE.includes(x.status) && !x.voided && familyOf(x.studentId) === familyOf(l.studentId))
+  .sort((x, y) => x.start.localeCompare(y.start));
+const toMin = hm => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
+const hmOf = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const whenText = x => `${mdw(x.date)} ${x.start}〜${endOf(x.start, x.minutes)}`;
 function editForm(ctx, l) {
   const after = Date.now() > Date.parse(l.date + 'T23:00:00+09:00') - 86400e3;
+  const mates = moveMates(l), sib = mates.some(x => x.studentId !== l.studentId), nameOf = sid => ((data.students || []).find(s => s.id === sid) || {}).name || '';
   return `<form class="stack sch-edit" data-form="sch-update" data-id="${ctx.esc(l.id)}" data-version="${l.version}"${l.status === 'decided' ? ` data-mail-if-moved="${ctx.esc(l.date)}|${ctx.esc(l.start)}|${l.minutes}"` : ''} style="margin:8px 0 0">
     <div class="row"><label style="flex:1">日付<input type="date" name="date" value="${l.date}"></label><label style="flex:1">開始<input type="time" name="start" value="${l.start}" step="300"></label><label style="flex:1">長さ<select name="minutes">${minutesOptions(l.minutes)}</select></label></div>
+    ${mates.length ? `<fieldset class="move-with"><legend>同じ日の授業も一緒に動かす</legend>${mates.map(x => `<label><input type="checkbox" data-with="${ctx.esc(x.id)}"> ${x.start}〜${endOf(x.start, x.minutes)} ${sib ? ctx.esc(nameOf(x.studentId)) + ' ' : ''}${ctx.esc(x.subject)}</label>`).join('')}</fieldset>` : ''}
     <div class="row"><label style="flex:1">科目<input name="subject" maxlength="30" value="${ctx.esc(l.subject)}"></label><label style="flex:1">種類<select name="kind">${kindOptions(ctx, l.kind)}</select></label>
       <label style="flex:1">形式<select name="deliveryMode"><option value="in_person"${l.deliveryMode === 'in_person' ? ' selected' : ''}>対面</option><option value="online"${l.deliveryMode === 'online' ? ' selected' : ''}>オンライン</option></select></label></div>
     <label>担当<select name="staffId">${staffOptions(ctx, l.staffId)}</select></label>
@@ -626,6 +637,28 @@ async function stageMove(ctx, how, sid, ids, rest) {
   return true;
 }
 
+// まとめて日時を直す下見（何も書かない・送らない）。講師の休みなどに入るときは、1 件ずつ直すのと同じく先に確かめる
+async function moveManyPreview(ctx, id, items) {
+  let force = false, r = await ctx.call('schedule/lessons/moveMany', { items, dryRun: true });
+  if (!r.ok && r.error && r.error.needForce) { if (!confirm(r.error.message)) return true; force = true; r = await ctx.call('schedule/lessons/moveMany', { items, dryRun: true, force }); }
+  if (!r.ok) { if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error'); return true; }
+  sheet = { kind: 'moveMany', id, items, force, plan: r };
+  return true;
+}
+// 保存の前の確かめ: 変わる授業・保護者に届く文（1 通）・取消料
+function moveManyHtml(ctx) {
+  const { esc } = ctx, p = sheet.plan, one = new Set(p.lessons.map(x => x.studentId)).size === 1;
+  const via = p.mail ? (p.mail.channel === 'line' ? '公式 LINE' : 'メール') : '';
+  const late = p.lessons.some(x => x.late);
+  return `<div class="stack move-many" style="margin:0"><strong style="font-size:17px">${one ? esc(p.lessons[0].student) : esc([...new Set(p.lessons.map(x => x.student))].join('・'))}</strong>
+    <div class="list">${p.lessons.map(x => `<div><div>${one ? '' : esc(x.student) + ' '}<strong>${esc(x.subject)}</strong>${x.becomes !== x.stage ? ' <span class="tag warn">調整中に戻る</span>' : x.stage !== 'decided' ? ` <span class="tag gray">${x.stage === 'draft' ? '下書き' : x.stage === 'asking' ? '確認待ち' : '調整中'}</span>` : ''}</div>
+      <div class="move-when">${x.moved ? `<span class="muted">${esc(whenText(x.before))}</span> → <b>${esc(whenText(x.after))}</b>` : esc(whenText(x.after))}</div></div>`).join('')}</div>
+    ${p.mail ? `<section class="mail-preview"><h3>保護者に届く${via} 1 通</h3><div class="small muted">${esc(p.mail.to)}</div><blockquote class="req-note"><b>${esc(p.mail.subject)}</b>\n\n${esc(p.mail.body)}</blockquote></section>`
+      : `<p style="margin:0">${p.noContact ? '保護者の連絡先がないため、お知らせは届きません。' : '保護者へのメールは出ません。'}</p>`}
+    <p style="margin:0">取消料はかかりません。${late ? '<span class="small muted">前日23時を過ぎた授業があります。生徒の申し出で開始を遅らせた記録（取消料）は、1 件ずつ直します。</span>' : ''}</p>
+    <div class="row"><button class="primary" data-action="sch-many-go"${ctx.dis()}>${p.mail ? `保存して${via}を送る` : '保存する'}</button><button type="button" data-action="sch-edit" data-id="${esc(sheet.id)}">戻る</button></div></div>`;
+}
+
 export async function scheduleSubmit(ctx, kind, el) {
   const v = values(el);
   if (kind === 'sch-create') {
@@ -641,6 +674,16 @@ export async function scheduleSubmit(ctx, kind, el) {
   }
   if (kind === 'sch-update') {
     const body = { id: el.dataset.id, version: Number(el.dataset.version), date: v.date, start: v.start, minutes: Number(v.minutes), subject: v.subject, kind: v.kind, deliveryMode: v.deliveryMode, staffId: v.staffId, note: v.note, lateStart: v.lateStart === 'on', receivedAt: v.receivedAt || '' };
+    // 同じ日の授業も一緒に動かす: 同じだけ（日数・分）ずらし、保存の前に、変わる授業・届け先・届く文を 1 つの画面で確かめる（お知らせは家族に 1 通）
+    const withIds = [...el.querySelectorAll('[data-with]:checked')].map(x => x.dataset.with), l0 = lessonById(el.dataset.id);
+    if (withIds.length && l0 && (v.date !== l0.date || v.start !== l0.start)) {
+      if (v.lateStart === 'on') { ctx.say('「開始を遅らせる」の記録は、1 件ずつ直してください（一緒に動かす印を外す）', 'error'); return true; }
+      const days = Math.round((Date.parse(v.date + 'T00:00:00Z') - Date.parse(l0.date + 'T00:00:00Z')) / 86400e3), mins = toMin(v.start) - toMin(l0.start);
+      const { lateStart, receivedAt, ...main } = body; void lateStart; void receivedAt;
+      const items = [main, ...withIds.map(lessonById).filter(Boolean).map(x => ({ id: x.id, version: x.version, date: addDays(x.date, days), start: hmOf(toMin(x.start) + mins) }))];
+      if (items.some(x => toMin(x.start) < 0 || toMin(x.start) >= 1440 || !/^\d\d:\d\d$/.test(x.start))) { ctx.say('一緒に動かす授業の時刻が、その日に収まりません', 'error'); return true; }
+      return moveManyPreview(ctx, el.dataset.id, items);
+    }
     const was = (el.dataset.mailIfMoved || '').split('|'); // 確定した授業の日時が変わるときだけメールが届く
     if (was.length === 3 && (v.date !== was[0] || v.start !== was[1] || Number(v.minutes) !== Number(was[2])) && !confirm(`確定した授業の日時が変わるので、保護者にお知らせが${((data.students || []).find(x => x.id === (lessonById(el.dataset.id) || {}).studentId) || {}).notifyVia || 'メール'}で届きます。保存しますか？`)) return true;
     let r = await ctx.call('schedule/lessons/update', body);
@@ -725,6 +768,14 @@ export async function scheduleClick(ctx, a, b) {
   if (a === 'sch-close') { sheet = null; return true; }
   if (a === 'sch-edit') { sheet = { kind: 'lesson', id, edit: true }; return true; }
   if (a === 'sch-offer') { sheet = { kind: 'lesson', id, offer: true }; return true; }
+  // まとめて日時を直す: 確かめの画面（届け先と届く文を見せている。ボタンの名前が「保存してメールを送る」）で押したときだけ、本当に保存して送る
+  if (a === 'sch-many-go' && sheet && sheet.kind === 'moveMany') {
+    const s0 = sheet, r = await ctx.call('schedule/lessons/moveMany', { items: s0.items, force: s0.force });
+    if (r.ok && r.stopped) { data = null; loadedFor = ''; cache = {}; sheet = null; ctx.say(`${r.moved}件を保存したところで止まりました（${r.stopped.message}）。残りは読み直してから直してください`, 'error'); return true; }
+    await after(ctx, r, r.ok ? `${r.moved}件を保存しました` + (r.mails ? '（保護者へのお知らせ 1 通）' : r.backToAdjusting ? '（調整中に戻しました）' : '') : '');
+    if (r.ok) { sel = s0.items[0].date; sheet = null; }
+    return true;
+  }
   if (a === 'sch-offer-withdraw') { if (!confirm('この案を取り下げますか？（保護者へのお知らせは出ません）')) return true; const keep = sheet && sheet.kind === 'lesson' ? sheet.id : ''; await after(ctx, await ctx.call('schedule/lessons/withdrawMove', { offerId: id }), '案を取り下げました'); if (keep) sheet = { kind: 'lesson', id: keep }; return true; }
   if (a === 'sch-tardy') { sheet = { kind: 'lesson', id, tardy: true }; return true; }
   if (a === 'sch-swap') { sheet = { kind: 'lesson', id, swap: true }; return true; }

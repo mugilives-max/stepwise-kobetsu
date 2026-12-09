@@ -162,6 +162,14 @@ export async function notifySchedule(c,studentId,text,ids) {
 // 確定した授業の日時を変えたときのお知らせ（会話の AI の dry_run でも同じ文を見せる。mcp/lessons/reschedule）
 export const MOVED_SUBJECT = '授業の日時を変更しました';
 export const movedText = (name, l, n) => `${name}さん ${l.subject}の授業の日時を変更しました。\n変更前: ${l.date} ${l.start}（${l.minutes}分）\n変更後: ${n.date} ${n.start}（${n.minutes}分）`;
+// 同じ家族の授業をまとめて動かしたときのお知らせ（2026-12-09 本人。1 コマごとに 1 通だったのを、同じ操作の分は 1 通に）。rows: [{ name, l, n }]
+// 1 件なら 1 件のときの文とまったく同じ。きょうだいの授業が混じるときは、授業ごとに名前を付ける
+export function movedManyText(rows) {
+  if (rows.length === 1) return movedText(rows[0].name, rows[0].l, rows[0].n);
+  const one = new Set(rows.map(r => r.name)).size === 1;
+  return (one ? rows[0].name + 'さんの' : '') + `授業 ${rows.length}件の日時を変更しました。\n\n`
+    + rows.map(r => `${one ? '' : r.name + 'さん '}${r.l.subject}\n変更前: ${r.l.date} ${r.l.start}（${r.l.minutes}分）\n変更後: ${r.n.date} ${r.n.start}（${r.n.minutes}分）`).join('\n\n') + '\n'; // 終わりの空行: あとに続く「保護者ページでご確認ください。」を最後の授業から離す
+}
 // 授業の 1 行（お知らせの本文・LINE に貼る文）
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const mdText = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8)) + '(' + WD[new Date(d + 'T00:00:00Z').getUTCDay()] + ')';
@@ -243,14 +251,14 @@ export async function assertFirmPairs(c, rows) {
     if (same.some((o, k) => same.some((p, m) => m > k && overlap(o, p)))) fail('overlap', `${x.date} ${x.start} は同じ講師の授業が3つ重なります。確認をお願いする・確定する前に、2人までにしてください（調整中のあいだは重ねておけます）`, 409);
   }
 }
-export async function checkConflicts(c, candidates, { force, exceptId = '', more = [], alongside = [], firm = false } = {}) {
+export async function checkConflicts(c, candidates, { force, exceptId = '', exceptIds = [], more = [], alongside = [], firm = false } = {}) {
   for(const x of candidates)await checkEmploymentAssignment(c,x);
   // 入れる授業が動かない授業か（直す授業は今の状態で決める。新しく作るのは firm を渡したときだけ）
   const before = exceptId ? await c.db.prepare('select status, askedAt from lessons where id = ?').bind(exceptId).first() : null;
   const firmNew = firm || (!!before && firmLesson(before));
   const dates = [...new Set(candidates.map(x => x.date))];
   const q = `(${dates.map(() => '?').join(', ')})`;
-  const lessons = (await c.db.prepare(`select * from lessons where date in ${q} and status in ('held', 'proposed', 'decided', 'done') and id <> ?`).bind(...dates, exceptId).all()).results;
+  const lessons = (await c.db.prepare(`select * from lessons where date in ${q} and status in ('held', 'proposed', 'decided', 'done') and id <> ?`).bind(...dates, exceptId).all()).results.filter(l => !exceptIds.includes(l.id)); // exceptIds: 一緒に動かす授業（動かす前の場所は数えない。動かした先は alongside で渡す）
   const offs = (await c.db.prepare(`select * from staffUnavailability where date in ${q}`).bind(...dates).all()).results;
   const events = (await c.db.prepare(`select * from sharedEvents where kind = 'unavailable' and date <= ? and dateTo >= ?`).bind(dates.slice().sort().at(-1), dates.slice().sort()[0]).all()).results;
   const errors = [], warnings = [...more];
@@ -595,6 +603,124 @@ export async function voidCheck(c, l) {
 // 取り消しで塾のカレンダーから消える予定があるか
 export const voidCalendar = l => l.calendarEventId && !isCalMarker(l.calendarEventId) ? 'delete' : 'none';
 
+// 授業を直す（schedule/lessons/update の中身）。collect を渡すと、確定した授業の日時のお知らせを送らずに積む（まとめて直す moveMany が家族ごとに 1 通で送る）。
+// checked: 重なりは呼ぶ側がまとめて確かめた（まとめて動かす途中の、まだ動かしていない授業との重なりで止めない）
+async function updateLesson(c, b, { collect = null, checked = false } = {}) {
+  const l = await getLesson(c, b.id); sameVersion(l, b);
+  // 実施済みも、請求・給与の前なら直せる（入力ミスの直し。2026-11-20 本人「Stepwise を直す」。時刻・担当・種類を間違えて登録した）。メール・カレンダーは動かさない
+  const done = settledOpen(l);
+  if (!['held', 'proposed', 'decided'].includes(l.status) && !done) fail('badStatus', l.status === 'done' ? '請求・給与に入った実施済みの授業は直せません' : 'この授業は直せません');
+  const n = lessonFields(b, l);
+  const moved = n.date !== l.date || n.start !== l.start || n.minutes !== l.minutes;
+  if (done) {
+    if (n.date > todayJst(c.now)) fail('future', '実施済みの授業は今日までの日付にしてください');
+    if (moved && Number(l.lostMinutes || 0)) fail('tardy', '遅刻を記録した授業の時刻・長さは、遅刻を取り消してから直してください');
+    if (!checked && (moved || n.staffId !== l.staffId || n.deliveryMode !== l.deliveryMode)) await checkConflicts(c, [{ ...n, studentId: l.studentId }], { force: !!b.force, exceptId: l.id });
+    const patch = { date: n.date, start: n.start, minutes: n.minutes, subject: n.subject, kind: n.kind, deliveryMode: n.deliveryMode, staffId: n.staffId };
+    if (b.note !== undefined) patch.note = String(b.note).slice(0, 1000);
+    let next = await setLesson(c, l, patch);
+    // 塾のカレンダーに予定があれば、その予定も直す（2026-12-01 本人「カレンダーも直して」。過去の予定を実際の時刻に合わせる。予定の無い授業には作らない）
+    if (l.calendarEventId && !isCalMarker(l.calendarEventId) && (moved || n.subject !== l.subject || n.deliveryMode !== l.deliveryMode)) next = await setLesson(c, next, { calendarEventId: await calendarEffect(c, 'patch', next, fullName(await studentRow(c, l.studentId))) });
+    await audit(c, 'lessonUpdateDone', l.id, { before: { date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind, deliveryMode: l.deliveryMode, staffId: l.staffId } });
+    return { lesson: lessonView(next), backToAdjusting: false };
+  }
+  if (!checked && (moved || n.staffId !== l.staffId || n.deliveryMode !== l.deliveryMode)) await checkConflicts(c, [{ ...n, studentId: l.studentId }], { force: !!b.force, exceptId: l.id });
+  const patch = { date: n.date, start: n.start, minutes: n.minutes, subject: n.subject, kind: n.kind, deliveryMode: n.deliveryMode, staffId: n.staffId };
+  // 確認待ちの日時を変えたら調整中に戻す（締め切りを外す。新しい日時は、もう一度確認をお願いしたときに新しい締め切りで知らせる）
+  const backToAdjusting = moved && l.status === 'proposed' && !!l.askedAt;
+  if (backToAdjusting) { patch.askedAt = ''; patch.confirmBy = ''; }
+  if (b.note !== undefined) patch.note = String(b.note).slice(0, 1000);
+  const late = moved && l.status === 'decided' && c.now > freeDeadline(l.date) && b.lateStart === true;
+  if (late) patch.lateStart = 1;
+  // 新しい決まり: 生徒の申し出で開始を遅らせた（塾が承諾した）ら、遅らせた分の取消料（規約案 第6条）。連絡の時刻は、指定がなければ「開始を遅らせたい」の連絡の時刻、なければ今
+  let delay = null;
+  if (late && n.date === l.date && await usesRate(c.db, l)) {
+    const cur = await c.db.prepare('select * from cancellationFees where lessonId = ?').bind(l.id).first();
+    const prev = cur ? parseParts(cur).find(p => p.reason === 'delay') : null;
+    const orig = prev && prev.start ? { ...l, start: prev.start, minutes: prev.of } : l;
+    const ask = await c.db.prepare("select receivedAt from lessonRequests where lessonId = ? and kind = 'late' and status <> 'withdrawn' order by receivedAt desc").bind(l.id).first();
+    const mins = Math.max(0, toMin(n.start) - toMin(orig.start));
+    delay = { orig, mins, at: noticeAt(c, b, prev ? prev.receivedAt : ask ? ask.receivedAt : iso(c.now)) };
+  }
+  let next = await setLesson(c, l, patch);
+  if (delay) delay.fee = await setRateFee(c, delay.orig, 'delay', delay.mins, delay.at);
+  if (l.status === 'decided' && (moved || n.subject !== l.subject || n.deliveryMode !== l.deliveryMode)) next = await setLesson(c, next, { calendarEventId: await calendarEffect(c, 'patch', next, fullName(await studentRow(c, l.studentId))) });
+  if (moved) {
+    await closeRequests(c, l.id, ['move', 'late'], 'staff:' + c.actor.id);
+    // メールは確定した授業だけ（調整中・確認待ちはページの表示が変わるだけ）
+    if (l.status === 'decided' && collect) collect.push({ l, n, next }); // まとめて直すとき（moveMany）は、家族ごとに 1 通にまとめて送る
+    else if (l.status === 'decided') await familyNotice(c, l.studentId, MOVED_SUBJECT, movedText(fullName(await studentRow(c,l.studentId)), l, n) + (delay ? feeText(delay.fee, '開始を遅らせた分の取消料') : ''),familyTarget('schedule',{student:l.studentId,month:n.date.slice(0,7),kind:'lesson',refs:next.id+'.'+next.version}),{type:'lesson',targets:[{id:next.id,version:next.version}]});
+  }
+  await audit(c, 'lessonUpdate', l.id, { moved, lateStart: !!patch.lateStart, ...(delay ? { delayMinutes: delay.mins } : {}) });
+  return { lesson: lessonView(next), backToAdjusting, ...(delay && delay.fee ? { fee: { amount: delay.fee.amount } } : {}) };
+}
+
+// まとめて日時を直す（2026-12-09 本人「別のセッションで今直してしまいましょうか」。同じ生徒の同じ日の 2 コマを動かすと、同じ保護者にお知らせが 2 通届いた）。
+// 同じ家族の授業を 1 回の操作で直し、確定した授業の日時のお知らせは家族に 1 通（動かした授業を全部並べる）。
+// 授業ごとの動き（確認待ちは調整中に戻る・調整中と下書きはメールなし・カレンダー）は 1 件ずつ直すのと同じ（updateLesson をそのまま使う）。
+// 取消料は付けない: 「生徒の申し出で開始を遅らせる」（lateStart）はここでは受けない。その記録は 1 件ずつ直す画面で（料金の計算は変えていない）。
+export const MOVE_MANY_MAX = 20;
+const MOVE_KEYS = ['date', 'start', 'minutes', 'subject', 'kind', 'deliveryMode', 'staffId', 'note'];
+const whenOf = x => ({ date: x.date, start: x.start, minutes: Number(x.minutes) });
+async function moveManyPlan(c, b) {
+  const items = Array.isArray(b.items) ? b.items : [];
+  if (!items.length) fail('needIds', '授業を選んでください');
+  if (items.length > MOVE_MANY_MAX) fail('tooMany', `一度に直せるのは${MOVE_MANY_MAX}件までです`);
+  if (new Set(items.map(x => String(x && x.id || ''))).size !== items.length) fail('duplicate', '同じ授業が 2 回入っています');
+  const rows = [], kids = {};
+  for (const raw of items) {
+    const l = await getLesson(c, raw.id); sameVersion(l, raw);
+    if (!['held', 'proposed', 'decided'].includes(l.status)) fail('badStatus', `${mdText(l.date)} ${l.start} ${l.subject}は、まとめて直せません（実施済みの授業は 1 件ずつ直してください）`);
+    const it = { id: l.id, version: l.version };
+    for (const k of MOVE_KEYS) if (raw[k] !== undefined) it[k] = raw[k];
+    const n = lessonFields(it, l), s = kids[l.studentId] || (kids[l.studentId] = await studentRow(c, l.studentId));
+    rows.push({ it, l, n, s, moved: n.date !== l.date || n.start !== l.start || n.minutes !== l.minutes });
+  }
+  if (new Set(rows.map(r => r.s.familyId)).size > 1) fail('otherFamily', 'まとめて直せるのは、同じ家族の授業だけです（お知らせを家族ごとに 1 通にまとめるため）');
+  // 重なりは、動かしたあとの形でまとめて確かめる（一緒に動かす授業の、動かす前の場所とは比べない）
+  const ids = rows.map(r => r.l.id), placed = r => ({ ...r.n, id: r.l.id, studentId: r.l.studentId });
+  for (const r of rows) if (r.moved || r.n.staffId !== r.l.staffId || r.n.deliveryMode !== r.l.deliveryMode)
+    await checkConflicts(c, [placed(r)], { force: !!b.force, exceptId: r.l.id, exceptIds: ids, alongside: rows.filter(o => o !== r).map(placed) });
+  rows.sort((x, y) => (x.l.date + x.l.start).localeCompare(y.l.date + y.l.start));
+  // 届くお知らせ: 確定した授業の日時が変わるものを、家族に 1 通
+  const told = rows.filter(r => r.moved && r.l.status === 'decided');
+  let mail = null;
+  if (told.length) {
+    const fam = await c.db.prepare('select email, status, testOnly from families where id = ?').bind(rows[0].s.familyId).first();
+    const line = fam && fam.status === 'active' ? await lineRecipients(c, rows[0].s.familyId) : [];
+    const channel = line.length ? 'line' : fam && fam.status === 'active' && fam.email ? 'mail' : '';
+    if (channel) mail = { channel, to: channel === 'line' ? lineLabel(line) : fam.email, testOnly: !!fam.testOnly, subject: '【ステップワイズ】' + MOVED_SUBJECT, body: movedManyText(told.map(r => ({ name: fullName(r.s), l: r.l, n: r.n }))), lessonIds: told.map(r => r.l.id) };
+  }
+  return { rows, told, mail };
+}
+async function moveMany(c, b) {
+  await requireStaff(c, b, 'manager');
+  const { rows, told, mail } = await moveManyPlan(c, b);
+  if (b.dryRun === true) return { dryRun: true,
+    lessons: rows.map(r => ({ id: r.l.id, version: r.l.version, studentId: r.l.studentId, student: fullName(r.s), subject: r.n.subject, status: r.l.status, stage: stageOf(r.l), becomes: r.moved && stageOf(r.l) === 'asking' ? 'adjusting' : stageOf(r.l), moved: r.moved, before: whenOf(r.l), after: whenOf(r.n), late: r.l.status === 'decided' && c.now > freeDeadline(r.l.date) })),
+    mails: mail ? 1 : 0, mail, noContact: told.length > 0 && !mail,
+    calendar: rows.filter(r => r.l.status === 'decided' && (r.moved || r.n.subject !== r.l.subject || r.n.deliveryMode !== r.l.deliveryMode)).length, cancelFee: 'none' };
+  const collect = [], lessons = [];
+  let stopped = null;
+  for (const r of rows) {
+    try { lessons.push((await updateLesson(c, r.it, { collect, checked: true })).lesson); }
+    catch (e) {
+      // 先頭で止まったら何も変わっていない。途中で止まったら（ほかの操作と重なった）、直せた分のお知らせは 1 通で送り、残りを返す
+      if (!lessons.length) throw e;
+      stopped = { id: r.l.id, message: String(e && e.message || e) }; break;
+    }
+  }
+  let sent = false;
+  if (collect.length) {
+    const first = collect[0], sids = [...new Set(collect.map(x => x.l.studentId))];
+    sent = await familyNotice(c, first.l.studentId, MOVED_SUBJECT, movedManyText(collect.map(x => ({ name: fullName(rows.find(r => r.l.id === x.l.id).s), l: x.l, n: x.n }))),
+      familyTarget('schedule', { student: sids.length === 1 ? sids[0] : undefined, month: first.n.date.slice(0, 7), kind: 'lesson', refs: targetRefs(collect.map(x => x.next)) }),
+      { type: 'lesson', targets: collect.map(x => ({ id: x.next.id, version: x.next.version })) });
+  }
+  await audit(c, 'lessonMoveMany', rows[0].s.familyId, { ids: lessons.map(l => l.id), told: collect.map(x => x.l.id), mails: sent ? 1 : 0, ...(stopped ? { stopped: stopped.id } : {}) });
+  return { lessons, moved: lessons.length, mails: sent ? 1 : 0, toldLessonIds: collect.map(x => x.l.id), backToAdjusting: rows.filter(r => r.moved && stageOf(r.l) === 'asking' && lessons.some(l => l.id === r.l.id)).length, ...(stopped ? { stopped } : {}) };
+}
+
 export const scheduleRoutes = {
   // Recovery is a new notice with a fresh response window, never a change to consent.
   'schedule/lessons/renotify': async (c,b) => {
@@ -780,55 +906,9 @@ export const scheduleRoutes = {
     return { lesson: lessonView(done) };
   },
   // 日時・長さ・科目・形式・担当を直す。日時を直すと「日時の変更のお願い」は済みになる。前日23時を過ぎた開始時刻の変更は lateStart で記録（料金は変わらない）
-  'schedule/lessons/update': async (c, b) => {
-    await requireStaff(c, b, 'manager');
-    const l = await getLesson(c, b.id); sameVersion(l, b);
-    // 実施済みも、請求・給与の前なら直せる（入力ミスの直し。2026-11-20 本人「Stepwise を直す」。時刻・担当・種類を間違えて登録した）。メール・カレンダーは動かさない
-    const done = settledOpen(l);
-    if (!['held', 'proposed', 'decided'].includes(l.status) && !done) fail('badStatus', l.status === 'done' ? '請求・給与に入った実施済みの授業は直せません' : 'この授業は直せません');
-    const n = lessonFields(b, l);
-    const moved = n.date !== l.date || n.start !== l.start || n.minutes !== l.minutes;
-    if (done) {
-      if (n.date > todayJst(c.now)) fail('future', '実施済みの授業は今日までの日付にしてください');
-      if (moved && Number(l.lostMinutes || 0)) fail('tardy', '遅刻を記録した授業の時刻・長さは、遅刻を取り消してから直してください');
-      if (moved || n.staffId !== l.staffId || n.deliveryMode !== l.deliveryMode) await checkConflicts(c, [{ ...n, studentId: l.studentId }], { force: !!b.force, exceptId: l.id });
-      const patch = { date: n.date, start: n.start, minutes: n.minutes, subject: n.subject, kind: n.kind, deliveryMode: n.deliveryMode, staffId: n.staffId };
-      if (b.note !== undefined) patch.note = String(b.note).slice(0, 1000);
-      let next = await setLesson(c, l, patch);
-      // 塾のカレンダーに予定があれば、その予定も直す（2026-12-01 本人「カレンダーも直して」。過去の予定を実際の時刻に合わせる。予定の無い授業には作らない）
-      if (l.calendarEventId && !isCalMarker(l.calendarEventId) && (moved || n.subject !== l.subject || n.deliveryMode !== l.deliveryMode)) next = await setLesson(c, next, { calendarEventId: await calendarEffect(c, 'patch', next, fullName(await studentRow(c, l.studentId))) });
-      await audit(c, 'lessonUpdateDone', l.id, { before: { date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind, deliveryMode: l.deliveryMode, staffId: l.staffId } });
-      return { lesson: lessonView(next), backToAdjusting: false };
-    }
-    if (moved || n.staffId !== l.staffId || n.deliveryMode !== l.deliveryMode) await checkConflicts(c, [{ ...n, studentId: l.studentId }], { force: !!b.force, exceptId: l.id });
-    const patch = { date: n.date, start: n.start, minutes: n.minutes, subject: n.subject, kind: n.kind, deliveryMode: n.deliveryMode, staffId: n.staffId };
-    // 確認待ちの日時を変えたら調整中に戻す（締め切りを外す。新しい日時は、もう一度確認をお願いしたときに新しい締め切りで知らせる）
-    const backToAdjusting = moved && l.status === 'proposed' && !!l.askedAt;
-    if (backToAdjusting) { patch.askedAt = ''; patch.confirmBy = ''; }
-    if (b.note !== undefined) patch.note = String(b.note).slice(0, 1000);
-    const late = moved && l.status === 'decided' && c.now > freeDeadline(l.date) && b.lateStart === true;
-    if (late) patch.lateStart = 1;
-    // 新しい決まり: 生徒の申し出で開始を遅らせた（塾が承諾した）ら、遅らせた分の取消料（規約案 第6条）。連絡の時刻は、指定がなければ「開始を遅らせたい」の連絡の時刻、なければ今
-    let delay = null;
-    if (late && n.date === l.date && await usesRate(c.db, l)) {
-      const cur = await c.db.prepare('select * from cancellationFees where lessonId = ?').bind(l.id).first();
-      const prev = cur ? parseParts(cur).find(p => p.reason === 'delay') : null;
-      const orig = prev && prev.start ? { ...l, start: prev.start, minutes: prev.of } : l;
-      const ask = await c.db.prepare("select receivedAt from lessonRequests where lessonId = ? and kind = 'late' and status <> 'withdrawn' order by receivedAt desc").bind(l.id).first();
-      const mins = Math.max(0, toMin(n.start) - toMin(orig.start));
-      delay = { orig, mins, at: noticeAt(c, b, prev ? prev.receivedAt : ask ? ask.receivedAt : iso(c.now)) };
-    }
-    let next = await setLesson(c, l, patch);
-    if (delay) delay.fee = await setRateFee(c, delay.orig, 'delay', delay.mins, delay.at);
-    if (l.status === 'decided' && (moved || n.subject !== l.subject || n.deliveryMode !== l.deliveryMode)) next = await setLesson(c, next, { calendarEventId: await calendarEffect(c, 'patch', next, fullName(await studentRow(c, l.studentId))) });
-    if (moved) {
-      await closeRequests(c, l.id, ['move', 'late'], 'staff:' + c.actor.id);
-      // メールは確定した授業だけ（調整中・確認待ちはページの表示が変わるだけ）
-      if (l.status === 'decided') await familyNotice(c, l.studentId, MOVED_SUBJECT, movedText(fullName(await studentRow(c,l.studentId)), l, n) + (delay ? feeText(delay.fee, '開始を遅らせた分の取消料') : ''),familyTarget('schedule',{student:l.studentId,month:n.date.slice(0,7),kind:'lesson',refs:next.id+'.'+next.version}),{type:'lesson',targets:[{id:next.id,version:next.version}]});
-    }
-    await audit(c, 'lessonUpdate', l.id, { moved, lateStart: !!patch.lateStart, ...(delay ? { delayMinutes: delay.mins } : {}) });
-    return { lesson: lessonView(next), backToAdjusting, ...(delay && delay.fee ? { fee: { amount: delay.fee.amount } } : {}) };
-  },
+  'schedule/lessons/update': async (c, b) => { await requireStaff(c, b, 'manager'); return updateLesson(c, b); },
+  // 同じ家族の授業をまとめて直す（お知らせは 1 通）。dryRun: 何も書かずに、変わる授業・届け先・届く文を返す
+  'schedule/lessons/moveMany': async (c, b) => moveMany(c, b),
   // 先生が記録するお休み・キャンセル（LINE などで連絡を受けたとき）。生徒・保護者からの連絡も、ここで済みにする
   'schedule/lessons/rest': async (c, b) => {
     await requireStaff(c, b, 'manager');

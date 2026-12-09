@@ -91,6 +91,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `preview_lesson_notice` | `mcp/notices/preview` | 選んだ授業 ID だけについて、生徒・宛先（伏せ字）・本文・通数・状態の変わり方と確認値（confirm）。対象の生徒と違う授業・送ったあとの授業・重複は断る | 0 |
 | `send_lesson_notice` | `mcp/notices/send` | confirm が今の状態と合うときだけ、選んだ授業（下書き・調整中）の**確認をお願いする**（確認待ち。締め切りを 1 つにそろえ、保護者に生徒ごと 1 通。近い授業は締め切りなし。LINE に貼る文 `lineText`）。体験はメールなしで確定（カレンダー）。同じ requestId は二重に送らない | 生徒ごと 1 |
 | `reschedule_lesson` | `mcp/lessons/reschedule` | 授業の変更（日時・長さ・科目・種類・形式・担当）。下書きは黙って直す。送ったあとの授業は dry_run の confirm が要る。確認待ちは日時を変えると調整中に戻る | 確定した授業の日時が変わるときだけ 1 通 |
+| `reschedule_lessons` | `mcp/lessons/rescheduleMany` | **同じ家族の授業の日時をまとめて変える**（2026-12-09。同じ日の 2 コマを 1 件ずつ動かすと保護者に 2 通届いたため）。変えるのは日付・開始・長さだけ（最大 20 件）。授業ごとの決まりは `reschedule_lesson` と同じ（確認待ちは調整中に戻る・前日 23 時を過ぎた確定の授業は断る・取消料は付かない）。dry_run で届け先と届く文を返す | 確定した授業の日時が変わるとき、家族に 1 通（動かした授業を全部並べる） |
 | `create_trial_student` | `mcp/trials/create` | 体験生の登録。専用リンクは作らない（`off.` の使えない鍵。管理画面の「専用リンクを作り直す」で使えるようになる）。同じ名前の体験生がいれば止める | 0 |
 | `get_write_request` | `mcp/requests/get` | requestId の結果と、送ったメールの今の状態（sent / pending / failed） | 0 |
 | `add_student_event` | `mcp/events/add` | 生徒のテスト・行事・授業ができない日の登録。同じ期間に同じ種類があれば止める（別の予定なら `allow_overlap`）。直す・消すのは管理画面 | 0 |
@@ -114,7 +115,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `edit_plan_draft` | `mcp/plans/edit` | 受講計画の**下書き**の保護者への説明（お知らせの【備考】・書面の「授業の内容」）と回数を直す、または下書きを消す。お知らせ済み・承認済みは断る。dry_run で前後を見せる（2026-12-01） | 0 |
 | `send_month_plan` | `mcp/plans/send` | 選んだ下書きを保護者に**送る**（管理画面の「お知らせする」と同じ。家族に 1 通、LINE でつながっていれば LINE）。dry_run で届け先・届く文・選んでいない下書きを見せ、その confirm が要る（2026-12-01） | 1 |
 
-- 決めるのは本人、押すのは AI。どれも `dry_run` で起きることを見せ、本人の「はい」のあとに実行する。メールが届く 4 つ（`send_lesson_notice`・`reschedule_lesson`・`record_plan_consent`・`send_month_plan`）は、誰に何が届くかを見せる（AGENTS.md「メールの大原則」）。
+- 決めるのは本人、押すのは AI。どれも `dry_run` で起きることを見せ、本人の「はい」のあとに実行する。メールが届く 5 つ（`send_lesson_notice`・`reschedule_lesson`・`reschedule_lessons`・`record_plan_consent`・`send_month_plan`）は、誰に何が届くかを見せる（AGENTS.md「メールの大原則」）。
 - 同じ講師の重なり（`cf/v2/schedule.mjs`）：2 人同時（1:2）は確かめなしで通す（2026-11-07 `069d1c7`）。3 人同時は、下書き・調整中なら要確認で止まり、本人が承知なら `force` で入る。確認をお願いする・確定するときは、確認待ち・確定の授業どうしで 2 人までにしないと断る。確認待ち・確定の授業を 3 人目に動かすのも断る（2026-11-27 `d5de222`）。同じ生徒の重なりは `force` でも通らない。講師の休み・生徒の授業できない時間との重なりは要確認（`force`）。
 - 送ったお知らせは `lessonNotices`（授業ごと・宛先は伏せ字・メールの effects の ID）。訂正しても消さない。送れなかった（未送信と確かめられた）メールは毎日の定時の処理が 3 回まで送り直し（`cf/v2/effects-admin.mjs`）、そのあとは管理画面の 設定 → 送信履歴と控え で送り直す。
 - **しないこと**：授業の削除、請求・金額・契約・同意の代行（保護者がくれた承諾を記録する `record_plan_consent` は別）・支払い、汎用の管理 API の直通。保存や訂正のついでのお知らせ。
@@ -218,4 +219,4 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 
 Workers・KV・D1・Apps Script・接続元のアプリの料金と上限は、アカウントの種類と提供条件で変わる。増えたときや配置を変えたときは、そのアカウントの請求の設定・使用量・上限を確かめる。
 
-今のコードの値：中継は 1 回 25 秒・再試行なし、OAuth の access token 8 時間・認可 1 年。メールが届くのは `send_lesson_notice`・`reschedule_lesson`（確定の日時が変わるとき）・`record_plan_consent`（控え）・`send_month_plan`（受講計画書のお知らせ）の 4 つで、送るのは Worker から頼まれた Apps Script（[gas-effects/README.md](../gas-effects/README.md)）。閲覧・OAuth の登録でも、リクエストと保存の使用量は増える。
+今のコードの値：中継は 1 回 25 秒・再試行なし、OAuth の access token 8 時間・認可 1 年。メールが届くのは `send_lesson_notice`・`reschedule_lesson`・`reschedule_lessons`（確定の日時が変わるとき）・`record_plan_consent`（控え）・`send_month_plan`（受講計画書のお知らせ）の 5 つで、送るのは Worker から頼まれた Apps Script（[gas-effects/README.md](../gas-effects/README.md)）。閲覧・OAuth の登録でも、リクエストと保存の使用量は増える。
