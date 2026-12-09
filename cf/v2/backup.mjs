@@ -65,6 +65,24 @@ export async function backupStatus(env, now) {
 const DRIVE_SKIP_TABLES = new Set(['sessions', 'authChallenges', 'fileTokens', 'previewSessions']);
 const DRIVE_BLANK = { staff: ['passHash', 'passSalt'], families: ['passHash', 'passSalt'], students: ['linkCode'], staffBankRequests: ['contentHash'], effects: ['payload'] };
 const DRIVE_STALE_DAYS = 9; // 週 1 回なので、9 日あいたら止まっている
+// ドライブでの置き場（ファイル/<フォルダ>/）。生徒のものはその生徒の名前。家族あて（請求書・領収書）は、
+// 生徒が 1 人の家ならその生徒、きょうだいがいる家は「<家族の名前>（家族）」。どちらにも結びつかないものは「その他」（2026-12-09 本人）
+const folderName = s => String(s || '').replace(/[\\/\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+export function driveFolders(tables) {
+  const students = tables.students || [], families = tables.families || [];
+  const nameOf = s => folderName(`${s.familyName || ''} ${s.givenName || ''}`);
+  const byId = new Map(students.map(s => [s.id, nameOf(s)]));
+  const kids = new Map();
+  for (const s of students) kids.set(s.familyId, [...(kids.get(s.familyId) || []), nameOf(s)]);
+  const famName = new Map(families.map(f => [f.id, folderName(f.name)]));
+  return ({ studentId, familyId }) => {
+    if (studentId && byId.get(studentId)) return byId.get(studentId);
+    const k = (kids.get(familyId) || []).filter(Boolean);
+    if (familyId && k.length === 1) return k[0];
+    if (familyId && famName.get(familyId)) return famName.get(familyId) + '（家族）';
+    return 'その他';
+  };
+}
 export function forDrive(tables) {
   const out = {};
   for (const [name, rows] of Object.entries(tables)) {
@@ -110,7 +128,9 @@ export const backupRoutes = {
   'backup/drive': async (c, b) => {
     driveKey(c, b);
     const snap = await snapshot(c.db, c.now);
-    const files = (await c.db.prepare("select id, name, mime, size, sha256 from files where status = 'ready' order by createdAt").all()).results;
+    const rows = (await c.db.prepare("select id, name, mime, size, sha256, studentId, familyId from files where status = 'ready' order by createdAt").all()).results;
+    const folderOf = driveFolders(snap.tables);
+    const files = rows.map(({ studentId, familyId, ...f }) => ({ ...f, folder: folderOf({ studentId, familyId }) }));
     return { takenAt: snap.takenAt, tables: forDrive(snap.tables), files };
   },
   'backup/drive/file': async (c, b) => {

@@ -33,6 +33,28 @@ test('backup: the Drive copy leaves out what could impersonate someone and the b
   assert.ok(Array.isArray(got.files));
 });
 
+test('backup: each file is told which folder it belongs in on the drive', async () => {
+  const { driveFolders } = await import('../cf/v2/backup.mjs');
+  const of = driveFolders({
+    students: [{ id: 's1', familyId: 'f1', familyName: '架空', givenName: '一郎' }, { id: 's2', familyId: 'f1', familyName: '架空', givenName: '二郎' }, { id: 's3', familyId: 'f2', familyName: '仮/名', givenName: '花子' }],
+    families: [{ id: 'f1', name: '架空家' }, { id: 'f2', name: '仮名家' }, { id: 'f3', name: '' }],
+  });
+  assert.equal(of({ studentId: 's2', familyId: 'f1' }), '架空 二郎', '生徒のものはその生徒');
+  assert.equal(of({ studentId: '', familyId: 'f2' }), '仮 名 花子', '生徒が 1 人の家の請求書はその生徒。フォルダに使えない字は外す');
+  assert.equal(of({ studentId: '', familyId: 'f1' }), '架空家（家族）', 'きょうだいがいる家は家族');
+  assert.equal(of({ studentId: 'gone', familyId: '' }), 'その他');
+  assert.equal(of({ studentId: '', familyId: 'f3' }), 'その他');
+
+  const h = await createV2(); const auth = await h.owner(); h.env.SYNC_KEY = KEY;
+  const fam = (await h.ok('admin/families/create', { auth, name: '架空家', email: 'parent@example.invalid' })).family;
+  const st = (await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '架空', givenName: '一郎', baseRate30: 1500 })).student;
+  const at = new Date(h.clock).toISOString();
+  await h.env.DB2.prepare("insert into files (id, category, familyId, studentId, name, mime, size, uploadedByKind, status, createdAt, updatedAt) values ('fl_s', 'scoreSheet', ?, ?, '成績票', 'application/pdf', 1, 'system', 'ready', ?, ?), ('fl_i', 'invoice', ?, '', '請求書', 'text/html', 1, 'system', 'ready', ?, ?)").bind(fam.id, st.id, at, at, fam.id, at, at).run();
+  const got = await h.ok('backup/drive', { key: KEY });
+  assert.deepEqual(got.files.map(f => [f.id, f.folder]).sort(), [['fl_i', '架空 一郎'], ['fl_s', '架空 一郎']]);
+  assert.equal('studentId' in got.files[0], false);
+});
+
 test('backup: a file comes back whole, and finishing is shown on the settings page', async () => {
   const h = await createV2(); const auth = await h.owner(); h.env.SYNC_KEY = KEY;
   const bytes = Buffer.alloc(70000, 0).map((_, i) => i % 251);

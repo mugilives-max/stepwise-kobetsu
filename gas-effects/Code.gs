@@ -135,7 +135,8 @@ function authorize() {
 
 
 // ---- 週 1 回、v2 の控えをドライブへ置く（2026-11-05 本人）----
-// 台帳/<日付>.json と、ファイル/<id>_<名前>（まだ置いていないものだけ）。Worker が口座番号やログインの値を外して渡す（cf/v2/backup.mjs の forDrive）
+// 台帳/<日付>.json と、ファイル/<生徒名>/<id>_<名前>（まだ置いていないものだけ）。Worker が口座番号やログインの値を外して渡す（cf/v2/backup.mjs の forDrive）
+// フォルダの名前は Worker が決める（driveFolders。2026-12-09 本人「生徒ごとに」）。置いたかどうかは、ファイル の直下と 1 段下のフォルダを id で探す
 var WORKER_V2_ = 'https://stepwise-api.stepwise-edu.workers.dev/v2/';
 var BACKUP_PATH_ = ['Kura', '塾', 'バックアップ'];
 var BACKUP_BUDGET_MS_ = 300000; // Apps Script は 6 分で止まる。残りのファイルは次の回に回す
@@ -156,15 +157,20 @@ function weeklyBackup() {
   var same = ledger.getFilesByName(name);
   while (same.hasNext()) same.next().setTrashed(true);
   ledger.createFile(Utilities.newBlob(JSON.stringify({ takenAt: snap.takenAt, tables: snap.tables }), 'application/json', name));
-  var have = {}, list = filesDir.getFiles();
-  while (list.hasNext()) have[list.next().getName().split('_').slice(0, 2).join('_')] = true;
+  var have = {}, dirs = { '': filesDir };
+  var note = function (dir) { var list = dir.getFiles(); while (list.hasNext()) have[list.next().getName().split('_').slice(0, 2).join('_')] = true; };
+  note(filesDir);
+  var subs = filesDir.getFolders();
+  while (subs.hasNext()) { var d = subs.next(); dirs[d.getName()] = d; note(d); }
   var put = 0, left = 0;
   (snap.files || []).forEach(function (f) {
     if (have[f.id]) return;
     if (Date.now() - started > BACKUP_BUDGET_MS_) { left++; return; }
     var bytes = Utilities.base64Decode(worker_('backup/drive/file', { key: key, id: f.id }).base64);
     if (f.sha256 && hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes)) !== f.sha256) throw new Error('ファイルが壊れています: ' + f.id);
-    filesDir.createFile(Utilities.newBlob(bytes, f.mime, f.id + '_' + f.name));
+    var folder = String(f.folder || '');
+    if (!dirs[folder]) dirs[folder] = filesDir.createFolder(folder);
+    dirs[folder].createFile(Utilities.newBlob(bytes, f.mime, f.id + '_' + f.name));
     put++;
   });
   worker_('backup/drive/done', { key: key, files: put, left: left });
