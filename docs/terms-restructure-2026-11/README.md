@@ -8,6 +8,7 @@
 |---|---|
 | [DRAFT_20261027.md](DRAFT_20261027.md) | 本文の正本。点検した下書き（r15 から r18 までここを直した） |
 | [TERMS.md](TERMS.md) | 公開する本文。下書きと見出し・適用日の文・版の番号だけが違う |
+| [NEXT_REVISION.md](NEXT_REVISION.md) | 次の版で直すことのメモ。気づいた時点でここにため、版を出すときに上から見る |
 | [TEACHING_CONDITIONS_REGULAR.md](TEACHING_CONDITIONS_REGULAR.md) | 空欄様式「個別受講条件書」 |
 | [TEACHING_CONDITIONS_SPECIAL.md](TEACHING_CONDITIONS_SPECIAL.md) | 空欄様式「特別単価合意書」 |
 | [TUITION_AGREEMENT.md](TUITION_AGREEMENT.md) | 空欄様式「受講計画書」 |

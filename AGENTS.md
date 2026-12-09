@@ -89,7 +89,7 @@ Claude / Codex 共通。塾のホームページと管理システム。画面�
 | MCP の接続・ツール・停止 | [MCP_OPERATIONS.md](docs/MCP_OPERATIONS.md) |
 | 事務員（AI）が定時・呼ばれたときにすること・しないこと・置き場 | [CLERK.md](docs/CLERK.md) |
 | 塾の資料（成績票・学校の書類など）の置き場・入口・担当・名前の付け方 | [MATERIALS.md](docs/MATERIALS.md) |
-| 共通規約（今は r18）の本文 / 空欄様式・公開のしかた | [TERMS.md](docs/terms-restructure-2026-11/TERMS.md) / [README](docs/terms-restructure-2026-11/README.md)。家庭に出す書面は `cf/v2/*-doc-*.mjs` |
+| 共通規約（今は r18）の本文 / 空欄様式・公開のしかた | [TERMS.md](docs/terms-restructure-2026-11/TERMS.md) / [README](docs/terms-restructure-2026-11/README.md)。家庭に出す書面は `cf/v2/*-doc-*.mjs`。次の版で直すことは [NEXT_REVISION.md](docs/terms-restructure-2026-11/NEXT_REVISION.md) にためる |
 | 取消料の決め方 | [CANCELLATION_POLICY_DESIGN.md](docs/CANCELLATION_POLICY_DESIGN.md)（計算は `assets/v2/cancel-rate.js`） |
 | 講師の雇用契約書 / 講師マニュアル（決めたことの記録。発行する文はコード） | [EMPLOYMENT_CONTRACT_DRAFT.md](docs/EMPLOYMENT_CONTRACT_DRAFT.md)（`cf/v2/employment-document.mjs`） / [STAFF_RULES_DRAFT.md](docs/STAFF_RULES_DRAFT.md)（`cf/v2/staff-rules.mjs`） |
 | メール・カレンダーの Apps Script | [gas-effects/README.md](gas-effects/README.md) |
