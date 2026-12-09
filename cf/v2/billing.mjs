@@ -172,7 +172,10 @@ export async function monthPreview(c, familyId, month, { ignoreInvoiceId = '', p
     for (const ls of sb.lessons.filter(ls => ls.date <= end && open(ls))) {
       if (ls.status === 'decided' && !planned) { if (ls.date <= today) { out.issues.push(`${row.name}さん ${md(ls.date)} ${ls.subject} が実施済みになっていません`); out.held.push({ kind: 'lesson', lessonId: ls.id, studentName: row.name, date: ls.date, start: ls.start, subject: ls.subject, reason: 'notDone' }); } continue; }
       const line = sb.line[ls.id], base = { lessonId: ls.id, date: ls.date, start: ls.start, minutes: ls.minutes, subject: ls.subject, lessonKind: ls.kind, carried: ls.date < from, ...(ls.status === 'decided' ? { planned: true } : {}) };
-      if (line) row.items.push({ kind: 'lesson', ...base, planLineId: line.id, amount: lessonAmount(line, ls), label: '' });
+      // チケットを使う授業（cf/v2/tickets.mjs）: チケットの 1 回の授業料。受講計画書・授業ごとの合意より先に見る（チケットを渡したことが合意）
+      const tk = sb.ticketOf(ls);
+      if (tk) row.items.push({ kind: 'lesson', ...base, planLineId: '', amount: Number(tk.fee), label: 'チケット' });
+      else if (line) row.items.push({ kind: 'lesson', ...base, planLineId: line.id, amount: lessonAmount(line, ls), label: '' });
       // 受講計画書に入らなくても、授業ごとの合意の記録があれば請求する（2026-10-27 本人「受講計画書がなかったとしても、それらの合意があれば問題がない」）。
       // 単価は同じ科目の受講計画書 → 特別単価合意書 → 個別受講条件書（cf/v2/lesson-plan.mjs feeOutsidePlan）。記録がない授業は確かめるまで待つ
       else if (agreedByLesson(ls)) row.items.push({ kind: 'lesson', ...base, planLineId: '', amount: await feeOutsidePlan(c.db, s, sb.lines, ls), label: '' });

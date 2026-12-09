@@ -8,14 +8,14 @@ import { ICON, sheet, rowButton } from '/staff/ui.js?v=20261124-noauto';
 import { gradeOptions } from '/assets/v2/grade-options.js?v=20261114-newformat';
 import { subjectFields, readSubjects } from '/assets/v2/subject-options.js?v=20261026-subjects';
 import { renewalBox } from '/staff/families.js?v=20261206-referral';
-import { schedulePage } from '/staff/schedule.js?v=20261209-movemany'; // app.js と同じ URL（同じ部品の状態を使う）
+import { schedulePage } from '/staff/schedule.js?v=20261209-tickets'; // app.js と同じ URL（同じ部品の状態を使う）
 
 let list = null, query = '', hub = null, hubFor = '', noteEdit = false;
 let profEdit = false, goalEdit = '', mrEdit = ''; // 生徒のことの文章を書いている・志望校の行（id か 'new'）・面談の記録の行（記録 id・'m:'+面談 id・'new'）
 let wd = null; // 退塾の手続きの画面（admin/withdrawal/show の答え）
 let ctr = null; // 契約のタブ（students/contracts の答え。for = 生徒の id）
 let wkFor = '', wkOff = 0, wkWeeks = {}; // 概要の週の移動（wkOff = 今週から何週ずれているか。wkWeeks = 読んだ週の授業。週の日曜の日付ごと）
-export function resetStudents() { list = null; hub = null; hubFor = ''; wd = null; ctr = null; wkWeeks = {}; refInfo = null; }
+export function resetStudents() { list = null; hub = null; hubFor = ''; wd = null; ctr = null; wkWeeks = {}; refInfo = null; tkInfo = null; }
 const yen = n => Number(n || 0).toLocaleString('ja-JP') + '円';
 const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
 const TABS = [['summary', '概要'], ['schedule', '予定'], ['grades', '資料'], ['money', '計画と請求', true], ['contracts', '契約', true], ['basic', '基本情報', true]];
@@ -86,7 +86,36 @@ function referralBox(ctx, x) {
   if (r.made.length) h += `<tr><th scope="row"><span>紹介した家族</span></th><td>${r.made.map(m => `<div>${who(m)}<small class="muted" style="display:block">${state(m)}</small></div>`).join('')}</td></tr>`;
   return h + '</tbody></table>';
 }
+// ---------- チケット（cf/v2/tickets.mjs。2026-12-09 本人） ----------
+// 生徒に渡す、回数と期限のある低い授業料。渡す・期限を直す・取り消す。授業に使うのは予定の画面（授業を作るとき・授業の画面の「チケットを使う」）
+let tkInfo = null; // { studentId, loading } | { studentId, tickets, today }
+const tkOf = (ctx, studentId) => {
+  if (!tkInfo || tkInfo.studentId !== studentId) { tkInfo = { studentId, loading: true }; ctx.call('admin/tickets/student', { studentId }).then(r => { if (!tkInfo || tkInfo.studentId !== studentId) return; tkInfo = r.ok ? { studentId, ...r } : { studentId, error: r.error.message }; ctx.render(); }); }
+  return tkInfo.loading || tkInfo.error ? null : tkInfo;
+};
+// 本人が決めた 2 つの形（2026-12-09）。期限は生徒ごとに入れる（入学式の日・1 学期の期末の最終日）
+const TK_PRESETS = { prep: { title: '高校準備講座', subjects: '数学・英語', perSubject: 3, until: '高校の入学式の日' }, exam: { title: '定期テスト対策', subjects: '', perSubject: 2, until: '高1の1学期の期末テストの最終日' }, other: { title: '', subjects: '', perSubject: 1, until: '' } };
+function ticketBox(ctx, x) {
+  const { esc } = ctx, s = x.student;
+  if (s.trial) return '';
+  const r = tkOf(ctx, s.id); if (!r) return '';
+  const left = t => t.any ? `各教科 ${t.perSubject}回まで` + (t.rows.length ? '（' + t.rows.map(q => `${esc(q.subject)} 残り${q.left}回`).join('・') + '）' : '') : t.rows.map(q => `${esc(q.subject)} 残り${q.left}回`).join('・');
+  const open = r.tickets.filter(t => t.status === 'open');
+  const rows = open.map(t => `<tr><th scope="row"><span>${esc(t.title)}</span></th><td>${left(t)}${t.expired ? ' <span class="tag gray">期限切れ</span>' : ''}
+      <small class="muted" style="display:block">1回 ${yen(t.fee)}（${t.minutes}分まで）・${mdShort(t.validUntil)} まで${t.lessons.length ? '・使う授業 ' + t.lessons.map(l => mdShort(l.date) + ' ' + esc(l.subject)).join('、') : ''}${t.note ? '・' + esc(t.note) : ''}</small>
+      <details style="margin-top:4px"><summary class="small">期限を直す・取り消す</summary><form class="row" data-form="tk-until" data-id="${esc(t.id)}" style="margin-top:6px"><input type="date" name="validUntil" value="${esc(t.validUntil)}" aria-label="期限" required style="flex:1 1 140px"><button${ctx.dis()}>期限を保存</button>${t.lessons.length ? '' : `<button type="button" class="danger" data-action="tk-void" data-id="${esc(t.id)}"${ctx.dis()}>取り消す</button>`}</form></details></td></tr>`).join('');
+  const p = TK_PRESETS.prep;
+  const form = `<details style="margin-top:8px"><summary class="small">チケットを渡す</summary><form class="stack" data-form="tk-grant" data-sid="${esc(s.id)}" style="margin-top:8px">
+    <label>種類<select name="preset" data-input="tk-preset"><option value="prep">高校準備講座</option><option value="exam">定期テスト対策</option><option value="other">そのほか</option></select></label>
+    <label>名前<input name="title" maxlength="40" required value="${esc(p.title)}"></label>
+    <div class="row"><label style="flex:2">教科<input name="subjects" maxlength="200" value="${esc(p.subjects)}" placeholder="空欄なら各教科"></label><label style="flex:1">教科ごとの回数<input type="number" name="perSubject" min="1" max="50" value="${p.perSubject}" required></label></div>
+    <div class="row"><label style="flex:1">1回の授業料<input type="number" name="fee" min="0" step="100" value="1000" required></label><label style="flex:1">期限<input type="date" name="validUntil" required><small class="muted" data-tk-until>${esc(p.until)}</small></label></div>
+    <label>メモ<input name="note" maxlength="300" placeholder="面談でお渡し など"></label>
+    <div class="row"><button class="primary"${ctx.dis()}>渡す</button></div></form></details>`;
+  return `<h2>チケット</h2>${rows ? `<table class="grid-table"><tbody>${rows}</tbody></table>` : ''}${form}`;
+}
 export function studentsInput(ctx, name, el) {
+  if (name === 'tk-preset') { const p = TK_PRESETS[el.value] || TK_PRESETS.other, f = el.form; f.elements.title.value = p.title; f.elements.subjects.value = p.subjects; f.elements.perSubject.value = p.perSubject; const hint = f.querySelector('[data-tk-until]'); if (hint) hint.textContent = p.until; return true; }
   if (name === 'wd-last') { for (const i of el.form.querySelectorAll('input[name="keep"]:not(:disabled)')) i.checked = !!el.value && i.dataset.date <= el.value; return true; }
   if (name !== 'stu-query') return false;
   query = el.value; const pos = el.selectionStart; ctx.render();
@@ -303,6 +332,7 @@ function basic(ctx, x) {
   return trialBox + `<h2>生徒</h2><table class="grid-table"><tbody>${row('ふりがな', s.kana)}${row('学年', s.grade)}${row('学校', b.school)}${row('受講科目', b.subjects)}${row('入塾日', b.enrolledOn)}${row('授業の形式', s.deliveryMode === 'online' ? 'オンライン' : s.deliveryMode === 'in_person' ? '対面' : '')}${row('授業料（90分）', (Number(b.baseFee90 || 0) || Number(b.baseRate30 || 0) * 3) ? yen(Number(b.baseFee90 || 0) || Number(b.baseRate30 || 0) * 3) + '／90分' : '')}${row('個別受講条件書', b.condition && b.condition.latest ? `第${b.condition.latest.no}版 1回${b.condition.latest.minutes}分 ${yen(b.condition.latest.fee)}・${b.condition.latest.deliveryLabel}（${b.condition.needs ? '同意待ち' : '同意済み'}）` : '')}${row('メモ', b.note)}${linkRow}</tbody></table>
     <h2>契約者（保護者）</h2><table class="grid-table"><tbody>${row('氏名', b.guardianName)}${row('メール', b.email)}${row('電話', b.phone)}<tr><th scope="row"><span>保護者ページ</span></th><td><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="flex:1 1 120px">${b.familyStatus === 'active' ? '登録済み' : b.familyStatus === 'stopped' ? '停止' : 'まだ'}</span><button class="small-btn" data-action="pv-open" data-kind="family" data-id="${esc(b.familyId)}">↗ プレビュー</button></div></td></tr></tbody></table>
     ${referralBox(ctx, x)}
+    ${ticketBox(ctx, x)}
     ${enrollRows(x, row)}
     <p style="margin-top:12px"><a class="small-btn" href="#family=${encodeURIComponent(b.familyId)}">直す・招待・専用リンク（契約者の画面）</a></p>` + leaveBox(ctx, x);
 }
@@ -523,6 +553,14 @@ export async function studentsSubmit(ctx, kind, el) {
     if (r.ok) { refInfo = { familyId: el.dataset.fid, ...r }; ctx.say(v.referrerFamilyId ? '紹介元を保存しました' : '紹介元を外しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
     return true;
   }
+  if (kind === 'tk-grant' || kind === 'tk-until') {
+    const v = Object.fromEntries(new FormData(el).entries());
+    const r = kind === 'tk-grant'
+      ? await ctx.call('admin/tickets/grant', { studentId: el.dataset.sid, title: v.title, subjects: v.subjects || '', perSubject: Number(v.perSubject), fee: Number(v.fee), validUntil: v.validUntil, note: v.note || '' })
+      : await ctx.call('admin/tickets/update', { id: el.dataset.id, validUntil: v.validUntil });
+    if (r.ok) { tkInfo = { studentId: tkInfo ? tkInfo.studentId : el.dataset.sid, ...r }; ctx.say(kind === 'tk-grant' ? 'チケットを渡しました。保護者・生徒のページに出ます' : '期限を保存しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
   if (kind !== 'trial-create') return false;
   const v = Object.fromEntries(new FormData(el).entries());
   const r = await ctx.call('admin/trials/create', { familyName: v.familyName, givenName: v.givenName, grade: v.grade, school: v.school, note: v.note });
@@ -532,6 +570,12 @@ export async function studentsSubmit(ctx, kind, el) {
   return true;
 }
 export async function studentsClick(ctx, a, b) {
+  if (a === 'tk-void') {
+    if (!confirm('このチケットを取り消しますか？ 保護者・生徒のページから消えます。')) return true;
+    const r = await ctx.call('admin/tickets/void', { id: b.dataset.id });
+    if (r.ok) { tkInfo = { studentId: tkInfo.studentId, ...r }; ctx.say('チケットを取り消しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
   if (await leaveClick(ctx, a, b)) return true;
   if (a === 'hub-doc-del') {
     if (!confirm(`「${b.dataset.name}」を消しますか？`)) return true;

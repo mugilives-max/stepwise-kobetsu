@@ -32,9 +32,9 @@ export async function monthPlan(c, student, month) {
   const waitingRows = (await c.db.prepare("select * from lessons where studentId = ? and status in ('held', 'proposed') and kind <> '体験' and date between ? and ? order by date, start").bind(student.id, from, to).all()).results;
   const fixed = sb.lessons.filter(l => l.date >= from && l.date <= to);
   // 合意待ちも決まったものとして受講計画書に入れてみる（入る分は計画の範囲）
-  const hyp = assignLines(sb.lines, sb.lessons.concat(waitingRows.map(l => ({ ...l, status: 'decided' }))), sb.invoicedLine);
-  const view = l => ({ id: l.id, date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind || '通常', status: l.status, asked: !!l.askedAt, version: l.version, inPlan: !!sb.line[l.id] || !!hyp.line[l.id] });
-  const unrecorded = fixed.filter(l => !sb.line[l.id] && !agreedByLesson(l));
+  const hyp = assignLines(sb.lines, sb.plain.concat(waitingRows.filter(l => !sb.ticketOf(l)).map(l => ({ ...l, status: 'decided' }))), sb.invoicedLine); // チケットを使う授業は計画書に数えない
+  const view = l => ({ id: l.id, date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind || '通常', status: l.status, asked: !!l.askedAt, version: l.version, inPlan: !!sb.line[l.id] || !!hyp.line[l.id] || !!sb.ticketOf(l), ...(sb.ticketOf(l) ? { ticket: true } : {}) });
+  const unrecorded = fixed.filter(l => !sb.line[l.id] && !agreedByLesson(l) && !sb.ticketOf(l));
   const subjects = new Map();
   // 授業料の総額（2026-10-27 本人「既に確定しているもの、カレンダー上で登録されている見込み分、もともと計画してる分」）
   let estimate = 0, fixedTotal = 0;
@@ -42,8 +42,8 @@ export async function monthPlan(c, student, month) {
     const key = l.subject + '|' + (l.kind || '通常');
     const g = subjects.get(key) || { subject: l.subject, kind: l.kind || '通常', total: 0, done: 0, decided: 0, waiting: 0, minutes: l.minutes, fee: 0 };
     g.total++; if (l.status === 'done') g.done++; else if (l.status === 'decided') g.decided++; else g.waiting++;
-    const line = sb.line[l.id] || hyp.line[l.id];
-    const fee = line ? lessonAmount(line, { ...l, lostMinutes: l.status === 'done' ? l.lostMinutes : 0 }) : await feeOutsidePlan(c.db, student, sb.lines, l);
+    const line = sb.line[l.id] || hyp.line[l.id], tk = sb.ticketOf(l);
+    const fee = tk ? Number(tk.fee) : line ? lessonAmount(line, { ...l, lostMinutes: l.status === 'done' ? l.lostMinutes : 0 }) : await feeOutsidePlan(c.db, student, sb.lines, l);
     if (!g.fee) { g.fee = fee; g.minutes = l.minutes; }
     estimate += fee; if (['done', 'decided'].includes(l.status)) fixedTotal += fee;
     subjects.set(key, g);
@@ -54,7 +54,7 @@ export async function monthPlan(c, student, month) {
   // 受講計画書に入らない授業（会話の AI が読む。2026-11-27）: 同じ科目・種類の計画書があれば「超える」（overPlan）、無ければ「計画書が無い」（noPlan）。
   // agreed は授業ごとの合意の記録があるか（あれば請求できる。無い確定・実施済みは unrecorded にも出る）
   const monthLines = sb.lines.filter(l => l.startDate <= to && from <= l.endDate && l.status !== 'declined');
-  const outside = fixed.filter(l => !sb.line[l.id]).concat(waitingRows.filter(l => !hyp.line[l.id]))
+  const outside = fixed.filter(l => !sb.line[l.id] && !sb.ticketOf(l)).concat(waitingRows.filter(l => !hyp.line[l.id] && !sb.ticketOf(l)))
     .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
     .map(l => ({ ...view(l), agreed: agreedByLesson(l), reason: monthLines.some(x => lineMatches(x, l)) ? 'overPlan' : 'noPlan' }));
   return { month, subjects: [...subjects.values()], waiting: waitingRows.map(view), unrecorded: unrecorded.map(view), outside, estimate, fixedTotal, planTotal, planPending: plans.some(p => p.status !== 'approved'), plans };

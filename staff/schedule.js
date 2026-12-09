@@ -286,7 +286,7 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
     const past = l.date <= data.today, mine = manager || l.staffId === me.id;
     title = `${mdw(l.date)} ${l.start}〜${endOf(l.start, l.minutes)}`;
     body = `<div class="stack" style="margin:0"><div><strong style="font-size:17px">${esc(nameOf[l.studentId] || '')}</strong> ${esc(l.subject)}${l.kind !== '通常' ? '（' + esc(l.kind) + '）' : ''}</div>
-      <div>${statusTag(l)}${manager && (l.requests || []).some(r => r.status === 'open') && !sheet.edit ? '' : requestTags(l)}${l.lateStart ? '<span class="tag gray">当日の時間変更</span>' : ''}${l.lostMinutes ? `<span class="tag warn">遅刻 ${l.lostMinutes}分</span>` : ''}${l.noCharge ? '<span class="tag gray">請求しない</span>' : ''}</div>
+      <div>${statusTag(l)}${manager && (l.requests || []).some(r => r.status === 'open') && !sheet.edit ? '' : requestTags(l)}${l.lateStart ? '<span class="tag gray">当日の時間変更</span>' : ''}${l.lostMinutes ? `<span class="tag warn">遅刻 ${l.lostMinutes}分</span>` : ''}${l.noCharge ? '<span class="tag gray">請求しない</span>' : ''}${l.ticket ? '<span class="tag gray">チケット</span>' : ''}</div>
       <div class="small muted">担当 ${esc(staffOf[l.staffId] || '未定')}・${l.deliveryMode === 'online' ? 'オンライン' : '対面'}${l.meetUrl ? `・<a href="${esc(l.meetUrl)}" target="_blank" rel="noopener">Meet を開く</a>` : ''}${l.note ? '<br>メモ：' + esc(l.note) : ''}${['decided', 'done'].includes(l.status) && l.agreement ? '<br>確定のもと：' + esc(l.agreement) : ''}${l.voided ? `<br>取り消し：${esc(jstText(l.voidedAt))}${l.voidReason ? '・' + esc(l.voidReason) : ''}` : ''}</div>`;
     if (sheet.edit) {
       const ask = manager ? (l.requests || []).filter(r => r.status === 'open' && r.note) : [];
@@ -321,6 +321,8 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
       if (manager && l.voided) main.push(`<button data-action="sch-unvoid" data-id="${esc(l.id)}"${ctx.dis()}>登録に戻す</button>`);
       // 請求しない（2026-11-03 本人）: 決定・実施済みで、まだ請求していない授業
       if (manager && ['decided', 'done'].includes(l.status) && !l.locked) sub.push(`<button data-action="sch-charge" data-id="${esc(l.id)}" data-v="${l.noCharge ? '' : '1'}"${ctx.dis()}>${l.noCharge ? '請求に戻す' : '請求しない'}</button>`);
+      // チケットを使う・外す（2026-12-09 本人。cf/v2/tickets.mjs）: 期限内のチケットがある生徒の、まだ請求していない授業。使うと、その回はチケットの 1 回の授業料
+      if (manager && !l.locked && !l.voided && l.kind !== '体験' && ['held', 'proposed', 'decided', 'done'].includes(l.status) && (l.ticket || (data.students.find(x => x.id === l.studentId) || {}).ticket)) sub.push(`<button data-action="sch-ticket" data-id="${esc(l.id)}" data-v="${l.ticket ? '' : '1'}"${ctx.dis()}>${l.ticket ? 'チケットを外す' : 'チケットを使う'}</button>`);
       if (manager && (l.status === 'decided' || (l.status === 'done' && !l.locked))) danger.push(`<button class="danger" data-action="sch-cancel" data-id="${esc(l.id)}"${ctx.dis()}>キャンセルにする</button>`);
       if (manager && l.status !== 'done') danger.push(`<button class="danger" data-action="sch-delete" data-id="${esc(l.id)}"${ctx.dis()}>削除（入力ミス）</button>`);
       // 済んでいない連絡（日時の変更・遅れる・キャンセル）があれば、それを主題にする（2026-11-30 本人「いま日時変更をお願いされてるんだから、それを主題とした内容が表示されるべき」）。
@@ -447,8 +449,9 @@ function createForm(ctx, me) {
   const first = data.students.find(x => !x.trial) || data.students[0], u = first ? usualFor(first.id, sel) || {} : {};
   const staffPick = u.staffId && data.staff.some(x => x.id === u.staffId && x.teacher) ? u.staffId : me.id;
   return `<form class="stack" data-form="sch-create" style="margin:0">
-    <label>生徒<select name="studentId" required>${data.students.map(s => `<option value="${esc(s.id)}"${s.trial ? ' data-trial="1"' : ''}${first && s.id === first.id ? ' selected' : ''}>${esc(s.name)}${s.trial ? '（体験）' : ''}</option>`).join('')}</select></label>
+    <label>生徒<select name="studentId" required>${data.students.map(s => `<option value="${esc(s.id)}"${s.trial ? ' data-trial="1"' : ''}${s.ticket ? ' data-ticket="1"' : ''}${first && s.id === first.id ? ' selected' : ''}>${esc(s.name)}${s.trial ? '（体験）' : ''}</option>`).join('')}</select></label>
     <p class="small muted trial-hint">体験は無料。そのまま確定（お知らせなし）</p>
+    <label class="checks ticket-pick"><label><input type="checkbox" name="ticket" value="1"> チケットを使う</label></label>
     <div class="row"><label style="flex:1">日付<input type="date" name="date" value="${sel || ''}" required></label><label style="flex:1">開始<input type="time" name="start" value="${esc(u.start || '17:00')}" step="300" required></label><label style="flex:1">長さ<select name="minutes">${minutesOptions(u.minutes || 90)}</select></label></div>
     <div class="row"><label style="flex:1">科目<input name="subject" maxlength="30" required placeholder="数学" value="${esc(u.subject || '')}"></label><label style="flex:1">種類<select name="kind">${kindOptions(ctx, data.kinds.includes(u.kind) ? u.kind : '通常')}</select></label>
       <label style="flex:1">形式<select name="deliveryMode"><option value="in_person">対面</option><option value="online"${(u.deliveryMode || (first && first.deliveryMode)) === 'online' ? ' selected' : ''}>オンライン</option></select></label></div>
@@ -662,7 +665,7 @@ function moveManyHtml(ctx) {
 export async function scheduleSubmit(ctx, kind, el) {
   const v = values(el);
   if (kind === 'sch-create') {
-    const body = { studentId: v.studentId, date: v.date, start: v.start, minutes: Number(v.minutes), subject: v.subject, kind: v.kind, deliveryMode: v.deliveryMode, staffId: v.staffId, repeat: v.send === 'done' ? 1 : Number(v.repeat), send: v.send || 'hold', hold: v.send === 'hold', done: v.send === 'done' };
+    const body = { studentId: v.studentId, date: v.date, start: v.start, minutes: Number(v.minutes), subject: v.subject, kind: v.kind, deliveryMode: v.deliveryMode, staffId: v.staffId, repeat: v.send === 'done' ? 1 : Number(v.repeat), send: v.send || 'hold', hold: v.send === 'hold', done: v.send === 'done', ...(v.ticket && ((data && data.students || []).find(x => x.id === v.studentId) || {}).ticket ? { ticket: true } : {}) };
     if (v.send === 'ask' && !confirm(`保護者に日程の承認のお願いを${((data && data.students || []).find(x => x.id === v.studentId) || {}).notifyVia || 'メール'}で送ります。よろしいですか？`)) return true;
     let r = await ctx.call('schedule/lessons/create', body);
     if ((await after(ctx, r, '')) === 'force') r = await ctx.call('schedule/lessons/create', { ...body, force: true });
@@ -824,6 +827,10 @@ export async function scheduleClick(ctx, a, b) {
     const off = !!b.dataset.v;
     if (off && !confirm('この授業を請求しないようにしますか？ 授業の記録と回数はそのまま残ります。')) return true;
     await after(ctx, await ctx.call('schedule/lessons/charge', { id: l.id, version: l.version, noCharge: off }), off ? '請求しないにしました' : '請求に戻しました'); return true;
+  }
+  if (a === 'sch-ticket' && l) {
+    const use = !!b.dataset.v, r = await ctx.call('schedule/lessons/ticket', { id: l.id, version: l.version, use });
+    await after(ctx, r, use ? (r.ok ? `${r.ticket.title}を使います（この回は ${Number(r.ticket.fee).toLocaleString('ja-JP')}円）` : '') : 'チケットを外しました'); return true;
   }
   if (a === 'sch-resolve') { const keep = sheet && sheet.kind === 'lesson' ? sheet.id : ''; await after(ctx, await ctx.call('schedule/requests/resolve', { id }), '済みにしました'); if (keep) sheet = { kind: 'lesson', id: keep }; return true; }
   if (a === 'sch-show' || a === 'sch-ask') {

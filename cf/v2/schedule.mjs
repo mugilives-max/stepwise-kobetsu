@@ -21,6 +21,7 @@ import { createCancelFee, dropCancelFee, usesRate, setRateFee, lessonFee, parseP
 import { ratePct } from '../../assets/v2/cancel-rate.js';
 import { isPreviewToken, previewSubject } from './preview.mjs';
 import { extrasFor } from './plan-extra.mjs';
+import { openTickets, ticketUse, whyNot, pickTicket } from './ticket-calc.mjs';
 import { dropTentative } from './tentative-calendar.mjs';
 import { LINE_TYPES, lineRecipients, lineLabel } from './line-send.mjs';
 
@@ -82,7 +83,7 @@ export const stageOf = l => l.status === 'held' ? 'draft' : l.status === 'propos
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 export function lessonView(l, extra = {}) {
   return { id: l.id, studentId: l.studentId, staffId: l.staffId, date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind, deliveryMode: l.deliveryMode,
-    noticeState: l.noticeState || '', noticeAt: l.noticeAt || '', status: l.status, locked: !!(l.invoiceId || l.payrollId), stage: stageOf(l), asked: !!l.askedAt, confirmBy: l.confirmBy, meetUrl: l.meetUrl, lateStart: !!l.lateStart, lostMinutes: Number(l.lostMinutes || 0), noCharge: !!l.noCharge, version: l.version, ...(l.voidedAt ? { voided: true } : {}), ...extra };
+    noticeState: l.noticeState || '', noticeAt: l.noticeAt || '', status: l.status, locked: !!(l.invoiceId || l.payrollId), stage: stageOf(l), asked: !!l.askedAt, confirmBy: l.confirmBy, meetUrl: l.meetUrl, lateStart: !!l.lateStart, lostMinutes: Number(l.lostMinutes || 0), noCharge: !!l.noCharge, ...(l.ticketId ? { ticket: true } : {}), version: l.version, ...(l.voidedAt ? { voided: true } : {}), ...extra };
 }
 // 連絡を受けた時刻（新しい決まりの取消料）。b.noNotice = 連絡なし（''）。b.receivedAt は ISO か 'YYYY-MM-DDTHH:MM'（日本時間）。空なら fallback（ふつうは今）
 export function noticeAt(c, b, fallback) {
@@ -209,6 +210,11 @@ export async function closeRequests(c, lessonId, kinds, by) {
     .bind(iso(c.now), by, iso(c.now), lessonId, ...kinds).run();
 }
 
+// チケットを使う授業を直す・代わりに行うとき: 直したあとの日・科目・長さでも、そのチケットが使えるか（cf/v2/ticket-calc.mjs）
+async function ticketWhy(c, lesson, ticketId, exceptId) {
+  const t = await c.db.prepare('select * from tickets where id = ?').bind(ticketId).first();
+  return whyNot(t, lesson, (await ticketUse(c.db, lesson.studentId, exceptId))[ticketId] || {});
+}
 // 授業の中身の確かめ（作る・直す共通）
 export function lessonFields(b, base = {}) {
   const out = { ...base };
@@ -612,6 +618,7 @@ async function updateLesson(c, b, { collect = null, checked = false } = {}) {
   if (!['held', 'proposed', 'decided'].includes(l.status) && !done) fail('badStatus', l.status === 'done' ? '請求・給与に入った実施済みの授業は直せません' : 'この授業は直せません');
   const n = lessonFields(b, l);
   const moved = n.date !== l.date || n.start !== l.start || n.minutes !== l.minutes;
+  if (l.ticketId) { const w = await ticketWhy(c, { ...n, studentId: l.studentId }, l.ticketId, l.id); if (w) fail('ticket', w + '。チケットを外してから直してください'); }
   if (done) {
     if (n.date > todayJst(c.now)) fail('future', '実施済みの授業は今日までの日付にしてください');
     if (moved && Number(l.lostMinutes || 0)) fail('tardy', '遅刻を記録した授業の時刻・長さは、遅刻を取り消してから直してください');
@@ -777,6 +784,7 @@ export const scheduleRoutes = {
     // まだ確定していない授業のうち、5日以内に来るものと、日付を過ぎたもの（調整中・確認待ち）。自動では確定も実施済みにもならず、請求・給与に入らないので、代表が確定するか動かす（2026-11-24 本人「自動確定しないようにしましょう」）
     const unsettledAll = manager ? (await c.db.prepare("select * from lessons where status = 'proposed' and date <= ? order by date, start").bind(addDays(todayJst(c.now), 5)).all()).results : [];
     // 授業を作るときの初期値: 生徒ごとに、この120日の授業の曜日・時刻・長さ・科目・形式・担当（新しいものから。同じ曜日・時刻・科目は1つ）
+    const withTicket = new Set(manager ? (await c.db.prepare("select distinct studentId from tickets where status = 'open' and validUntil >= ?").bind(todayJst(c.now)).all()).results.map(r => r.studentId) : []); // 期限内のチケットがある生徒（授業を作る画面に「チケットを使う」を出す）
     const usual = {};
     if (manager) for (const l of (await c.db.prepare("select studentId, date, start, minutes, subject, kind, deliveryMode, staffId from lessons where status in ('proposed', 'decided', 'done') and kind <> '体験' and date >= ? order by date desc, start").bind(addDays(todayJst(c.now), -120)).all()).results) {
       const dow = new Date(l.date + 'T00:00:00Z').getUTCDay(), list = usual[l.studentId] = usual[l.studentId] || [];
@@ -794,7 +802,7 @@ export const scheduleRoutes = {
       unavailability: offs.map(o => ({ id: o.id, staffId: o.staffId, date: o.date, start: o.start, end: o.end, note: o.note })),
       // 誰との面談か（2026-10-27 本人「カレンダーで、誰の面談か書かれていない」）: 書いた相手 → 生徒 → 保護者の氏名 → 家族の表示名
       meetings: meetings.map(m => ({ id: m.id, familyId: m.familyId, withName: m.withName || '', withLabel: m.withName || (m.studentId && nameOf[m.studentId]) || m.guardianName || m.familyName || '', studentId: m.studentId, staffId: m.staffId, date: m.date, start: m.start, minutes: m.minutes, deliveryMode: m.deliveryMode, title: m.title, meetUrl: m.meetUrl, status: m.status, version: m.version, record: m.recordId ? { id: m.recordId, body: m.recordBody, version: m.recordVersion } : null })),
-      students: students.filter(s => s.status !== 'left').map(s => ({ id: s.id, name: fullName(s), familyId: s.familyId, grade: s.grade || '', deliveryMode: s.deliveryMode, trial: !!s.trial, ...(lineBy[s.familyId] ? { notifyVia: lineLabel(lineBy[s.familyId]) } : {}) })),
+      students: students.filter(s => s.status !== 'left').map(s => ({ id: s.id, name: fullName(s), familyId: s.familyId, grade: s.grade || '', deliveryMode: s.deliveryMode, trial: !!s.trial, ...(withTicket.has(s.id) ? { ticket: true } : {}), ...(lineBy[s.familyId] ? { notifyVia: lineLabel(lineBy[s.familyId]) } : {}) })),
       staff: staff.map(s => ({ id: s.id, name: s.name, teacher: rolesOf(s).includes('teacher') })),
       kinds: kinds.length ? kinds : ['通常'], live: await isLive(c), cancelRuleFrom: await cancelRuleFrom(c.db), rateMonths: await rateMonths(c.db),
     };
@@ -821,14 +829,22 @@ export const scheduleRoutes = {
     if (done && candidates.some(x => x.date > today)) fail('future', '実施済みで登録できるのは今日までの授業です');
     if (!done && candidates.some(x => x.date < today)) fail('past', '過去の日付には授業を作れません。実施した授業なら「実施済みとして登録」にしてください');
     candidates.forEach(x => { x.id = newId('ls'); });
+    // チケットを使う（b.ticket。2026-12-09）: 授業ごとに、使えるチケットを期限の近い順に 1 枚。使えない授業が 1 つでもあれば何も作らない
+    if (b.ticket === true) {
+      const tks = await openTickets(c.db, s.id), use = await ticketUse(c.db, s.id);
+      for (const x of candidates) {
+        const p = pickTicket(tks, use, x); if (!p.ticket) fail('ticket', `${mdText(x.date)} ${x.subject}：${p.why}`);
+        x.ticketId = p.ticket.id; const u = use[p.ticket.id] = use[p.ticket.id] || {}; u[x.subject] = (u[x.subject] || 0) + 1;
+      }
+    }
     // ② の承認のお願いには、受講計画の外の授業の授業料を書く（受講計画書には足さない。2026-10-27 本人「自動で受講計画に足すのはやめましょう」）
     // ① 確定で入れる授業が受講計画を超えるときは、重なりの確認と一緒に確かめる
     const extras = (mode === 'ask' || decide) && !trial ? await extrasFor(c.db, s.id, candidates) : {};
     await checkConflicts(c, candidates, { force: !!b.force, more: decide ? overPlanWarnings(candidates, extras) : [], firm: done || decide || trial || (mode === 'ask' && !trial) });
     const hold = mode === 'hold', ask = mode === 'ask' && !trial, bys = ask ? confirmByFor(candidates.map(x => x.date), today, b.confirmBy || '') : candidates.map(() => '');
     const status = done ? 'done' : hold ? 'held' : trial || decide ? 'decided' : 'proposed';
-    const stmts = candidates.map((x, i) => c.db.prepare('insert into lessons (id, studentId, staffId, date, start, minutes, subject, kind, deliveryMode, status, confirmBy, askedAt, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(x.id, s.id, x.staffId, x.date, x.start, x.minutes, x.subject, x.kind, x.deliveryMode, status, bys[i], ask ? iso(c.now) : '', iso(c.now), iso(c.now)));
+    const stmts = candidates.map((x, i) => c.db.prepare('insert into lessons (id, studentId, staffId, date, start, minutes, subject, kind, deliveryMode, status, confirmBy, askedAt, ticketId, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(x.id, s.id, x.staffId, x.date, x.start, x.minutes, x.subject, x.kind, x.deliveryMode, status, bys[i], ask ? iso(c.now) : '', x.ticketId || '', iso(c.now), iso(c.now)));
     await c.db.batch(stmts);
     if (done) { await audit(c, 'lessonsDone', s.id, { count: candidates.length, dates: candidates.map(x => x.date) }); return { created: candidates.length, done: true }; }
     if (trial) {
@@ -965,13 +981,14 @@ export const scheduleRoutes = {
     const n = { ...lessonFields(b, l), studentId: l.studentId, id: newId('ls') };
     if (n.date > todayJst(c.now)) fail('future', '代わりに行った授業は、今日までの日付で入れてください');
     if (n.kind !== l.kind) fail('badKind', '代わりの授業は、予定の授業と同じ種類にしてください');
+    n.ticketId = l.ticketId && !(await ticketWhy(c, n, l.ticketId, l.id)) ? l.ticketId : ''; // チケットは、代わりの授業でも使えるときだけ引き継ぐ（使えなければ通常の授業料になり、下の「高くできません」で止まる）
     if (n.minutes > Number(l.minutes) || await lessonFee(c.db, n) > await lessonFee(c.db, l)) fail('overFee', '代わりの授業は、予定の授業より長く・高くできません（保護者と合意した授業料を超えないように）');
     await checkConflicts(c, [n], { force: !!b.force, exceptId: l.id });
     const s = await studentRow(c, l.studentId), was = `${mdText(l.date)} ${l.start} ${l.subject}`, now = iso(c.now);
     // 予定の授業を先にお休みにする（ほかの操作と重なったら、何も入れない）
     const next = await setLesson(c, l, { status: 'rested', note: [l.note, `${mdText(n.date)} ${n.start} に代わりに実施`].filter(Boolean).join('\n').slice(0, 1000) });
-    await c.db.prepare("insert into lessons (id, studentId, staffId, date, start, minutes, subject, kind, deliveryMode, status, agreement, decidedAt, decidedBy, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?)")
-      .bind(n.id, l.studentId, n.staffId, n.date, n.start, n.minutes, n.subject, n.kind, n.deliveryMode, `${was}の授業の代わりに実施`, now, 'staff:' + c.actor.id, now, now).run();
+    await c.db.prepare("insert into lessons (id, studentId, staffId, date, start, minutes, subject, kind, deliveryMode, status, agreement, decidedAt, decidedBy, ticketId, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?, ?)")
+      .bind(n.id, l.studentId, n.staffId, n.date, n.start, n.minutes, n.subject, n.kind, n.deliveryMode, `${was}の授業の代わりに実施`, now, 'staff:' + c.actor.id, n.ticketId, now, now).run();
     await calendarEffect(c, 'delete', l, '');
     await closeRequests(c, l.id, ['move', 'late', 'rest'], 'staff:' + c.actor.id);
     await familyNotice(c, l.studentId, '授業を代わりの日時に行いました', `${fullName(s)}さんの ${was} の授業を、${mdText(n.date)} ${n.start}〜${endText(n.start, n.minutes)}（${n.subject}）に代わりに行いました。${mdText(l.date)} の授業はお休みになります。`,
@@ -1015,6 +1032,20 @@ export const scheduleRoutes = {
     const next = await setLesson(c, l, { noCharge: b.noCharge === true ? 1 : 0 });
     await audit(c, b.noCharge === true ? 'lessonNoCharge' : 'lessonCharge', l.id);
     return { lesson: lessonView(next) };
+  },
+  // チケットを使う（外す）: まだ請求していない授業だけ。使えるチケットを期限の近い順に 1 枚（b.use === false で外す）。
+  // 保護者にメール・LINE は送らない（ページの残りが変わるだけ）。請求は、その授業がチケットの 1 回の授業料になる
+  'schedule/lessons/ticket': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const l = await getLesson(c, b.id); sameVersion(l, b);
+    if (l.invoiceId) fail('invoiced', '請求に入った授業は変えられません。先に請求を取り消してください', 409);
+    if (b.use === false) { const next = await setLesson(c, l, { ticketId: '' }); await audit(c, 'lessonTicketOff', l.id, { ticketId: l.ticketId }); return { lesson: lessonView(next) }; }
+    if (!['held', 'proposed', 'decided', 'done'].includes(l.status) || l.voidedAt) fail('badStatus', 'お休み・キャンセルの授業にはチケットを使えません');
+    const p = pickTicket(await openTickets(c.db, l.studentId), await ticketUse(c.db, l.studentId, l.id), l);
+    if (!p.ticket) fail('ticket', p.why);
+    const next = await setLesson(c, l, { ticketId: p.ticket.id });
+    await audit(c, 'lessonTicketOn', l.id, { ticketId: p.ticket.id });
+    return { lesson: lessonView(next), ticket: { title: p.ticket.title, fee: Number(p.ticket.fee) } };
   },
   'schedule/lessons/done': async (c, b) => {
     const me = await requireStaff(c, b, 'manager', 'teacher');
