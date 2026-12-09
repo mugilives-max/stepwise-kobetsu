@@ -42,3 +42,17 @@ test('staff/employment.js: issuing an electronic contract says mail goes out', (
   const src = fs.readFileSync(path.join(__dirname, '..', 'staff/employment.js'), 'utf8');
   assert.match(src, /kind==='em-issue'\)\{if\(.*confirm\('[^']*メール/);
 });
+
+// まとめて日時を直す（2026-12-09）: 確認はブラウザの confirm ではなく、届け先と届く文を見せる確かめの画面。
+// 本当に保存して送る呼び出しは、その画面の「保存してメールを送る」を押したときの 1 か所だけ。ほかの呼び出しは下見（dryRun）
+test('staff/schedule.js: schedule/lessons/moveMany saves only from the screen that shows who gets what', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'staff/schedule.js'), 'utf8');
+  const calls = [...src.matchAll(/call\('schedule\/lessons\/moveMany', \{([^}]*)\}/g)];
+  assert.ok(calls.length >= 2, '呼び出しが見つかりません');
+  const real = calls.filter(m => !/dryRun: true/.test(m[1]));
+  assert.equal(real.length, 1, '下見でない呼び出しは 1 か所だけ');
+  assert.match(src.slice(real[0].index - 200, real[0].index), /a === 'sch-many-go' && sheet && sheet\.kind === 'moveMany'/);
+  assert.match(src, /保護者に届く\$\{via\} 1 通/, '確かめの画面に、届くものと数を書く');
+  assert.match(src, /esc\(p\.mail\.to\)[\s\S]{0,200}esc\(p\.mail\.subject\)[\s\S]{0,60}esc\(p\.mail\.body\)/, '届け先・件名・本文を見せる');
+  assert.match(src, /data-action="sch-many-go"[^>]*>\$\{p\.mail \? `保存して\$\{via\}を送る` : '保存する'\}/, '届くときは、ボタンに送ると書く');
+});

@@ -468,3 +468,41 @@ test('admin ops for the conversation AI (2026-11-27): decide with an agreement r
   for (const route of ['mcp/lessons/decide', 'mcp/students/scheduleNote', 'mcp/meetings/create'])
     assert.equal((await h.call(route, { clerkKey: 'k'.repeat(40), studentId: a.id, dryRun: true })).ok, false, route);
 });
+
+// まとめて日時を変える（2026-12-09 本人。同じ生徒の同じ日の 2 コマを動かすと、同じ保護者にお知らせが 2 通届いた）
+test('rescheduleMany: confirmed lessons of one family move together with one notice; the dry run shows the recipient and that same text, and the single-lesson rules still hold', async () => {
+  const { h, a, b, wok, w, familyMails } = await world();
+  const s = await wok('mcp/lessons/save', { requestId: 'req-many-0001', items: [item('a1', a.id, '2026-10-21', '18:00'), item('a2', a.id, '2026-10-21', '19:30', { subject: '数学' }), item('a3', a.id, '2026-10-28', '18:00'), item('b1', b.id, '2026-10-21', '18:00')] });
+  const [a1, a2, a3, b1] = s.items.map(i => i.lessonId);
+  const ver = async id => (await wok('mcp/lessons/get', { lessonIds: [id] })).lessons[0].version;
+  const items = async (...xs) => Promise.all(xs.map(async ([lessonId, date, start]) => ({ lessonId, version: await ver(lessonId), date, ...(start ? { start } : {}) })));
+  // 下書きだけなら、confirm なしで黙って動く
+  const quiet = await wok('mcp/lessons/rescheduleMany', { requestId: 'req-many-0002', items: await items([a3, '2026-10-29']) });
+  assert.deepEqual([quiet.mails.length, quiet.lessons[0].date], [0, '2026-10-29']);
+  h.db2._sqlite.prepare("update lessons set status = 'decided' where id in (?, ?, ?)").run(a1, a2, b1);
+  const move = await items([a1, '2026-10-23'], [a2, '2026-10-23']);
+  const dry = await wok('mcp/lessons/rescheduleMany', { items: move, dryRun: true });
+  assert.deepEqual([dry.effects.mails, dry.effects.via, dry.effects.to, dry.effects.cancelFee, dry.effects.calendar], [1, 'mail', 'ao***@example.invalid', 'none', 2]);
+  assert.equal(dry.effects.mail.subject, '【ステップワイズ】授業の日時を変更しました');
+  assert.equal(dry.effects.mail.body, '【テスト】青木 一郎さんの授業 2件の日時を変更しました。\n\n英語\n変更前: 2026-10-21 18:00（90分）\n変更後: 2026-10-23 18:00（90分）\n\n数学\n変更前: 2026-10-21 19:30（90分）\n変更後: 2026-10-23 19:30（90分）\n');
+  assert.match(dry.note, /お知らせが 1 通/);
+  assert.equal((await w('mcp/lessons/rescheduleMany', { requestId: 'req-many-0003', items: move })).error.code, 'needConfirm');
+  assert.equal((await w('mcp/lessons/rescheduleMany', { items: await items([a1, '2026-10-23'], [b1, '2026-10-23']), dryRun: true })).error.code, 'otherFamily', '別の家族の授業は一緒にしない');
+  assert.equal((await w('mcp/lessons/rescheduleMany', { items: await items([a1, '2026-10-01'], [a2, '2026-10-23']), dryRun: true })).error.code, 'past');
+  assert.equal(familyMails('aoki@example.invalid').length, 0);
+  const moved = await wok('mcp/lessons/rescheduleMany', { requestId: 'req-many-0004', items: move, confirm: dry.confirm });
+  assert.deepEqual([moved.lessons.map(l => l.date), moved.mails.length, moved.mails[0].lessonIds.slice().sort()], [['2026-10-23', '2026-10-23'], 1, [a1, a2].sort()]);
+  const sent = familyMails('aoki@example.invalid');
+  assert.equal(sent.length, 1, '2 コマ動かしても、保護者へのお知らせは 1 通');
+  assert.ok(sent[0].body.startsWith(dry.effects.mail.body), '見せた本文がそのまま届く');
+  // 同じ requestId のやり直しは、もう一度動かさない・送らない
+  assert.equal((await wok('mcp/lessons/rescheduleMany', { requestId: 'req-many-0004', items: move, confirm: dry.confirm })).repeated, true);
+  assert.equal(familyMails('aoki@example.invalid').length, 1);
+  // お知らせの履歴は授業ごとに残り、同じ 1 通を指す
+  const got = (await wok('mcp/lessons/get', { lessonIds: [a1, a2] })).lessons;
+  assert.deepEqual(got.map(l => l.notices.map(n => n.action)), [['reschedule'], ['reschedule']]);
+  assert.equal((await wok('mcp/requests/get', { requestId: 'req-many-0004' })).mailsNow.length, 1);
+  // 前日23時を過ぎた確定の授業が入っていたら、1 件のときと同じく断る（取消料の判断は管理画面）
+  h.db2._sqlite.prepare("update lessons set date = '2026-10-02' where id = ?").run(a1);
+  assert.equal((await w('mcp/lessons/rescheduleMany', { items: await items([a1, '2026-10-24'], [a2, '2026-10-24']), dryRun: true })).error.code, 'late');
+});

@@ -7,6 +7,7 @@
 //  4. mcp/notices/preview  … 選んだ授業 ID だけについて、生徒・宛先（伏せ字）・メールの数・状態の変わり方を見せ、確認値（confirm）を返す
 //  5. mcp/notices/send     … 確認値が今の状態と合うときだけ、選んだ授業だけを送る。体験生の授業はメールなしで決定（カレンダー）
 //  6. mcp/lessons/reschedule … 日程の変更。未送信なら黙って直す。送ったあとの授業は、お知らせ・カレンダーをプレビューして確認値が合うときだけ
+//  6b. mcp/lessons/rescheduleMany … 同じ家族の授業の日時をまとめて変える。確定した授業のお知らせは家族に 1 通（動かした授業を全部並べる）。dryRun で届け先と本文
 //  7. mcp/trials/create    … 体験生の登録。専用リンク（生徒ページへの永続アクセス）は作らない（off. の鍵。管理画面で作り直すまで使えない）
 //  8. mcp/requests/get     … requestId の結果と、送ったメールの今の状態
 //  9. mcp/events/add      … 生徒のテスト・行事・授業ができない日を登録する（メール・カレンダーは 0）。同じ日の同じ予定があれば止める
@@ -32,7 +33,7 @@ import { fail, audit, newId, iso, sha256Hex, selectIn, CONTRACTOR } from './util
 import { requireStaff } from './staff.mjs';
 import { recordEffects } from './effects.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
-import { assertFirmPairs, scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, voidCheck, voidCalendar, askText, FAMILY_URL, overPlanWarnings, MOVED_SUBJECT, movedText, isCalMarker } from './schedule.mjs';
+import { assertFirmPairs, scheduleRoutes, pickedLessons, eventInput, addEvent, checkConflicts, lessonFields, lessonView, familyNotice, notifySchedule, calendarEffect, confirmByFor, todayJst, freeDeadline, stageOf, voidCheck, voidCalendar, askText, FAMILY_URL, overPlanWarnings, MOVED_SUBJECT, movedText, isCalMarker, MOVE_MANY_MAX } from './schedule.mjs';
 import { gradesRoutes, scoreFields } from './grades.mjs';
 import { extrasFor } from './plan-extra.mjs';
 import { studentHubRoutes } from './student-hub.mjs';
@@ -392,6 +393,60 @@ export const mcpWriteRoutes = {
     const ids = await takeMails(c);
     if (ids.length) await c.db.prepare('insert into lessonNotices (id, requestId, lessonId, studentId, action, effectId, toMasked, createdAt) values (?, ?, ?, ?, ?, ?, ?, ?)').bind(newId('ln'), b.requestId, l.id, l.studentId, 'reschedule', ids[0], maskEmail(s.familyEmail), iso(c.now)).run();
     const result = { requestId: b.requestId, lesson: r.lesson, mails: ids.map(id => ({ effectId: id, to: maskEmail(s.familyEmail), status: 'queued' })), calendar };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
+  // 同じ家族の授業の日時をまとめて変える（2026-12-09 本人。1 コマごとに 1 通届いていたお知らせを、同じ操作の分は 1 通に）。
+  // 変えるのは日付・開始・長さだけ（科目・担当などは reschedule で 1 件ずつ）。授業ごとの決まりは reschedule と同じ:
+  // 前日23時を過ぎた確定の授業は断る（取消料の判断は管理画面）・過去の日付にしない・実施済みは扱わない。取消料は付かない
+  'mcp/lessons/rescheduleMany': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const raw = Array.isArray(b.items) ? b.items : [];
+    if (!raw.length) fail('needItems', 'items に、動かす授業（lessonId・version・date・start）を入れてください');
+    if (raw.length > MOVE_MANY_MAX) fail('tooMany', `一度に動かせるのは${MOVE_MANY_MAX}件までです`);
+    // 同じ requestId・同じ内容のやり直しは、済んだ結果を返す（動かしたあとは版が進んでいるので、版の確かめより先に見る）
+    const asked = { items: raw.map(x => ({ lessonId: String(x && x.lessonId || ''), version: Number(x && x.version), date: String(x && x.date || ''), start: String(x && x.start || ''), minutes: Number(x && x.minutes || 0) })) };
+    if (b.dryRun !== true && b.requestId) {
+      const was = await c.db.prepare("select * from mcpRequests where requestId = ? and kind = 'rescheduleMany' and status = 'done'").bind(String(b.requestId)).first();
+      if (was && was.inputHash === hash(asked)) return { ...parse(was.result), repeated: true };
+    }
+    const items = [], kids = {};
+    let anySent = false;
+    for (const x of raw) {
+      const l = await c.db.prepare('select * from lessons where id = ?').bind(String(x && x.lessonId || '')).first();
+      if (!l) fail('notFound', '授業が見つかりません', 404);
+      if (Number(x.version) !== Number(l.version)) fail('conflict', 'ほかの操作で変わりました。lessons/get で読み直してください', 409);
+      if (!['held', 'proposed', 'decided'].includes(l.status)) fail('badStatus', l.status === 'done' ? '実施済みの授業は、まとめて動かせません（reschedule で 1 件ずつ）' : 'この授業は日程を変えられません');
+      const s = kids[l.studentId] || (kids[l.studentId] = await studentWithFamily(c, l.studentId)); checkScope(c, s);
+      const n = lessonFields({ date: x.date, start: x.start, minutes: x.minutes }, l);
+      const moved = n.date !== l.date || n.start !== l.start || n.minutes !== l.minutes;
+      if (moved && l.status === 'decided' && c.now > freeDeadline(l.date)) fail('late', '前日23時を過ぎた決定の授業の変更は、取消料の判断が要るので管理画面でしてください', 409);
+      if (n.date < todayJst(c.now)) fail('past', '過去の日付にはできません');
+      if (l.status !== 'held') anySent = true;
+      items.push({ id: l.id, version: l.version, date: n.date, start: n.start, minutes: n.minutes });
+    }
+    // 重なり・同じ家族か・届け先と本文は、管理画面のまとめて直すと同じ道で確かめる（何も書かない）
+    const plan = await scheduleRoutes['schedule/lessons/moveMany'](c, { items, force: b.force === true, dryRun: true });
+    // テスト用の家族・生徒には届かない（reschedule と同じ数え方）
+    const toldKids = plan.mail ? plan.mail.lessonIds.map(id => kids[plan.lessons.find(l => l.id === id).studentId]) : [];
+    const willSend = !!plan.mail && !toldKids.some(s => s.familyTestOnly || s.testOnly);
+    const preview = { lessons: plan.lessons.map(l => ({ lessonId: l.id, student: l.student, subject: l.subject, before: l.before, after: l.after, stage: l.stage, becomes: l.becomes })),
+      effects: { mails: willSend ? 1 : 0, via: willSend ? plan.mail.channel : '', to: willSend ? (plan.mail.channel === 'line' ? plan.mail.to : maskEmail(plan.mail.to)) : '',
+        mail: willSend ? { subject: plan.mail.subject, body: plan.mail.body, lessonIds: plan.mail.lessonIds } : null, calendar: plan.calendar, cancelFee: 'none' } };
+    const confirm = hash({ ...preview, versions: items.map(i => i.version) }).slice(0, 32);
+    if (b.dryRun === true) return { dryRun: true, ...preview, confirm, note: !anySent ? '下書き（未送信）の授業だけなので、メールもカレンダーも動きません'
+      : willSend ? `確定した授業 ${plan.mail.lessonIds.length}件の日時が変わるので、保護者にお知らせが 1 通（${plan.mail.channel === 'line' ? '公式 LINE' : 'メール'}）届き、カレンダーも動きます。届く文を本人に見せて確かめてから、confirm を付けて実行してください`
+      : plan.noContact ? '確定した授業の日時が変わりますが、保護者の連絡先がないのでお知らせは届きません。カレンダーは動きます。confirm を付けて実行してください'
+      : 'メールは送りません（確定した授業の日時が変わるときだけ届きます。確認待ちは日時を変えると調整中に戻ります）。confirm を付けて実行してください' };
+    if (anySent && String(b.confirm || '') !== confirm) fail('needConfirm', '送ったあとの授業の変更は、先に dryRun で確かめ、その confirm を付けて実行してください（何も変えていません）', 409);
+    const req = await beginRequest(c, b.requestId, 'rescheduleMany', asked);
+    if (req.status === 'done') return { ...parse(req.result), repeated: true };
+    const r = await scheduleRoutes['schedule/lessons/moveMany'](c, { items, force: b.force === true });
+    const ids = await takeMails(c), to = preview.effects.to;
+    if (ids.length && r.toldLessonIds.length) await c.db.batch(r.toldLessonIds.map(id => c.db.prepare('insert into lessonNotices (id, requestId, lessonId, studentId, action, effectId, toMasked, createdAt) values (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(newId('ln'), b.requestId, id, r.lessons.find(l => l.id === id).studentId, 'reschedule', ids[0], to, iso(c.now))));
+    const result = { requestId: b.requestId, lessons: r.lessons, mails: ids.map(id => ({ effectId: id, to, status: 'queued', lessonIds: r.toldLessonIds })), calendar: plan.calendar, ...(r.stopped ? { stopped: r.stopped, note: '途中で止まりました（ほかの操作と重なった）。lessons に入っている授業だけが変わっています。残りは読み直してからやり直してください' } : {}) };
     await finishRequest(c, b.requestId, 'done', result);
     return result;
   },
@@ -769,7 +824,7 @@ export const mcpWriteRoutes = {
       out.savedItems = items.map(i => ({ key: i.itemKey, lessonId: i.lessonId }));
       out.lessons = await readLessons(c, items.map(i => i.lessonId));
     }
-    if (row.kind === 'notice' || row.kind === 'reschedule') out.mailsNow = await mailStatus(c, ((result.mails || []).map(m => m.effectId)));
+    if (['notice', 'reschedule', 'rescheduleMany'].includes(row.kind)) out.mailsNow = await mailStatus(c, ((result.mails || []).map(m => m.effectId)));
     return out;
   },
 };

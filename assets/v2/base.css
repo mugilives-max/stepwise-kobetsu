@@ -1530,3 +1530,13 @@ body .ref-card h2 { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: v
 .ln-head .d.ln-ref { color: var(--ha-ai, #1f2f57); font-weight: 700; }
 .ref-terms { margin: 0 0 4px; padding: 12px 14px 12px 32px; font-size: 14px; }
 .ref-terms li + li { margin-top: 4px; }
+
+/* まとめて日時を直す（スタッフの予定。2026-12-09）: 授業を直す欄の「同じ日の授業も一緒に動かす」と、保存の前の確かめ */
+.move-with { border: 1px solid var(--line); border-radius: 10px; padding: 2px 12px 8px; margin: 0; display: grid; gap: 6px; min-width: 0; }
+.move-with legend { font-size: 13px; font-weight: 600; padding: 0 4px; color: var(--ink); }
+.move-with label { display: flex; gap: 8px; align-items: center; font-weight: 400; font-size: 15px; color: var(--ink); margin: 0; }
+.move-with input { width: auto; flex: none; }
+.move-many .move-when { font-size: 15px; margin-top: 2px; }
+.move-many .move-when span, .move-many .move-when b { white-space: nowrap; } /* スマホ幅では「前 →」と「後」の間で折る（時刻の途中で折らない） */
+.mail-preview h3 { margin: 0 0 2px; font-size: 15px; }
+.mail-preview .req-note { margin: 6px 0 0; border-left-color: var(--line); overflow-wrap: anywhere; }

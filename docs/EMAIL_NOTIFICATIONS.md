@@ -45,7 +45,7 @@
 | （月）受講計画書の確認のお願い（再案内） | `billing/plans/remind` | ROUTES | 同じ家族に 1 日 1 回まで |
 | 受講計画書の控え | 承認したとき：保護者ページ `family/plans/decideMany`（月の分をまとめて。生徒・期間ごとに 1 通）・`family/plans/decide`、教室が記録 `billing/plans/consent`、MCP `mcp/plans/consent`（`billing/plans/consentGroup` を通る） | ROUTES（consent）／MCP の dry_run | 承認だけ。見送りでは送らない |
 | 授業の日程の承認のお願い | 確認待ちにする `schedule/lessons/ask`、作るときに確認をお願いする `schedule/lessons/create`、案内のやり直し `schedule/lessons/renotify`、MCP `mcp/notices/send`（`notifySchedule`） | ROUTES／MCP の `mcp/notices/preview` の confirm | 生徒ごとに 1 通。下書き・調整中のまま見せるとき、作ってすぐ確定するときは送らない。やり直しは連絡方法が「メール」のときだけ。体験生は確定するだけで送らない |
-| 授業の日時を変更しました | 授業を直す `schedule/lessons/update`、MCP `mcp/lessons/reschedule` | ROUTES／MCP の dry_run | 確定した授業の日時・長さが変わったときだけ。調整中・確認待ち・実施済みの直しでは送らない |
+| 授業の日時を変更しました | 授業を直す `schedule/lessons/update`、まとめて直す `schedule/lessons/moveMany`、MCP `mcp/lessons/reschedule`・`mcp/lessons/rescheduleMany` | ROUTES（まとめては確かめの画面）／MCP の dry_run | 確定した授業の日時・長さが変わったときだけ。調整中・確認待ち・実施済みの直しでは送らない。まとめて直したときは、同じ家族の分を 1 通に並べる（`movedManyText`。2026-12-09 本人。1 件ずつ直すと 1 件ごとに 1 通） |
 | 授業を代わりの日時に行いました | 振替の記録 `schedule/lessons/swap` | ROUTES | 確定した授業だけ |
 | 授業をキャンセルしました | `schedule/lessons/cancel` | ROUTES | 確定した授業（請求・給与の前の実施済みも）。お休み `schedule/lessons/rest` では送らない |
 | 退塾の手続きをしました | `admin/withdrawal/save`（`withdrawal.mjs`） | ROUTES | 生徒ごとに 1 通。やめた授業に調整中は書かない |
