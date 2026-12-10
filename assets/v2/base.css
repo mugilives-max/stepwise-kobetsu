@@ -815,6 +815,9 @@ body.doc-open { overflow: hidden; }
 .trial-new form { margin-top: 6px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 form[data-form=sch-create] .trial-hint { display: none; margin: -4px 0 0; }
 form[data-form=sch-create]:has(select[name=studentId] option[data-trial]:checked) .trial-hint { display: block; }
+/* チケットを使う（期限内のチケットがある生徒を選んだときだけ） */
+form[data-form=sch-create] .ticket-pick { display: none; }
+form[data-form=sch-create]:has(select[name=studentId] option[data-ticket]:checked) .ticket-pick { display: block; }
 
 /* 授業計画のまとめ（assets/v2/plan-view.js。管理画面の一覧・計画全体のプレビュー・保護者画面） */
 .pl-set { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: var(--white); }

@@ -1,6 +1,7 @@
 import { automaticDeadline } from '/assets/v2/notice-view.js?v=20261027-principles';
 import { safeFamilyTarget, targetParts, targetPurpose, familyTarget } from '/assets/v2/family-target.js?v=20261206-referral8';
 import { referral, referralBanner, referralRow, referralPage, referralClick, resetReferral } from '/assets/v2/referral.js?v=20261206-referral8';
+import { tickets, ticketsBlock, resetTickets } from '/assets/v2/tickets.js?v=20261209-tickets2';
 import { openAgreementDocument } from '/assets/v2/agreement-document.js?v=20261130-docicon';
 import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enrollClick, enrollInput, enrollChange, resetEnroll } from '/family/enroll.js?v=20261130-docicon';
 // 保護者の画面（作り直し v2）。入口は ホーム・予定・学習・お支払い（docs/UX_STRUCTURE.md 4）。子どもが2人以上なら上で切り替える。
@@ -178,6 +179,8 @@ function homePage() {
   h += todo.length ? '<div class="group">' + todo.map(([href, ic, color, label, note, n]) => `<a class="todo-row" href="${href}">${ibox(ic, color, label)}<span class="v"><span class="lbl">${esc(label)}${note ? `（${esc(note)}）` : ''}</span></span><span class="cnt">${n}</span><span class="go">›</span></a>`).join('') + '</div>' : '<p class="muted small">対応が必要なことはありません。</p>';
   const tests = sched.events.filter(e => e.kind === 'test' && e.dateTo >= sched.today).slice(0, 2);
   if (tests.length) h += secTitle('テスト') + eventRows(tests, { names: multiKids() ? names() : {}, today: sched.today });
+  // チケット（残りと期限。あるときだけ。assets/v2/tickets.js）
+  { const tk = ticketsBlock(esc, tickets(() => call('family/tickets', {}, store.get()), render), { names: multiKids(), given }); if (tk) h += secTitle('チケット') + tk; }
   // 授業記録と宿題（2026-10-27 本人「新しい授業の記録ってのは要らない…宿題は…下の方に移動して、「授業記録」というのと並べて」）
   const hw = learning.homework.filter(w => w.status === 'open');
   h += `<div class="home-links"><a class="todo-row" href="#learning">${ibox('book', '#2f6fd6', '授業記録')}<span class="v"><span class="lbl">授業記録</span></span><span></span><span class="go">›</span></a>`
@@ -439,7 +442,7 @@ function render() {
   if (box && notice && notice.k === 'error') box.querySelector('.bsheet-body').insertAdjacentHTML('afterbegin', noticeHtml()); // 下から出る画面の中でも見えるように
 }
 function signedIn(r) {
-  store.set(r.auth); me = r.me; resetEnroll(); resetReferral(); sched = null; calData = {}; cal = null; learning = null; money = null; contracts = null; line = lineCode = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; grades = null; say('');
+  store.set(r.auth); me = r.me; resetEnroll(); resetReferral(); resetTickets(); sched = null; calData = {}; cal = null; learning = null; money = null; contracts = null; line = lineCode = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; grades = null; say('');
   // 規約のページ（/terms/…。ログインしている人だけが開ける。cf/site/terms-gate.mjs）から来たときは、その規約へ戻す
   let doc = ''; try { doc = sessionStorage.getItem('sw_terms_next') || ''; sessionStorage.removeItem('sw_terms_next'); } catch {}
   if (/^\/terms\/[\w./-]*$/.test(doc) && !doc.includes('..') && !pendingLink()) { location.href = doc; return; }

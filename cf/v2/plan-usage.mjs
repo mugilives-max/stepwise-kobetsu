@@ -41,7 +41,7 @@ export async function studentUsage(c, s, month, today) {
   const from = month + '-01', to = monthEnd(month), curMonth = today.slice(0, 7);
   const lines = (await c.db.prepare("select * from planLines where studentId = ? and status <> 'declined' and startDate <= ? and endDate >= ? order by startDate, id").bind(s.id, to, from).all()).results;
   // 体験と「請求しない」の授業は数えない（請求に入らないため）。お休み・キャンセルも数えない
-  const lessons = (await c.db.prepare("select * from lessons where studentId = ? and date between ? and ? and status in ('held', 'proposed', 'decided', 'done') and kind <> '体験' and noCharge = 0 order by date, start").bind(s.id, from, to).all()).results;
+  const lessons = (await c.db.prepare("select * from lessons where studentId = ? and date between ? and ? and status in ('held', 'proposed', 'decided', 'done') and kind <> '体験' and noCharge = 0 and ticketId = '' order by date, start").bind(s.id, from, to).all()).results;
   const rows = new Map();
   const row = (subject, kind) => {
     const k = keyOf(subject, kind);

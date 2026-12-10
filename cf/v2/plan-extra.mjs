@@ -11,10 +11,10 @@ import { agreedSpecialFor } from './specials.mjs';
 // すでに決まっている授業を先に数え、lessons どうしも日付順に数える。{ [lessonId]: { pending } | { parent, fee } | { fee, conditionId, specialId } | { noFee } }
 // inPeriod: その日を含む受講計画（下書き・承認待ち・承認済み）がある（受講計画を超えるかの確認は、計画のある期間だけ。計画がなければ超えるものがない）
 export async function extrasFor(db, studentId, lessons) {
-  const out = {}, list = lessons.filter(l => l.kind !== '体験');
+  const out = {}, list = lessons.filter(l => l.kind !== '体験' && !l.ticketId); // チケットを使う授業は受講計画書の外でも、授業料はチケットで決まる
   if (!list.length) return out;
   const sb = await studentBilling(db, studentId), ids = new Set(list.map(l => l.id));
-  const { line } = assignLines(sb.lines, sb.lessons.filter(l => !ids.has(l.id)).concat(list.map(l => ({ ...l, status: 'decided' }))), sb.invoicedLine);
+  const { line } = assignLines(sb.lines, sb.plain.filter(l => !ids.has(l.id)).concat(list.map(l => ({ ...l, status: 'decided' }))), sb.invoicedLine);
   let student = null;
   for (const l of list) {
     if (line[l.id]) continue;

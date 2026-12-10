@@ -49,7 +49,11 @@ export async function studentBilling(db, studentId, { ignoreInvoiceId = '' } = {
   const items = (await db.prepare("select i.lessonId, i.planLineId, i.invoiceId from invoiceItems i join invoices v on v.id = i.invoiceId where i.studentId = ? and i.kind = 'lesson' and v.status <> 'void'").bind(studentId).all()).results;
   const invoicedLine = {};
   for (const it of items) if (it.invoiceId !== ignoreInvoiceId && it.lessonId) invoicedLine[it.lessonId] = it.planLineId;
-  return { lines, lessons, invoicedLine, ...assignLines(lines, lessons, invoicedLine) };
+  // チケットを使う授業（0061_tickets.sql）は受講計画書の回数に数えず、請求はチケットの 1 回の授業料（billing.mjs の monthPreview）。plain はチケットを使わない授業
+  const tks = new Map((await db.prepare("select * from tickets where studentId = ? and status = 'open'").bind(studentId).all()).results.map(t => [t.id, t]));
+  const ticketOf = l => (l && l.ticketId && tks.get(l.ticketId)) || null;
+  const plain = lessons.filter(l => !ticketOf(l));
+  return { lines, lessons, plain, ticketOf, invoicedLine, ...assignLines(lines, plain, invoicedLine) };
 }
 
 // 計画がまだ承認されていない授業の見込みの料金: 承認待ちの行 → 生徒の基本単価
@@ -60,6 +64,7 @@ export function estimateFor(lines, student, lesson) {
 
 // その授業の1回の授業料（予定の長さで。承認済みの計画 → 承認待ちの計画 → 生徒の基本単価）
 export async function lessonFee(db, lesson) {
+  if (lesson.ticketId) { const t = await db.prepare("select fee from tickets where id = ? and status = 'open'").bind(lesson.ticketId).first(); if (t) return Number(t.fee); } // チケットを使う授業は、チケットの 1 回の授業料
   const lines = (await db.prepare("select * from planLines where studentId = ? and status in ('approved', 'proposed')").bind(lesson.studentId).all()).results;
   const s = await db.prepare('select baseRate30, baseFee90 from students where id = ?').bind(lesson.studentId).first();
   return estimateFor(lines.sort((a, b) => (a.status === 'approved' ? 0 : 1) - (b.status === 'approved' ? 0 : 1)), s || {}, { ...lesson, lostMinutes: 0 });

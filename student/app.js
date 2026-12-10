@@ -9,6 +9,7 @@ import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261204-mee
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261130-calign';
 import { referral, referralBanner, referralRow, referralPage, referralClick } from '/assets/v2/referral.js?v=20261206-referral8';
+import { tickets, ticketsBlock } from '/assets/v2/tickets.js?v=20261209-tickets2';
 import { EVENT_KIND } from '/assets/v2/schedule-view.js?v=20261130-latelabel';
 import { lessonRows, dayRows, meetingSheet, meetingChip, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261204-meetings';
 
@@ -48,6 +49,7 @@ const ICON = {
 const TABS = [['home', 'ホーム'], ['schedule', '予定'], ['learning', '学習']];
 const TITLE = { home: '', schedule: '予定', learning: '学習', referral: 'ご紹介' };
 const loadReferral = () => referral(() => call('student/referral', { k }), render); // 紹介制度（assets/v2/referral.js）
+const loadTickets = () => tickets(() => call('student/tickets', { k }), render); // チケット（assets/v2/tickets.js）
 const loadingHtml = '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
 const secTitle = (t, extra = '') => `<div class="sec-title">${t}${extra}</div>`;
 function needLearning() { if (!learning) { learning = { loading: true }; call('student/learning', { k }).then(r => { learning = r.ok ? r : { records: [], homework: [] }; if (!r.ok) say(r.error.message, 'error'); render(); }); } return learning.loading; }
@@ -128,6 +130,7 @@ function render() {
     else h += homeworkRows(learning.homework.filter(w => w.status !== 'confirmed'));
     const test = sched.events.filter(e => e.kind === 'test' && e.dateTo >= sched.today)[0];
     if (test) h += secTitle('次のテスト') + `<div class="group"><div class="evrow"><span class="t">${md(test.date)}</span><span class="b"><span class="nm">${esc(test.title || 'テスト')}</span><small>${esc(daysText(test.date, sched.today) || '今日')}</small></span><span></span></div></div>`;
+    { const tk = ticketsBlock(esc, loadTickets(), { fee: false }); if (tk) h += secTitle('チケット') + tk; } // チケット（残りと期限。あるときだけ）
     h += referralRow(ref);
   }
   keepSheet(app, () => { app.innerHTML = h + sheetHtml(); });
