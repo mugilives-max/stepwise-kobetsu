@@ -278,6 +278,9 @@ section{scroll-margin-top:72px}
 .column-text{margin-top:clamp(18px,3vw,26px);max-width:44rem}
 #column .statement .sp{display:none}
 @media (max-width:600px){#column .statement .sp{display:inline}}
+.mid-head{margin-top:clamp(44px,7vw,72px);font-size:clamp(1.3rem,3.2vw,1.6rem);display:flex;align-items:center;gap:.6em}
+.mid-head::before{content:"";width:1.6em;height:4px;border-radius:2px;background:var(--yellow)}
+.mid-head+.sec-body{margin-top:clamp(18px,3vw,28px)}
 .rows{border-top:2px solid var(--navy)}
 .rows>div{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:16px;padding:16px 0;border-bottom:1px solid var(--line);align-items:baseline}
 .rows dt{font-size:.9rem;font-weight:700;color:var(--ink-2)}
@@ -673,12 +676,7 @@ html.swl-lock{overflow:hidden}
         </ul>
         </div>
       </div>
-    </div>
-  </section>
-
-  <section class="sec" id="reason" aria-labelledby="h-reason">
-    <div class="wrap">
-      <h2 id="h-reason" class="sec-title">理由</h2>
+      <h3 class="sub mid-head" id="reason">理由</h3>
       <div class="concept-top sec-body">
         <div class="concept-text">
           <p>多くの場合、前の学年のどこかで理解が抜けたまま、その上に新しい単元を積んでいます。</p>
@@ -692,7 +690,7 @@ html.swl-lock{overflow:hidden}
     </div>
   </section>
 
-  <section class="sec paper" id="concept" aria-labelledby="h-concept">
+  <section class="sec" id="concept" aria-labelledby="h-concept">
     <div class="wrap">
       <h2 id="h-concept" class="sec-title">教え方</h2>
       <div class="with-photo sec-body">
@@ -710,10 +708,24 @@ html.swl-lock{overflow:hidden}
         <div class="shift-row" role="row" style="--c:var(--s3)"><b role="rowheader">数学</b><span role="cell">問題ごとに、解き方を覚える</span><strong role="cell">図の見方が分かれば、自分で解ける</strong></div>
         <div class="shift-row" role="row" style="--c:var(--s4)"><b role="rowheader">社会</b><span role="cell">年号と出来事を、1つずつ覚える</span><strong role="cell">「なぜ」でつながり、流れで思い出せる</strong></div>
       </div>
+      <h3 class="sub mid-head" id="strong">得意科目へ</h3>
+      <div class="concept-text">
+        <p>大事な所が分かると、その科目は「覚える科目」から「分かる科目」に変わります。自分で解けると、勉強は面白くなります。分かる科目は、得意科目になっていきます。</p>
+      </div>
+      <div class="pair">
+        <div style="--c:var(--s1)">
+          <h3 class="sub">どこからでも</h3>
+          <p>中学3年でも、必要なら小学校の計算から始めます。どの学年の、どの単元からでも戻れます。</p>
+        </div>
+        <div style="--c:var(--s4)">
+          <h3 class="sub">どこまでも</h3>
+          <p>高校の数学・物理・化学まで、同じ教え方で続けられます。中学で作った土台の上に、高校の内容を足していきます。</p>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section class="sec" id="lesson" aria-labelledby="h-lesson">
+  <section class="sec paper" id="lesson" aria-labelledby="h-lesson">
     <div class="wrap">
       <h2 id="h-lesson" class="sec-title">授業の進め方</h2>
       <ol class="stairs sec-body" aria-label="授業の流れ">
@@ -737,28 +749,6 @@ html.swl-lock{overflow:hidden}
       <div class="exam">
         <h3 class="sub">定期テスト</h3>
         <p>定期テストの対策も行います。範囲の中の大事な所を先に押さえてから、問題演習に進みます。</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec paper" id="strong" aria-labelledby="h-strong">
-    <div class="wrap">
-      <h2 id="h-strong" class="sec-title">得意科目へ</h2>
-      <div class="with-photo flip sec-body">
-        <img class="photo fade" src="media/photo-goal-800.webp" srcset="media/photo-goal-800.webp 800w, media/photo-goal-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="533" alt="" loading="lazy" decoding="async">
-        <div class="concept-text">
-        <p>大事な所が分かると、その科目は「覚える科目」から「分かる科目」に変わります。自分で解けると、勉強は面白くなります。分かる科目は、得意科目になっていきます。</p>
-        </div>
-      </div>
-      <div class="pair">
-        <div style="--c:var(--s1)">
-          <h3 class="sub">どこからでも</h3>
-          <p>中学3年でも、必要なら小学校の計算から始めます。どの学年の、どの単元からでも戻れます。</p>
-        </div>
-        <div style="--c:var(--s4)">
-          <h3 class="sub">どこまでも</h3>
-          <p>高校の数学・物理・化学まで、同じ教え方で続けられます。中学で作った土台の上に、高校の内容を足していきます。</p>
-        </div>
       </div>
     </div>
   </section>
