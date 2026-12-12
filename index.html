@@ -273,6 +273,9 @@ section{scroll-margin-top:72px}
 .price-note{margin-top:18px;color:var(--ink-2);line-height:1.9}
 .price-rows{margin-top:clamp(28px,4.5vw,44px)}
 .price-cta{margin-top:clamp(24px,4vw,36px);text-align:center}
+.column-text{margin-top:clamp(18px,3vw,26px);max-width:44rem}
+#column .statement .sp{display:none}
+@media (max-width:600px){#column .statement .sp{display:inline}}
 .rows{border-top:2px solid var(--navy)}
 .rows>div{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:16px;padding:16px 0;border-bottom:1px solid var(--line);align-items:baseline}
 .rows dt{font-size:.9rem;font-weight:700;color:var(--ink-2)}
@@ -774,7 +777,30 @@ html.swl-lock{overflow:hidden}
     </div>
   </section>
 
-  <section class="sec" id="profile" aria-labelledby="h-profile">
+  <section class="sec" id="column" aria-labelledby="h-column">
+    <div class="wrap">
+      <h2 id="h-column" class="sec-title">AI時代の学び</h2>
+      <p class="statement sec-body">AI時代を、<br class="sp">生き抜く力を。</p>
+      <div class="concept-text column-text">
+        <p>人がやってきたことを、AIが急速に代わりにやるようになってきました。</p>
+        <p>この時代に求められるのは、AIが出した答えの良し悪しを自分で判断し、その責任を自分で引き受けることです。そのためには、答えを見極めるための豊かで確かな知識の土台と、論理的・客観的に考え、批判的に確かめる力が欠かせません。</p>
+        <p>その土台がある人は、AIの答えの道筋を理解して、自分の判断の一部にできます。だから、AIのより良い使い道を考え、ものごとを効率よく進められるようになります。</p>
+        <p>ステップワイズは、AIがさらに発達していく社会でも、自分で考え、自分で判断できる力を育てることを目指しています。その力は、2つの軸からなります。</p>
+      </div>
+      <div class="pair">
+        <div style="--c:var(--s1)">
+          <h3 class="sub">筋道を立てて解く力</h3>
+          <p>基礎の知識をもとに論理的に考え、問題を解決する力です。</p>
+        </div>
+        <div style="--c:var(--s4)">
+          <h3 class="sub">構造を見抜く力</h3>
+          <p>知識の圧縮と展開を繰り返し、ものごとの構造を見抜く力です。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec paper" id="profile" aria-labelledby="h-profile">
     <div class="wrap">
       <h2 id="h-profile" class="sec-title">代表メッセージ</h2>
       <div class="message sec-body">
