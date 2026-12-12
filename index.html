@@ -257,6 +257,16 @@ img,video,svg{display:block;max-width:100%}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);margin-top:clamp(28px,4.5vw,44px)}
 .pair>div{border-top:6px solid var(--c);padding-top:18px;display:grid;gap:8px;align-content:start}
 .pair p{color:var(--ink-2)}
+.xcards{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.xcards>div{position:relative;display:flex;flex-direction:column;gap:12px;border:2px solid var(--navy-2);border-radius:14px;background:#fff;box-shadow:0 3px 0 rgba(22,35,63,.12);padding:18px 18px 20px}
+.xcards h3{align-self:flex-start;margin:0 0 2px -20px;background:var(--yellow);color:var(--navy);font-size:1.05rem;font-weight:800;line-height:1.5;padding:.2em 1.5em .2em 20px;clip-path:polygon(0 0,100% 0,calc(100% - .7em) 50%,100% 100%,0 100%)}
+.xcards p{margin:0;color:var(--ink-2)}
+.flow{list-style:none;margin:auto 0 0;padding:14px 0 0;border-top:1px solid var(--line);display:flex;align-items:flex-start;counter-reset:f}
+.flow li{counter-increment:f;flex:1 1 0;min-width:0;position:relative;display:grid;justify-items:center;gap:6px;text-align:center;font-size:.84rem;font-weight:700;line-height:1.4;color:var(--navy)}
+.flow li::before{content:counter(f);position:relative;z-index:1;width:26px;height:26px;border-radius:50%;background:var(--navy-2);color:#fff;font-size:.82rem;font-weight:800;display:grid;place-items:center}
+.flow li+li::after{content:"";position:absolute;top:12px;right:calc(50% + 17px);width:calc(100% - 34px);height:2px;background:var(--navy-2);opacity:.45}
+.flow li:last-child::before{background:var(--yellow);color:var(--navy)}
+@media (min-width:900px){.xcards{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}}
 .pair.trio{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,3vw,36px)}
 @media (max-width:860px){.pair.trio{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:860px){.worry,.pair{grid-template-columns:minmax(0,1fr)}}
@@ -778,17 +788,19 @@ html.swl-lock{overflow:hidden}
   <section class="sec paper" id="exam" aria-labelledby="h-exam">
     <div class="wrap">
       <h2 id="h-exam" class="sec-title">テストと受験</h2>
-      <div class="pair trio">
-        <div style="--c:var(--s1)">
-          <h3 class="sub">定期テスト</h3>
+      <div class="xcards sec-body">
+        <div>
+          <h3>定期テスト</h3>
           <p>定期テストの対策も行います。範囲の中の大事な所を先に押さえてから、問題演習に進みます。</p>
+          <ol class="flow" aria-label="定期テストの対策の順"><li>大事な所を<br>押さえる</li><li>問題演習</li></ol>
         </div>
-        <div style="--c:var(--s3)">
-          <h3 class="sub">高校受験</h3>
+        <div>
+          <h3>高校受験</h3>
           <p>分野ごとに大事な問題を解けるようにしてから、応用・発展の問題へ一段ずつ進みます。難しすぎて勉強が嫌になることを防ぐための順番です。土台ができたあとで、本番の形式の問題に取り組みます。</p>
+          <ol class="flow" aria-label="高校受験の対策の順"><li>分野ごとの<br>大事な問題</li><li>応用・発展</li><li>本番の形式</li></ol>
         </div>
-        <div style="--c:var(--s4)">
-          <h3 class="sub">目標</h3>
+        <div>
+          <h3>目標</h3>
           <p>進める速さも宿題の量も、一人ひとり違います。どこを目指すのか、なぜそこを目指したいのかを本人に確かめてから、進め方を決めます。</p>
         </div>
       </div>
