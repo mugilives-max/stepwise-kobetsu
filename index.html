@@ -257,6 +257,8 @@ img,video,svg{display:block;max-width:100%}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);margin-top:clamp(28px,4.5vw,44px)}
 .pair>div{border-top:6px solid var(--c);padding-top:18px;display:grid;gap:8px;align-content:start}
 .pair p{color:var(--ink-2)}
+.pair.trio{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,3vw,36px)}
+@media (max-width:860px){.pair.trio{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:860px){.worry,.pair{grid-template-columns:minmax(0,1fr)}}
 
 /* ---------- lesson: the flow of one lesson, as stairs ---------- */
@@ -268,6 +270,8 @@ img,video,svg{display:block;max-width:100%}
 .stair b{font-size:1.1rem;font-weight:900;line-height:1.5;text-wrap:balance}
 .stair p{font-size:.9rem;color:var(--ink-2);line-height:1.8}
 .form-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:clamp(32px,5vw,52px);border-top:2px solid var(--navy)}
+.form-list.two{grid-template-columns:auto auto;justify-content:start;column-gap:28px}
+.form-list.two div+div{border-top:0}
 .form-list div{padding:20px 24px 4px 0}
 .form-list div+div{padding-left:24px;border-left:1px solid var(--line)}
 .form-list dt{font-size:.82rem;font-weight:700;color:var(--ink-2)}
@@ -757,8 +761,44 @@ html.swl-lock{overflow:hidden}
         <div class="shift-row" role="row" style="--c:var(--s3)"><b role="rowheader">数学</b><span role="cell">問題ごとに、解き方を覚える</span><strong role="cell">図の見方が分かれば、自分で解ける</strong></div>
         <div class="shift-row" role="row" style="--c:var(--s4)"><b role="rowheader">社会</b><span role="cell">年号と出来事を、1つずつ覚える</span><strong role="cell">「なぜ」でつながり、流れで思い出せる</strong></div>
       </div>
-      <h3 class="sub mid-head" id="strong">得意科目へ</h3>
-      <div class="concept-text">
+      <h3 class="sub mid-head" id="lesson">授業の進め方</h3>
+      <ol class="stairs sec-body" aria-label="授業の流れ">
+        <li class="stair" style="--c:var(--s1);--k:0"><span class="no" aria-hidden="true">1</span><b>つまずきを探す</b><p>手が止まる場面や間違え方から、どこで理解が抜けたのかを見つけます。</p></li>
+        <li class="stair" style="--c:var(--s2);--k:1"><span class="no" aria-hidden="true">2</span><b>必要なら前の単元まで戻る</b><p>抜けた所が前の学年にあるときは、そこまで戻ります。</p></li>
+        <li class="stair" style="--c:var(--s3);--k:2"><span class="no" aria-hidden="true">3</span><b>大事な所を押さえる</b><p>その単元のいちばん大事な所を、「なぜそうなるのか」まで確かめます。</p></li>
+        <li class="stair" style="--c:var(--s4);--k:3"><span class="no" aria-hidden="true">4</span><b>自分で組み立てる</b><p>押さえた所から、典型的な問題を自分で解けるようにします。</p></li>
+      </ol>
+      <dl class="form-list two">
+        <div><dt>人数</dt><dd>講師1人に生徒2人まで</dd></div>
+        <div><dt>1回の授業</dt><dd><span class="num">90</span>分</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="sec paper" id="exam" aria-labelledby="h-exam">
+    <div class="wrap">
+      <h2 id="h-exam" class="sec-title">テストと受験</h2>
+      <div class="pair trio">
+        <div style="--c:var(--s1)">
+          <h3 class="sub">定期テスト</h3>
+          <p>定期テストの対策も行います。範囲の中の大事な所を先に押さえてから、問題演習に進みます。</p>
+        </div>
+        <div style="--c:var(--s3)">
+          <h3 class="sub">高校受験</h3>
+          <p>分野ごとに大事な問題を解けるようにしてから、応用・発展の問題へ一段ずつ進みます。難しすぎて勉強が嫌になることを防ぐための順番です。土台ができたあとで、本番の形式の問題に取り組みます。</p>
+        </div>
+        <div style="--c:var(--s4)">
+          <h3 class="sub">目標</h3>
+          <p>進める速さも宿題の量も、一人ひとり違います。どこを目指すのか、なぜそこを目指したいのかを本人に確かめてから、進め方を決めます。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="strong" aria-labelledby="h-strong">
+    <div class="wrap">
+      <h2 id="h-strong" class="sec-title">得意科目へ</h2>
+      <div class="concept-text sec-body">
         <p>大事な所が分かると、その科目は「覚える科目」から「分かる科目」に変わります。自分で解けると、勉強は面白くなります。分かる科目は、得意科目になっていきます。</p>
       </div>
       <div class="pair">
@@ -768,21 +808,9 @@ html.swl-lock{overflow:hidden}
         </div>
         <div style="--c:var(--s4)">
           <h3 class="sub">どこまでも</h3>
-          <p>高校の数学・物理・化学まで、同じ教え方で続けられます。中学で作った土台の上に、高校の内容を足していきます。</p>
+          <p>土台ができていれば、高校の数学・物理・化学も、その上に足していけます。</p>
         </div>
       </div>
-    </div>
-  </section>
-
-  <section class="sec paper" id="lesson" aria-labelledby="h-lesson">
-    <div class="wrap">
-      <h2 id="h-lesson" class="sec-title">授業の進め方</h2>
-      <ol class="stairs sec-body" aria-label="授業の流れ">
-        <li class="stair" style="--c:var(--s1);--k:0"><span class="no" aria-hidden="true">1</span><b>つまずきを探す</b><p>手が止まる場面や間違え方から、どこで理解が抜けたのかを見つけます。</p></li>
-        <li class="stair" style="--c:var(--s2);--k:1"><span class="no" aria-hidden="true">2</span><b>必要なら前の単元まで戻る</b><p>抜けた所が前の学年にあるときは、そこまで戻ります。</p></li>
-        <li class="stair" style="--c:var(--s3);--k:2"><span class="no" aria-hidden="true">3</span><b>大事な所を押さえる</b><p>その単元のいちばん大事な所を、「なぜそうなるのか」まで確かめます。</p></li>
-        <li class="stair" style="--c:var(--s4);--k:3"><span class="no" aria-hidden="true">4</span><b>自分で組み立てる</b><p>押さえた所から、典型的な問題を自分で解けるようにします。</p></li>
-      </ol>
       <div class="onestep">
         <div class="bars" aria-hidden="true"><i style="--c:var(--s1);--k:1"></i><i style="--c:var(--s2);--k:2"></i><i style="--c:var(--s3);--k:3"></i><i style="--c:var(--s4);--k:4"></i></div>
         <div>
@@ -790,19 +818,10 @@ html.swl-lock{overflow:hidden}
           <p>階段は、一段が高すぎると上れません。ステップワイズは、今の力で上れる高さに一段を刻みます。無理のない段を上り続けるので、「分からない」が積み重なりにくく、勉強が嫌いになりにくい進め方です。塾の名前の Stepwise は、「一段ずつ、段階的に」という意味です。</p>
         </div>
       </div>
-      <dl class="form-list">
-        <div><dt>人数</dt><dd>講師1人に生徒2人まで</dd></div>
-        <div><dt>1回の授業</dt><dd><span class="num">90</span>分</dd></div>
-        <div><dt>教科</dt><dd>小学生・中学生は全教科<small>高校生は英語・数学・物理・化学・地理。</small></dd></div>
-      </dl>
-      <div class="exam">
-        <h3 class="sub">定期テスト</h3>
-        <p>定期テストの対策も行います。範囲の中の大事な所を先に押さえてから、問題演習に進みます。</p>
-      </div>
     </div>
   </section>
 
-  <section class="sec" id="price" aria-labelledby="h-price">
+  <section class="sec paper" id="price" aria-labelledby="h-price">
     <div class="wrap">
       <h2 id="h-price" class="sec-title">料金</h2>
       <p class="statement sec-body">授業料だけの、<br class="sp">シンプルな料金体系</p>
@@ -830,7 +849,7 @@ html.swl-lock{overflow:hidden}
     </div>
   </section>
 
-  <div class="sec paper">
+  <div class="sec">
     <div class="wrap solo">
       <section id="classroom" aria-labelledby="h-classroom">
         <h2 id="h-classroom" class="sec-title">教室</h2>
@@ -848,7 +867,7 @@ html.swl-lock{overflow:hidden}
     </div>
   </div>
 
-  <section class="sec" id="column" aria-labelledby="h-column">
+  <section class="sec paper" id="column" aria-labelledby="h-column">
     <div class="wrap">
       <h2 id="h-column" class="sec-title">AI時代の学び</h2>
       <p class="statement sec-body">AI時代を、<br class="sp">生き抜く力を。</p>
@@ -871,7 +890,7 @@ html.swl-lock{overflow:hidden}
     </div>
   </section>
 
-  <section class="sec paper" id="profile" aria-labelledby="h-profile">
+  <section class="sec" id="profile" aria-labelledby="h-profile">
     <div class="wrap">
       <h2 id="h-profile" class="sec-title">代表メッセージ</h2>
       <div class="message sec-body">
