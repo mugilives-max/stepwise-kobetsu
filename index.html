@@ -346,12 +346,21 @@ img,video,svg{display:block;max-width:100%}
 .room-soon{aspect-ratio:4/3;border-radius:16px;background:var(--paper);border:2px dashed #c3ccd9;display:grid;place-content:center;justify-items:center;gap:6px;text-align:center}
 .room-soon b{font-weight:800;color:var(--navy)}
 .room-soon span{font-family:var(--en);font-weight:800;letter-spacing:.12em;font-size:clamp(.8rem,2.4vw,1rem);color:var(--ink-2);text-transform:uppercase}
-.message{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(28px,4.5vw,44px);max-width:44rem;margin-inline:auto}
-.message-text{display:grid;gap:1.15em}
-.message-text .statement{font-size:clamp(1.5rem,3.8vw,2.2rem);margin-bottom:.3em}
+.message{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(24px,4vw,44px);background:#fff;border:2px solid var(--navy-2);border-radius:16px;box-shadow:0 3px 0 rgba(22,35,63,.12);padding:clamp(22px,4vw,44px)}
+.message-side{display:grid;justify-items:center;align-content:start;gap:12px;text-align:center}
+.message-side .face{width:clamp(120px,34vw,168px);height:auto;border-radius:16px;border:2px solid var(--navy-2);box-shadow:5px 5px 0 var(--yellow)}
+.message-side .who{margin-top:8px;font-weight:800;font-size:1rem;color:var(--navy)}
+.message-side .sig{height:52px;width:auto}
+.message-side .rows{justify-self:stretch;margin-top:10px;text-align:left;border:1px solid #c9d2e0;border-radius:12px;background:#f5f7fb;padding:4px 16px}
+.message-side .rows>div{grid-template-columns:minmax(0,1fr);gap:2px;padding:12px 0}
+.message-side .rows>div:last-child{border-bottom:0}
+.message-side .rows dt{font-size:.82rem}
+.message-side .duo-foot{justify-self:stretch;margin-top:4px;text-align:left;font-size:.92rem}
+.message-text{display:grid;gap:1.15em;align-content:start;color:var(--navy);font-size:clamp(1rem,4.1vw,1.06rem);line-height:1.95}
+.message-text .statement{font-size:clamp(1.5rem,3.8vw,2.2rem);line-height:1.45;margin-bottom:.2em}
+.message-text .statement::before{content:"";display:block;width:2.2em;height:6px;border-radius:3px;background:var(--yellow);margin-bottom:.5em}
 .message-text .statement .sp{display:none}
-.sign{display:grid;justify-items:end;gap:10px;margin-top:.8em;font-weight:700;font-size:.92rem;color:var(--ink-2)}
-.sign img{height:44px;width:auto}
+@media (min-width:900px){.message{grid-template-columns:260px minmax(0,1fr)}.message-side{position:sticky;top:96px}.message-text{border-left:1px solid #c9d2e0;padding-left:clamp(24px,3.4vw,44px)}}
 @media (max-width:600px){.message-text .statement .sp{display:inline}}
 .duo-lead{margin-top:clamp(24px,4vw,36px)}
 .duo-lead+.rows{margin-top:20px}
@@ -904,6 +913,17 @@ html.swl-lock{overflow:hidden}
     <div class="wrap">
       <h2 id="h-profile" class="sec-title">代表メッセージ</h2>
       <div class="message sec-body">
+        <div class="message-side">
+          <svg class="face" viewBox="0 0 120 120" role="img" aria-label="人物のイラスト（仮）"><rect width="120" height="120" fill="#e9eef6"/><path d="M18 120c2-26 18-36 42-36s40 10 42 36z" fill="#1d2c4e"/><path d="M50 84h20l-10 16z" fill="#fff"/><rect x="52" y="66" width="16" height="22" rx="7" fill="#f3d9c2"/><circle cx="60" cy="50" r="23" fill="#f3d9c2"/><path d="M36 50c-3-24 14-32 26-30 16 0 26 12 22 30-4-10-10-14-20-15-10 3-20 6-28 15z" fill="#1d2c4e"/></svg>
+          <p class="who">ステップワイズ個別指導　代表</p>
+          <img class="sig" src="media/sig/daihyo.png" width="440" height="114" alt="" loading="lazy" decoding="async">
+          <dl class="rows">
+            <div><dt>学歴</dt><dd>筑波大学 応用理工学類<br>電子・量子工学主専攻 卒業</dd></div>
+            <div><dt>指導経験</dt><dd>個別指導塾で4年間</dd></div>
+            <div><dt>資格</dt><dd>英検準1級</dd></div>
+          </dl>
+          <p class="duo-foot">今は、代表が授業を担当しています。</p>
+        </div>
         <div class="message-text">
           <p class="statement">「自分って、<br class="sp">意外とできるんだ。」</p>
           <p>私自身、個別指導塾に通って、成績がぐんと伸びた一人です。</p>
@@ -912,15 +932,6 @@ html.swl-lock{overflow:hidden}
           <p>苦手意識は、穴があるまま先へ進みすぎることから生まれます。「どうせ無理だ」「自分は不得意なんだ」とは、思わせたくありません。</p>
           <p>だからステップワイズでは、定期テストも大事にしながら、基礎をしっかり整えて進みます。小さな一段ずつ上っていけば、実は単純なことの連続です。暗記に頼った「できる」ではなく、しっかり理解できている状態へ。そこまで行けば、難しい問題もその組み合わせだと分かり、間違いの理由も自分で分かるようになります。高校に進んでからも、ずっと役に立つ土台です。</p>
           <p>そしてその先に、自分で理解する力、構造を捉える力、抽象と具体を行き来する力を身に付けてほしい。社会のため、人のため、自分のために生きていくための知恵です。一段ずつ（Step）、知恵（Wise）を。塾の名前には、その願いを込めています。</p>
-          <p class="sign">ステップワイズ個別指導　代表<img src="media/sig/daihyo.png" width="440" height="114" alt="" loading="lazy" decoding="async"></p>
-        </div>
-        <div class="message-side">
-          <dl class="rows">
-            <div><dt>学歴</dt><dd>筑波大学 応用理工学類<br>電子・量子工学主専攻 卒業</dd></div>
-            <div><dt>指導経験</dt><dd>個別指導塾で4年間</dd></div>
-            <div><dt>資格</dt><dd>英検準1級</dd></div>
-          </dl>
-          <p class="duo-foot">今は、代表が授業を担当しています。</p>
         </div>
       </div>
     </div>
