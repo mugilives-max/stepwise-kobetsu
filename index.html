@@ -267,6 +267,17 @@ section{scroll-margin-top:72px}
 .duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(48px,7vw,96px);align-items:start}
 .duo .rows{margin-top:clamp(24px,4vw,36px)}
 .duo .rows dd .btn{margin-top:10px}
+.solo .rows{margin-top:clamp(24px,4vw,36px);max-width:40rem}
+.solo .rows dd .btn{margin-top:10px}
+.message{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(32px,6vw,80px);align-items:start}
+.message-text{display:grid;gap:1.15em;max-width:40em}
+.message-text .statement{font-size:clamp(1.5rem,3.8vw,2.2rem);margin-bottom:.3em}
+.message-text .statement .sp{display:none}
+.sign{display:grid;justify-items:end;gap:10px;margin-top:.8em;font-weight:700;font-size:.92rem;color:var(--ink-2)}
+.sign img{height:44px;width:auto}
+.message-side{position:sticky;top:96px}
+@media (max-width:860px){.message{grid-template-columns:minmax(0,1fr)}.message-side{position:static}}
+@media (max-width:600px){.message-text .statement .sp{display:inline}}
 .duo-lead{margin-top:clamp(24px,4vw,36px)}
 .duo-lead+.rows{margin-top:20px}
 .duo-foot{margin-top:16px;font-weight:700}
@@ -753,6 +764,32 @@ html.swl-lock{overflow:hidden}
     </div>
   </section>
 
+  <section class="sec paper" id="profile" aria-labelledby="h-profile">
+    <div class="wrap">
+      <h2 id="h-profile" class="sec-title">代表メッセージ</h2>
+      <div class="message sec-body">
+        <div class="message-text">
+          <p class="statement">「自分って、<br class="sp">意外とできるんだ。」</p>
+          <p>私自身、個別指導塾に通って、成績がぐんと伸びた一人です。</p>
+          <p>それまでは、知識を体系立てて教えてもらう機会も、難しい問題に取り組む機会も、ほとんどありませんでした。自分に合った勉強を自分で見つけるのは、難しいことです。お子さんの様子を見て、今どんな学習が必要なのかを判断するのは、保護者の方にとってはなおさらだと思います。一人ひとりの状況に合わせた指導があったからこそ、私は成績を伸ばすことができ、その先の進学への道が開けました。同じ体験を、ほかの子どもたちにも届けたい。それが、この塾の出発点です。</p>
+          <p>その後、教える側として個別指導塾で4年間、100人を超える生徒と向き合いました。そこで気づいたのは、定期テストや模試に追われて、基礎を理解できないまま先へ進んでいる子がとても多いことです。前提の知識に穴があるから、分からない所が増えて、つまずく。本当は、一つひとつ積み上げれば理解できるはずなのに。「勉強は難しくて大変なものだ」と思わせながら勉強させてしまっている。生徒の力を引き出し切れていないことが、心苦しくてなりませんでした。</p>
+          <p>苦手意識は、穴があるまま先へ進みすぎることから生まれます。「どうせ無理だ」「自分は不得意なんだ」とは、思わせたくありません。</p>
+          <p>だからステップワイズでは、定期テストも大事にしながら、基礎をしっかり整えて進みます。小さな一段ずつ上っていけば、実は単純なことの連続です。暗記に頼った「できる」ではなく、しっかり理解できている状態へ。そこまで行けば、難しい問題もその組み合わせだと分かり、間違いの理由も自分で分かるようになります。高校に進んでからも、ずっと役に立つ土台です。</p>
+          <p>そしてその先に、自分で理解する力、構造を捉える力、抽象と具体を行き来する力を身に付けてほしい。社会のため、人のため、自分のために生きていくための知恵です。一段ずつ（Step）、知恵（Wise）を。塾の名前には、その願いを込めています。</p>
+          <p class="sign">ステップワイズ個別指導　代表<img src="media/sig/daihyo.png" width="440" height="114" alt="" loading="lazy" decoding="async"></p>
+        </div>
+        <div class="message-side">
+          <dl class="rows">
+            <div><dt>在籍</dt><dd>筑波大学大学院</dd></div>
+            <div><dt>指導経験</dt><dd>個別指導塾で4年間</dd></div>
+            <div><dt>資格</dt><dd>英検準1級</dd></div>
+          </dl>
+          <p class="duo-foot">今は、代表が授業を担当しています。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="sec contact navy" id="contact" aria-labelledby="h-contact">
     <div class="steps-deco" aria-hidden="true"><i style="--c:var(--s1);--k:1"></i><i style="--c:var(--s2);--k:2"></i><i style="--c:var(--s3);--k:3"></i><i style="--c:var(--s4);--k:4"></i></div>
     <div class="wrap">
@@ -801,8 +838,8 @@ html.swl-lock{overflow:hidden}
     </div>
   </section>
 
-  <div class="sec paper">
-    <div class="wrap duo">
+  <div class="sec">
+    <div class="wrap solo">
       <section id="classroom" aria-labelledby="h-classroom">
         <h2 id="h-classroom" class="sec-title">教室</h2>
         <dl class="rows">
@@ -811,16 +848,6 @@ html.swl-lock{overflow:hidden}
           <div><dt>授業時間</dt><dd>平日 <span class="num">18:00〜22:00</span><br>土日 <span class="num">8:00〜22:00</span><small>土日は空き状況によります。</small></dd></div>
           <div><dt>定休日</dt><dd>火曜</dd></div>
         </dl>
-      </section>
-      <section id="profile" aria-labelledby="h-profile">
-        <h2 id="h-profile" class="sec-title">代表</h2>
-        <p class="duo-lead">この教え方は、代表が個別指導塾で4年間、100人を超える生徒に教える中で作ってきたものです。</p>
-        <dl class="rows">
-          <div><dt>在籍</dt><dd>筑波大学大学院</dd></div>
-          <div><dt>指導経験</dt><dd>個別指導塾で4年間</dd></div>
-          <div><dt>資格</dt><dd>英検準1級</dd></div>
-        </dl>
-        <p class="duo-foot">今は、代表が授業を担当しています。</p>
       </section>
     </div>
   </div>

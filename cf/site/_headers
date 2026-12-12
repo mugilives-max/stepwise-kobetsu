@@ -4,3 +4,6 @@ https://:project.pages.dev/*
   X-Robots-Tag: noindex
 https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex
+# 代表の署名の画像は検索に出さない（robots.txt でも止めている）
+/media/sig/*
+  X-Robots-Tag: noindex, noimageindex

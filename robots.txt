@@ -9,5 +9,7 @@ Disallow: /test/
 Disallow: /gas-effects/
 Disallow: /prototypes/
 Disallow: /*.md$
+# 代表の署名の画像（氏名は文字で出さず、画像も検索の機械に読ませない。2026-12-12 本人）
+Disallow: /media/sig/
 
 Sitemap: https://www.stepwise-education.jp/sitemap.xml
