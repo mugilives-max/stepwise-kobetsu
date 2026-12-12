@@ -348,7 +348,7 @@ img,video,svg{display:block;max-width:100%}
 .room-soon span{font-family:var(--en);font-weight:800;letter-spacing:.12em;font-size:clamp(.8rem,2.4vw,1rem);color:var(--ink-2);text-transform:uppercase}
 .message{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(24px,4vw,44px);background:#fff;border:2px solid var(--navy-2);border-radius:16px;box-shadow:0 3px 0 rgba(22,35,63,.12);padding:clamp(22px,4vw,44px)}
 .message-side{display:grid;justify-items:center;align-content:start;gap:12px;text-align:center}
-.message-side .face{width:clamp(120px,34vw,168px);height:auto;border-radius:16px;border:2px solid var(--navy-2);box-shadow:5px 5px 0 var(--yellow)}
+.message-side .face{width:clamp(132px,38vw,184px);height:auto;aspect-ratio:1;object-fit:cover;border-radius:16px;border:2px solid var(--navy-2);box-shadow:5px 5px 0 var(--yellow)}
 .message-side .who{margin-top:8px;font-weight:800;font-size:1rem;color:var(--navy)}
 .message-side .sig{height:52px;width:auto}
 .message-side .career{justify-self:stretch;margin-top:10px;text-align:left;border:1px solid #c9d2e0;border-radius:12px;background:#f5f7fb;padding:14px 16px 16px;color:var(--navy);font-size:.95rem;line-height:1.75}
@@ -914,7 +914,7 @@ html.swl-lock{overflow:hidden}
       <h2 id="h-profile" class="sec-title">代表メッセージ</h2>
       <div class="message sec-body">
         <div class="message-side">
-          <svg class="face" viewBox="0 0 120 120" role="img" aria-label="代表のイラスト"><rect width="120" height="120" fill="#e9eef6"/><path d="M10 120c1-22 14-31 34-34l16 6 16-6c20 3 33 12 34 34z" fill="#1d2c4e"/><path d="M47 86l13 20 13-20-13 4z" fill="#fff"/><path d="M44 86l8 14 8-8zM76 86l-8 14-8-8z" fill="#16233f"/><rect x="52" y="68" width="16" height="22" rx="6" fill="#efcdb2"/><ellipse cx="37.5" cy="52" rx="4" ry="6" fill="#f3d9c2"/><ellipse cx="82.5" cy="52" rx="4" ry="6" fill="#f3d9c2"/><path d="M38 46c0-16 9-24 22-24s22 8 22 24c0 17-9 30-22 30S38 63 38 46z" fill="#f3d9c2"/><path d="M36 48c-4-20 8-31 24-31 17 0 28 10 24 31-2-9-6-14-12-17-9 4-20 5-28 3-4 3-7 8-8 14z" fill="#1d2c4e"/><path d="M47 45q4-2.5 8 0M65 45q4-2.5 8 0" stroke="#1d2c4e" stroke-width="1.8" fill="none" stroke-linecap="round"/><circle cx="51" cy="51" r="2.2" fill="#16233f"/><circle cx="69" cy="51" r="2.2" fill="#16233f"/><path d="M52 62q8 6 16 0" stroke="#16233f" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+          <img class="face" src="media/portrait-480.webp" width="480" height="480" alt="代表のイラスト" loading="lazy" decoding="async">
           <p class="who">ステップワイズ個別指導　代表</p>
           <img class="sig" src="media/sig/daihyo.png" width="440" height="114" alt="" loading="lazy" decoding="async">
           <div class="career">
