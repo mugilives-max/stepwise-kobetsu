@@ -261,6 +261,18 @@ section{scroll-margin-top:72px}
 .price-main .yen{font-family:var(--en);font-weight:800;font-size:clamp(3.2rem,9vw,5.4rem);line-height:1.05;letter-spacing:-.01em}
 .price-main .only{font-weight:700;margin-top:10px}
 .price-main .yen small{font-family:var(--jp);font-weight:700;font-size:.3em;letter-spacing:0;margin-left:.3em}
+.price-main .yen .pre{margin:0 .25em 0 0}
+#price .price-main .yen{white-space:nowrap;font-size:clamp(3rem,6.4vw,5rem)}
+#price .statement .sp{display:none}
+@media (max-width:600px){#price .statement .sp{display:inline}}
+.zeros{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.zeros li{background:var(--navy);color:#fff;border-radius:16px;padding:20px 8px 18px;display:grid;gap:4px;justify-items:center;text-align:center;box-shadow:0 10px 24px rgba(22,35,66,.18)}
+.zeros li span:first-child{font-size:clamp(1rem,2.6vw,1.15rem);font-weight:800;color:#fff}
+.zeros li b{font-size:clamp(1.1rem,3vw,1.4rem);font-weight:900;line-height:1.1;color:var(--yellow)}
+.zeros li b .num{font-size:clamp(3.2rem,9vw,4.4rem);line-height:1;margin-right:.04em;color:var(--yellow)}
+.price-note{margin-top:18px;color:var(--ink-2);line-height:1.9}
+.price-rows{margin-top:clamp(28px,4.5vw,44px)}
+.price-cta{margin-top:clamp(24px,4vw,36px);text-align:center}
 .rows{border-top:2px solid var(--navy)}
 .rows>div{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:16px;padding:16px 0;border-bottom:1px solid var(--line);align-items:baseline}
 .rows dt{font-size:.9rem;font-weight:700;color:var(--ink-2)}
@@ -737,24 +749,28 @@ html.swl-lock{overflow:hidden}
   <section class="sec paper" id="price" aria-labelledby="h-price">
     <div class="wrap">
       <h2 id="h-price" class="sec-title">料金</h2>
+      <p class="statement sec-body">授業料だけの、<br class="sp">シンプルな料金体系</p>
       <div class="price-grid sec-body">
         <div class="price-main">
-          <p class="unit">授業料　1回 <span class="num">90</span>分</p>
-          <p class="yen">4,500<small>円（税込）</small></p>
-          <p class="only">かかるのは、授業料だけです。</p>
+          <p class="unit">週1回の場合（月4回のとき）</p>
+          <p class="yen"><small class="pre">月</small>18,000<small>円（税込）</small></p>
+          <p class="only">1回 <span class="num">90</span>分 <span class="num">4,500</span>円（税込） × <span class="num">4</span>回</p>
         </div>
         <div>
-          <dl class="rows">
-            <div><dt>入会金</dt><dd>なし</dd></div>
-            <div><dt>教材費</dt><dd>なし</dd></div>
-            <div><dt>諸経費</dt><dd>なし</dd></div>
-            <div><dt>週1回の場合</dt><dd>月 <span class="num">18,000</span>円<small>月4回のとき</small></dd></div>
-            <div><dt>体験授業</dt><dd>無料<small>1回 90分</small></dd></div>
-            <div><dt>お休み</dt><dd>前日 23時までの連絡は無料</dd></div>
-            <div><dt>お支払い</dt><dd>翌月末日まで</dd></div>
-          </dl>
+          <ul class="zeros">
+            <li><span>入会金</span><b><span class="num">0</span>円</b></li>
+            <li><span>教材費</span><b><span class="num">0</span>円</b></li>
+            <li><span>諸経費</span><b><span class="num">0</span>円</b></li>
+          </ul>
+          <p class="price-note">個別指導塾では、授業料のほかに入会金・教材費・諸経費がかかることがあります。ステップワイズでは、いただいていません。かかるのは、授業料だけです。</p>
         </div>
       </div>
+      <dl class="rows price-rows">
+        <div><dt>体験授業</dt><dd>無料<small>1回 90分。体験のあとに、無理に入会をお勧めすることはありません。</small></dd></div>
+        <div><dt>お休み</dt><dd>前日 23時までの連絡は無料</dd></div>
+        <div><dt>お支払い</dt><dd>翌月末日まで</dd></div>
+      </dl>
+      <p class="price-cta"><a class="btn btn-apply" href="#contact">無料の体験授業を申し込む</a></p>
     </div>
   </section>
 
