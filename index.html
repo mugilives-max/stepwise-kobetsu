@@ -145,6 +145,10 @@ img,video,svg{display:block;max-width:100%}
 .fact-teach::before{content:"";position:absolute;left:0;top:0;border:11px solid transparent;border-left-color:var(--yellow);border-top-color:var(--yellow)}
 .fact-teach .txt{flex:1;min-width:0;display:grid;gap:10px;padding-bottom:16px}
 .fact-teach b{font-size:clamp(1.05rem,4.5vw,1.5rem);font-weight:800;line-height:1.35;letter-spacing:.01em}
+.facts .nb,.fact-teach b .l2,.fact-teach b .mk{display:inline-block}
+.facts .nb{white-space:nowrap}
+.fact-test b{flex:none}
+.fact-test b .nb{display:block}
 .fact-teach b .mk{background:linear-gradient(transparent 68%,var(--yellow) 68%);padding:0 .08em}
 .fact-teach .hs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:clamp(.8rem,3.3vw,1rem);font-weight:700}
 .fact-teach .hs .tag{background:#dde5f1;border-radius:5px;padding:.15em .6em;font-size:.92em}
@@ -163,10 +167,27 @@ img,video,svg{display:block;max-width:100%}
 .hero-place{margin:.5em 0 0;font-size:.85rem;font-weight:600;color:var(--ink-2);letter-spacing:.04em}
 @media (min-width:761px){
   .facts ul{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-  .fact-fee{grid-column:2;grid-row:1 / span 2;padding:28px 28px 30px 30px;gap:18px}
+  .fact-fee{grid-column:1 / -1;padding:24px 28px 26px 30px}
   .fact-fee .ribbon{margin-left:-32px;padding-left:32px}
   .fact-teach{padding:22px 18px 0 26px}
   .fact-teach .txt{padding-bottom:22px}
+}
+@media (min-width:1000px){
+  .facts ul{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;max-width:1120px}
+  .facts li{min-height:236px}
+  .fact-teach{flex-direction:column;align-items:stretch;gap:0;padding:30px 20px 0 28px}
+  .fact-teach .txt{flex:none;gap:14px;padding-bottom:0}
+  .fact-teach b{font-size:1.7rem}
+  .fact-teach b .l2{display:block;margin-top:.1em}
+  .fact-teach .hs{font-size:.98rem}
+  .fact-teach svg{width:118px;margin-top:auto;align-self:flex-end}
+  .facts .fact-test{flex-direction:column;justify-content:flex-start}
+  .fact-test b{font-size:1.5rem;padding:.7em 2em .7em 1.2em}
+  .fact-test svg{width:150px;margin-top:auto}
+  .fact-fee{grid-column:auto;padding:26px 24px 28px 28px;gap:22px;align-content:start}
+  .fact-fee .ribbon{margin-left:-30px;padding-left:30px}
+  .fact-fee .price{font-size:1.05rem}
+  .fact-fee .zero{font-size:1.7rem;justify-content:flex-start;line-height:1.35}
 }
 .sec{padding-block:clamp(64px,10vw,120px)}
 .sec.paper{background:var(--paper)}
@@ -663,13 +684,13 @@ html.swl-lock{overflow:hidden}
       <ul>
         <li class="fact-teach">
           <div class="txt">
-            <b><span class="mk">小学生・中学生</span> 全教科対応</b>
+            <b><span class="mk">小学生・中学生</span> <span class="l2">全教科対応</span></b>
             <p class="hs"><span class="tag">高校生</span><span>英語・数学・物理・化学・地理</span></p>
           </div>
           <svg viewBox="0 -4 120 74" aria-hidden="true"><path d="M0 70V56h30V42h30V28h30V14h30v56z" fill="#dfe6f1"/><path d="M0 56h30V42h30V28h30V14h30" fill="none" stroke="#b9c5d8" stroke-width="1.5"/><path d="M5 55q6-4 11 0V41q-5-4-11 0zM16 55q5-4 11 0V41q-6-4-11 0z" fill="#fff" stroke="#1d2c4e" stroke-width="1.6" stroke-linejoin="round"/><rect x="36" y="25" width="11" height="17" rx="1.5" fill="#5b8bd0" stroke="#1d2c4e" stroke-width="1.6"/><rect x="48" y="28" width="9" height="14" rx="1.5" fill="#f8ce41" stroke="#1d2c4e" stroke-width="1.6"/><path d="M105-2l14 5.5-14 5.5-14-5.5z" fill="#1d2c4e"/><path d="M97 6.5v5q8 4.5 16 0v-5l-8 3.2z" fill="#1d2c4e"/><path d="M117 4v8" stroke="#f8ce41" stroke-width="1.8" stroke-linecap="round"/></svg>
         </li>
         <li class="fact-test">
-          <b>定期テスト対策・<span style="display:inline-block">高校受験対策</span></b>
+          <b><span class="nb">定期テスト対策・</span><span class="nb">高校受験対策</span></b>
           <svg viewBox="0 -10 120 80" aria-hidden="true"><path d="M0 70V56h30V42h30V28h30V14h30v56z" fill="#dfe6f1"/><path d="M0 56h30V42h30V28h30V14h30" fill="none" stroke="#b9c5d8" stroke-width="1.5"/><g fill="#fff" stroke="#1d2c4e" stroke-width="1.6"><rect x="37" y="24" width="16" height="16" rx="2.5"/><rect x="67" y="10" width="16" height="16" rx="2.5"/><rect x="97" y="-4" width="16" height="16" rx="2.5"/></g><g fill="none" stroke="#2f6fd0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M41 32l3.5 3.5L50 28"/><path d="M71 18l3.5 3.5L80 14"/><path d="M101 4l3.5 3.5L110 0"/></g></svg>
         </li>
         <li class="fact-fee">
