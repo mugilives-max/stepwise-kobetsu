@@ -351,10 +351,10 @@ img,video,svg{display:block;max-width:100%}
 .message-side .face{width:clamp(120px,34vw,168px);height:auto;border-radius:16px;border:2px solid var(--navy-2);box-shadow:5px 5px 0 var(--yellow)}
 .message-side .who{margin-top:8px;font-weight:800;font-size:1rem;color:var(--navy)}
 .message-side .sig{height:52px;width:auto}
-.message-side .rows{justify-self:stretch;margin-top:10px;text-align:left;border:1px solid #c9d2e0;border-radius:12px;background:#f5f7fb;padding:4px 16px}
-.message-side .rows>div{grid-template-columns:minmax(0,1fr);gap:2px;padding:12px 0}
-.message-side .rows>div:last-child{border-bottom:0}
-.message-side .rows dt{font-size:.82rem}
+.message-side .career{justify-self:stretch;margin-top:10px;text-align:left;border:1px solid #c9d2e0;border-radius:12px;background:#f5f7fb;padding:14px 16px 16px;color:var(--navy);font-size:.95rem;line-height:1.75}
+.message-side .career h3{font-size:.95rem;font-weight:800;margin:0 0 4px -.4em}
+.message-side .career p{margin:0 0 4px}
+.message-side .career p+h3{margin-top:12px}
 .message-side .duo-foot{justify-self:stretch;margin-top:4px;text-align:left;font-size:.92rem}
 .message-text{display:grid;gap:1.15em;align-content:start;color:var(--navy);font-size:clamp(1rem,4.1vw,1.06rem);line-height:1.95}
 .message-text .statement{font-size:clamp(1.5rem,3.8vw,2.2rem);line-height:1.45;margin-bottom:.2em}
@@ -917,15 +917,18 @@ html.swl-lock{overflow:hidden}
           <svg class="face" viewBox="0 0 120 120" role="img" aria-label="人物のイラスト（仮）"><rect width="120" height="120" fill="#e9eef6"/><path d="M18 120c2-26 18-36 42-36s40 10 42 36z" fill="#1d2c4e"/><path d="M50 84h20l-10 16z" fill="#fff"/><rect x="52" y="66" width="16" height="22" rx="7" fill="#f3d9c2"/><circle cx="60" cy="50" r="23" fill="#f3d9c2"/><path d="M36 50c-3-24 14-32 26-30 16 0 26 12 22 30-4-10-10-14-20-15-10 3-20 6-28 15z" fill="#1d2c4e"/></svg>
           <p class="who">ステップワイズ個別指導　代表</p>
           <img class="sig" src="media/sig/daihyo.png" width="440" height="114" alt="" loading="lazy" decoding="async">
-          <dl class="rows">
-            <div><dt>学歴</dt><dd>筑波大学 応用理工学類<br>電子・量子工学主専攻 卒業</dd></div>
-            <div><dt>指導経験</dt><dd>個別指導塾で4年間</dd></div>
-            <div><dt>資格</dt><dd>英検準1級</dd></div>
-          </dl>
+          <div class="career">
+            <h3>【経歴】</h3>
+            <p>2002年生まれ。筑波大学 応用理工学類（電子・量子工学主専攻）卒業。</p>
+            <p>在学中の4年間、個別指導塾で指導にあたる。</p>
+            <p>2026年、ステップワイズ個別指導を開く。</p>
+            <h3>【資格】</h3>
+            <p>英検準1級</p>
+          </div>
           <p class="duo-foot">今は、代表が授業を担当しています。</p>
         </div>
         <div class="message-text">
-          <p class="statement">「自分って、<br class="sp">意外とできるんだ。」</p>
+          <p class="statement">高等教育へのアクセスを、<br>より多くの人へ。</p>
           <p>私自身、個別指導塾に通って、成績がぐんと伸びた一人です。</p>
           <p>それまでは、知識を体系立てて教えてもらう機会も、難しい問題に取り組む機会も、ほとんどありませんでした。自分に合った勉強を自分で見つけるのは、難しいことです。お子さんの様子を見て、今どんな学習が必要なのかを判断するのは、保護者の方にとってはなおさらだと思います。一人ひとりの状況に合わせた指導があったからこそ、私は成績を伸ばすことができ、その先の進学への道が開けました。同じ体験を、ほかの子どもたちにも届けたい。それが、この塾の出発点です。</p>
           <p>その後、教える側として個別指導塾で4年間、100人を超える生徒と向き合いました。そこで気づいたのは、定期テストや模試に追われて、基礎を理解できないまま先へ進んでいる子がとても多いことです。前提の知識に穴があるから、分からない所が増えて、つまずく。本当は、一つひとつ積み上げれば理解できるはずなのに。「勉強は難しくて大変なものだ」と思わせながら勉強させてしまっている。生徒の力を引き出し切れていないことが、心苦しくてなりませんでした。</p>
