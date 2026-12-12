@@ -84,7 +84,7 @@ test('home page: no "coming soon", no Google Form; LINE and the form are both th
   const { INQUIRY_GRADES } = await import('../cf/v2/site-inquiry.mjs');
   const opts = [...html.matchAll(/<option value="([^"]+)">/g)].map(m => m[1]);
   assert.deepEqual(opts, INQUIRY_GRADES);
-  for (const id of ['concept', 'lesson', 'movie', 'price', 'classroom', 'profile', 'contact']) assert.ok(html.includes(`id="${id}"`), id);
+  for (const id of ['concept', 'lesson', 'price', 'classroom', 'profile', 'contact']) assert.ok(html.includes(`id="${id}"`), id);
 });
 
 // 代表の氏名はトップに出さない（2026-12-05 本人「名前は就活に影響がありそうなので出さないでほしい」）
