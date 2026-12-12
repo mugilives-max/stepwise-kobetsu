@@ -289,14 +289,16 @@ section{scroll-margin-top:72px}
 .duo .rows dd .btn{margin-top:10px}
 .solo .rows{margin-top:clamp(24px,4vw,36px);max-width:40rem}
 .solo .rows dd .btn{margin-top:10px}
-.message{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(32px,6vw,80px);align-items:start}
-.message-text{display:grid;gap:1.15em;max-width:40em}
+.room-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,2.4vw,24px);margin-top:clamp(24px,4vw,36px)}
+.room-soon{aspect-ratio:4/3;border-radius:16px;background:var(--paper);border:2px dashed #c3ccd9;display:grid;place-content:center;justify-items:center;gap:6px;text-align:center}
+.room-soon b{font-weight:800;color:var(--navy)}
+.room-soon span{font-family:var(--en);font-weight:800;letter-spacing:.12em;font-size:clamp(.8rem,2.4vw,1rem);color:var(--ink-2);text-transform:uppercase}
+.message{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(28px,4.5vw,44px);max-width:44rem;margin-inline:auto}
+.message-text{display:grid;gap:1.15em}
 .message-text .statement{font-size:clamp(1.5rem,3.8vw,2.2rem);margin-bottom:.3em}
 .message-text .statement .sp{display:none}
 .sign{display:grid;justify-items:end;gap:10px;margin-top:.8em;font-weight:700;font-size:.92rem;color:var(--ink-2)}
 .sign img{height:44px;width:auto}
-.message-side{position:sticky;top:96px}
-@media (max-width:860px){.message{grid-template-columns:minmax(0,1fr)}.message-side{position:static}}
 @media (max-width:600px){.message-text .statement .sp{display:inline}}
 .duo-lead{margin-top:clamp(24px,4vw,36px)}
 .duo-lead+.rows{margin-top:20px}
@@ -879,6 +881,10 @@ html.swl-lock{overflow:hidden}
     <div class="wrap solo">
       <section id="classroom" aria-labelledby="h-classroom">
         <h2 id="h-classroom" class="sec-title">教室</h2>
+        <div class="room-photos">
+          <div class="room-soon"><b>外観</b><span>Coming soon</span></div>
+          <div class="room-soon"><b>教室の中</b><span>Coming soon</span></div>
+        </div>
         <dl class="rows">
           <div><dt>所在地</dt><dd>埼玉県越谷市袋山<br><a class="btn btn-line" data-count="map" href="https://www.google.com/maps?cid=13961779584565050122" target="_blank" rel="noopener">Google マップで見る</a></dd></div>
           <div><dt>最寄り駅</dt><dd>東武スカイツリーライン 大袋駅<small>駅から徒歩約5分です。</small></dd></div>
