@@ -355,16 +355,14 @@ img,video,svg{display:block;max-width:100%}
 .message-side .career h3{font-size:.95rem;font-weight:800;margin:0 0 4px -.4em}
 .message-side .career p{margin:0 0 4px}
 .message-side .career p+h3{margin-top:12px}
-.message-side .duo-foot{justify-self:stretch;margin-top:4px;text-align:left;font-size:.92rem}
 .message-text{display:grid;gap:1.15em;align-content:start;color:var(--navy);font-size:clamp(1rem,4.1vw,1.06rem);line-height:1.95}
 .message-text .statement{font-size:clamp(1.5rem,3.8vw,2.2rem);line-height:1.45;margin-bottom:.2em}
-.message-text .statement::before{content:"";display:block;width:2.2em;height:6px;border-radius:3px;background:var(--yellow);margin-bottom:.5em}
+.message-text .statement::before{content:"\201C";display:block;font-family:Georgia,"Times New Roman",serif;font-size:3.2em;line-height:.8;height:.42em;color:var(--yellow);margin-left:-.04em}
 .message-text .statement .sp{display:none}
 @media (min-width:900px){.message{grid-template-columns:260px minmax(0,1fr)}.message-side{position:sticky;top:96px}.message-text{border-left:1px solid #c9d2e0;padding-left:clamp(24px,3.4vw,44px)}}
 @media (max-width:600px){.message-text .statement .sp{display:inline}}
 .duo-lead{margin-top:clamp(24px,4vw,36px)}
 .duo-lead+.rows{margin-top:20px}
-.duo-foot{margin-top:16px;font-weight:700}
 @media (max-width:860px){.duo{grid-template-columns:minmax(0,1fr)}}
 
 /* ---------- contact ---------- */
@@ -925,7 +923,6 @@ html.swl-lock{overflow:hidden}
             <h3>【資格】</h3>
             <p>英検準1級</p>
           </div>
-          <p class="duo-foot">今は、代表が授業を担当しています。</p>
         </div>
         <div class="message-text">
           <p class="statement">高等教育へのアクセスを、<br>より多くの人へ。</p>
