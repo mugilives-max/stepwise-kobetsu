@@ -11,7 +11,7 @@ test('site build: pages are collected; code and documents are left out', async (
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sw-site-'));
   try {
     const files = buildSite(out);
-    for (const f of ['index.html', 'robots.txt', 'sitemap.xml', '404.html', '_headers', 'staff/index.html', 'family/index.html', 'student/index.html', 'terms/index.html', 'terms/versions.json', 'assets/v2/base.css', 'media/stepwise-concept.mp4']) assert.ok(files.includes(f), f);
+    for (const f of ['index.html', 'robots.txt', 'sitemap.xml', '404.html', '_headers', 'staff/index.html', 'family/index.html', 'student/index.html', 'terms/index.html', 'terms/versions.json', 'assets/v2/base.css', 'media/hero-art-1100.webp']) assert.ok(files.includes(f), f);
     for (const f of files) {
       assert.ok(!/\.(md|mjs|cjs|sql|jsonc)$/.test(f), f);
       assert.ok(!/^(cf|docs|scripts|test|gas-effects|prototypes|node_modules)\//.test(f), f);
