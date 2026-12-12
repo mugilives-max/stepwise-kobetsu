@@ -136,30 +136,37 @@ img,video,svg{display:block;max-width:100%}
 .is-ready .hero .in{opacity:1;transform:none;transition:opacity .8s var(--ease),transform .8s var(--ease);transition-delay:calc(var(--d,0) * 1s)}
 
 /* ---------- facts strip (right under the hero) ---------- */
-.facts{background:var(--paper);border-bottom:1px solid var(--line);padding:clamp(22px,3.4vw,36px) 0}
-.facts ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,1.8vw,20px)}
-.facts li{border-radius:16px;padding:clamp(18px,2.4vw,28px);display:grid;gap:14px;align-content:start}
-.facts .ib{display:inline-block}
-.facts b{font-size:clamp(1.25rem,2.2vw,1.6rem);line-height:1.4;font-weight:800}
+.facts{background:#fff;border-bottom:1px solid var(--line);padding:clamp(20px,3.4vw,40px) 0}
+.facts ul{list-style:none;margin:0 auto;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-width:980px}
+.facts li{position:relative;border:2px solid var(--navy-2);border-radius:14px;overflow:hidden;background:#fff;color:var(--ink);box-shadow:0 3px 0 rgba(22,35,63,.12)}
 .facts p{margin:0}
-.fact-teach{background:#fff;border:1px solid var(--line);color:var(--ink)}
-.fact-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
-.fact-row .tag{font-size:.85rem;font-weight:700;color:var(--ink-2)}
-.fact-row .chips{display:flex;flex-wrap:wrap;gap:6px}
-.fact-row .chips span{font-size:.9rem;font-weight:700;padding:.25em .75em;border-radius:999px;background:var(--paper);border:1px solid var(--line)}
-.fact-check{font-size:.95rem;font-weight:600;display:flex;gap:.55em;align-items:center}
-.fact-check::before{content:"\2713";color:#fff;background:var(--navy);width:1.5em;height:1.5em;border-radius:50%;display:inline-grid;place-items:center;font-size:.72em;flex:none}
-.fact-fee{background:var(--navy);color:#fff}
-.fact-price{font-size:1rem;color:#d5dbe6;font-weight:600}
-.fact-price .num{font-size:1.3em;font-weight:800;color:#fff}
-.zeros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.zeros>span{background:var(--navy-2);border-radius:12px;padding:10px 4px 12px;text-align:center;display:grid;gap:4px}
-.zeros small{font-size:.78rem;color:var(--on-navy-2);font-weight:600}
-.zeros strong{font-size:.9rem;font-weight:700}
-.zeros em{font-style:normal;font-family:var(--en);font-size:clamp(1.9rem,3.4vw,2.5rem);line-height:1;font-weight:800;color:var(--yellow);margin-right:.06em}
+.facts svg{display:block;flex:none}
+.fact-teach{display:flex;align-items:flex-end;gap:10px;padding:16px 14px 0 18px}
+.fact-teach::before{content:"";position:absolute;left:0;top:0;border:11px solid transparent;border-left-color:var(--yellow);border-top-color:var(--yellow)}
+.fact-teach .txt{flex:1;min-width:0;display:grid;gap:10px;padding-bottom:16px}
+.fact-teach b{font-size:clamp(1.05rem,4.5vw,1.5rem);font-weight:800;line-height:1.35;letter-spacing:.01em}
+.fact-teach b .mk{background:linear-gradient(transparent 68%,var(--yellow) 68%);padding:0 .08em}
+.fact-teach .hs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:clamp(.8rem,3.3vw,1rem);font-weight:700}
+.fact-teach .hs .tag{background:#dde5f1;border-radius:5px;padding:.15em .6em;font-size:.92em}
+.fact-teach svg{width:clamp(64px,19vw,120px);height:auto}
+.facts .fact-test{display:flex;align-items:flex-start;justify-content:space-between;background:#e9eef6;min-height:clamp(84px,22vw,120px)}
+.fact-test b{background:var(--navy-2);color:#fff;font-size:clamp(.98rem,4.2vw,1.35rem);font-weight:800;line-height:1.3;padding:.5em 1.9em .5em 1em;clip-path:polygon(0 0,100% 0,calc(100% - 1em) 100%,0 100%)}
+.fact-test svg{align-self:flex-end;width:clamp(96px,30vw,170px);height:auto;margin-right:10px}
+.fact-fee{background:var(--navy) !important;border-color:var(--yellow) !important;color:#fff !important;padding:18px 16px 20px 18px;display:grid;gap:10px;align-content:center}
+.fact-fee::before{content:"";position:absolute;left:0;top:0;border:11px solid transparent;border-left-color:var(--yellow);border-top-color:var(--yellow)}
+.fact-fee::after{content:"";position:absolute;right:0;bottom:0;border:14px solid transparent;border-right-color:var(--yellow);border-bottom-color:var(--yellow)}
+.fact-fee .price{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:clamp(.95rem,4vw,1.25rem);font-weight:700}
+.fact-fee .ribbon{background:var(--yellow);color:var(--navy);font-weight:800;padding:.2em 1.3em .2em .8em;margin-left:-26px;padding-left:26px;clip-path:polygon(0 0,100% 0,calc(100% - .7em) 50%,100% 100%,0 100%)}
+.fact-fee .zero{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:0 .15em;font-size:clamp(1.05rem,4.6vw,1.6rem);font-weight:800;line-height:1.2}
+.fact-fee .zero em{font-style:normal;color:var(--yellow);font-size:1.15em}
+.fact-fee .zero em i{font-style:normal;font-family:var(--en);font-size:2.3em;line-height:1;margin-right:.03em}
 .hero-place{margin:.5em 0 0;font-size:.85rem;font-weight:600;color:var(--ink-2);letter-spacing:.04em}
-@media (max-width:760px){
-  .facts ul{grid-template-columns:minmax(0,1fr)}
+@media (min-width:761px){
+  .facts ul{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+  .fact-fee{grid-column:2;grid-row:1 / span 2;padding:28px 28px 30px 30px;gap:18px}
+  .fact-fee .ribbon{margin-left:-32px;padding-left:32px}
+  .fact-teach{padding:22px 18px 0 26px}
+  .fact-teach .txt{padding-bottom:22px}
 }
 .sec{padding-block:clamp(64px,10vw,120px)}
 .sec.paper{background:var(--paper)}
@@ -655,14 +662,19 @@ html.swl-lock{overflow:hidden}
     <div class="wrap">
       <ul>
         <li class="fact-teach">
-          <b>小学生・中学生は、<span class="ib">全教科。</span></b>
-          <p class="fact-row"><span class="tag">高校生は</span><span class="chips"><span>英語</span><span>数学</span><span>物理</span><span>化学</span><span>地理</span></span></p>
-          <p class="fact-check">定期テストと高校受験の対策も行います。</p>
+          <div class="txt">
+            <b><span class="mk">小学生・中学生</span> 全教科対応</b>
+            <p class="hs"><span class="tag">高校生</span><span>英語・数学・物理・化学・地理</span></p>
+          </div>
+          <svg viewBox="0 -4 120 74" aria-hidden="true"><path d="M0 70V56h30V42h30V28h30V14h30v56z" fill="#dfe6f1"/><path d="M0 56h30V42h30V28h30V14h30" fill="none" stroke="#b9c5d8" stroke-width="1.5"/><path d="M5 55q6-4 11 0V41q-5-4-11 0zM16 55q5-4 11 0V41q-6-4-11 0z" fill="#fff" stroke="#1d2c4e" stroke-width="1.6" stroke-linejoin="round"/><rect x="36" y="25" width="11" height="17" rx="1.5" fill="#5b8bd0" stroke="#1d2c4e" stroke-width="1.6"/><rect x="48" y="28" width="9" height="14" rx="1.5" fill="#f8ce41" stroke="#1d2c4e" stroke-width="1.6"/><path d="M105-2l14 5.5-14 5.5-14-5.5z" fill="#1d2c4e"/><path d="M97 6.5v5q8 4.5 16 0v-5l-8 3.2z" fill="#1d2c4e"/><path d="M117 4v8" stroke="#f8ce41" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </li>
+        <li class="fact-test">
+          <b>定期テスト対策・<span style="display:inline-block">高校受験対策</span></b>
+          <svg viewBox="0 -10 120 80" aria-hidden="true"><path d="M0 70V56h30V42h30V28h30V14h30v56z" fill="#dfe6f1"/><path d="M0 56h30V42h30V28h30V14h30" fill="none" stroke="#b9c5d8" stroke-width="1.5"/><g fill="#fff" stroke="#1d2c4e" stroke-width="1.6"><rect x="37" y="24" width="16" height="16" rx="2.5"/><rect x="67" y="10" width="16" height="16" rx="2.5"/><rect x="97" y="-4" width="16" height="16" rx="2.5"/></g><g fill="none" stroke="#2f6fd0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M41 32l3.5 3.5L50 28"/><path d="M71 18l3.5 3.5L80 14"/><path d="M101 4l3.5 3.5L110 0"/></g></svg>
         </li>
         <li class="fact-fee">
-          <b>かかるのは、<span class="ib">授業料だけ。</span></b>
-          <p class="fact-price">1回90分 <span class="num">4,500</span>円（税込）</p>
-          <p class="zeros"><span><small>入会金</small><strong><em>0</em>円</strong></span><span><small>教材費</small><strong><em>0</em>円</strong></span><span><small>諸経費</small><strong><em>0</em>円</strong></span></p>
+          <p class="price"><span class="ribbon">授業料</span><span>1回90分 <span class="num">4,500</span>円（税込）</span></p>
+          <p class="zero"><span>入会金・教材費・</span><span>諸経費は</span><em><i>0</i>円</em></p>
         </li>
       </ul>
     </div>
