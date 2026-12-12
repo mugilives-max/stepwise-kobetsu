@@ -149,7 +149,9 @@ test('home page: town and station, counting note, no street number or phone', ()
 test('home page: the agreed copy is there; the things not to say are not', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, '');
-  for (const good of ['どこまでも。', '苦手を、得意科目にするための個別指導。', '覚える量を、減らす。', '一段ずつ', '定期テストの対策も行います', 'かかるのは、授業料だけです。', '今は、代表が授業を担当しています。', '100人を超える生徒']) assert.ok(text.includes(good), good);
-  for (const bad of ['先生', '安い', '格安', '成績が上が', '点数が上が', '必ず', '保証', '代表が直接', '解き直']) assert.ok(!text.includes(bad), bad);
+  for (const good of ['どこまでも。', '得意科目に。', '覚える量を、減らす。', '一段ずつ', '定期テストの対策も行います', 'かかるのは、授業料だけです。', '今は、代表が授業を担当しています。', '100人を超える生徒']) assert.ok(text.includes(good), good);
+  // 保護者の声（blockquote）は保護者の言葉のまま載せるので、塾の言い方の見張りから外す（2026-12-12）
+  const own = html.replace(/<blockquote[\s\S]*?<\/blockquote>/g, '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, '');
+  for (const bad of ['先生', '安い', '格安', '成績が上が', '点数が上が', '必ず', '保証', '代表が直接', '解き直']) assert.ok(!own.includes(bad), bad);
   for (const id of ['worry', 'reason', 'strong']) assert.ok(html.includes(`id="${id}"`), id);
 });
