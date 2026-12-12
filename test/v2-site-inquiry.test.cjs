@@ -154,4 +154,9 @@ test('home page: the agreed copy is there; the things not to say are not', () =>
   const own = html.replace(/<blockquote[\s\S]*?<\/blockquote>/g, '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, '');
   for (const bad of ['先生', '安い', '格安', '成績が上が', '点数が上が', '必ず', '保証', '代表が直接', '解き直']) assert.ok(!own.includes(bad), bad);
   for (const id of ['worry', 'reason', 'strong']) assert.ok(html.includes(`id="${id}"`), id);
+  // 節を足す・変えるときは設計図（docs/HOMEPAGE.md）も直す。設計図に無い節は落とす（2026-12-12）
+  const blueprint = fs.readFileSync(path.join(__dirname, '..', 'docs', 'HOMEPAGE.md'), 'utf8');
+  const sections = [...html.matchAll(/<section[^>]*\sid="([a-z-]+)"/g)].map((m) => m[1]);
+  assert.ok(sections.length >= 8, 'sections');
+  for (const id of sections) assert.ok(blueprint.includes('`' + id + '`'), `docs/HOMEPAGE.md に節 ${id} が無い`);
 });
