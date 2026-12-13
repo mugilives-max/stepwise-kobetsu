@@ -401,7 +401,13 @@ img,video,svg{display:block;max-width:100%}
 .contact{position:relative;overflow:hidden}
 .contact .wrap{position:relative}
 .contact .statement{margin-top:clamp(28px,4.5vw,44px);font-size:clamp(1.5rem,3.8vw,2.2rem)}
-.contact .push{margin-top:clamp(36px,6vw,60px);text-align:center;font-weight:900;font-size:clamp(1.5rem,4.4vw,2.3rem);letter-spacing:.04em;color:var(--yellow)}
+.contact .poster{position:relative;margin-top:clamp(36px,6vw,60px);border-radius:20px;overflow:hidden;background:#fff}
+.poster-art{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:right center}
+.poster-copy{position:absolute;left:clamp(24px,5vw,64px);top:50%;transform:translateY(-50%);width:min(50%,30rem);display:grid;gap:clamp(.7em,1.6vw,1.2em);justify-items:start;color:var(--navy)}
+.poster .push{margin:0;text-align:left;color:var(--navy);font-size:clamp(1.7rem,4.4vw,3.1rem);line-height:1.3}
+.poster-sub{margin:0;font-weight:700;line-height:1.85;font-size:clamp(.92rem,1.55vw,1.1rem)}
+@media (max-width:860px){.poster-art{aspect-ratio:4/3}.poster-copy{position:static;transform:none;width:auto;padding:22px 20px 26px}.poster-copy .btn{justify-self:stretch;text-align:center}}
+.push{margin-top:clamp(36px,6vw,60px);text-align:center;font-weight:900;font-size:clamp(1.5rem,4.4vw,2.3rem);letter-spacing:.04em;color:var(--yellow)}
 .contact .push+.ways{margin-top:clamp(18px,3vw,28px)}
 .contact .sec-lead{margin-top:18px;color:#d5dbe6;max-width:38em;display:grid;gap:.8em}
 .ways{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(20px,3vw,32px);align-items:start}
@@ -1064,8 +1070,15 @@ html.swl-lock{overflow:hidden}
         <img class="photo fade" src="media/photo-trial-800.webp" srcset="media/photo-trial-800.webp 800w, media/photo-trial-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="627" alt="" loading="lazy" decoding="async">
       </div>
       <p class="ref-note" id="refNote" hidden>ご紹介の方は、無料の体験授業を4回受けられます（初回から6週間以内）。</p>
-      <p class="push">どこからでも、どこまでも。</p>
-      <div class="ways sec-body">
+      <div class="poster">
+        <img class="poster-art fade" src="media/poster-anywhere-800.webp" srcset="media/poster-anywhere-800.webp 800w, media/poster-anywhere-1600.webp 1600w" sizes="(max-width:1200px) 92vw, 1100px" width="1600" height="900" alt="" loading="lazy" decoding="async">
+        <div class="poster-copy">
+          <p class="push">どこからでも、<br>どこまでも。</p>
+          <p class="poster-sub">いまいる所から始めて、<br>まだ見ぬ自分に会える所まで。<br>一緒に、一段ずつ進みましょう。</p>
+          <a class="btn btn-apply" data-count="poster" href="#ways">体験授業・相談を申し込む</a>
+        </div>
+      </div>
+      <div class="ways sec-body" id="ways">
         <div class="way way-line">
           <h3>公式 LINE</h3>
           <p>友だち追加のあと、トークでそのままご相談ください。</p>
