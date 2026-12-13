@@ -324,7 +324,8 @@ img,video,svg{display:block;max-width:100%}
 .price-note{margin-top:18px;color:var(--ink-2);line-height:1.9}
 .price-rows{margin-top:clamp(28px,4.5vw,44px)}
 .price-cta{margin-top:clamp(24px,4vw,36px);text-align:center}
-.column-text{margin-top:clamp(18px,3vw,26px);max-width:44rem}
+.column-text{display:grid;gap:1em;margin-top:clamp(18px,3vw,26px);max-width:40rem;color:var(--navy);font-size:clamp(1rem,4.1vw,1.06rem);line-height:1.95}
+.column-text .more{margin-top:.6em}
 #column .statement .sp{display:none}
 @media (max-width:600px){#column .statement .sp{display:inline}}
 .mid-head{margin-top:clamp(44px,7vw,72px);font-size:clamp(1.3rem,3.2vw,1.6rem);display:flex;align-items:center;gap:.6em}
@@ -915,22 +916,11 @@ html.swl-lock{overflow:hidden}
 
   <section class="sec" id="column" aria-labelledby="h-column">
     <div class="wrap">
-      <h2 id="h-column" class="statement">AI時代を、<br class="sp">生き抜く力を。</h2>
-      <div class="concept-text column-text">
-        <p>人がやってきたことを、AIが急速に代わりにやるようになってきました。</p>
-        <p>この時代に求められるのは、AIが出した答えの良し悪しを自分で判断し、その責任を自分で引き受けることです。そのためには、答えを見極めるための豊かで確かな知識の土台と、論理的・客観的に考え、批判的に確かめる力が欠かせません。</p>
-        <p>その土台がある人は、AIの答えの道筋を理解して、自分の判断の一部にできます。だから、AIのより良い使い道を考え、ものごとを効率よく進められるようになります。</p>
-        <p>ステップワイズは、AIがさらに発達していく社会でも、自分で考え、自分で判断できる力を育てることを目指しています。その力は、2つの軸からなります。</p>
-      </div>
-      <div class="pair">
-        <div style="--c:var(--s1)">
-          <h3 class="sub">筋道を立てて解く力</h3>
-          <p>基礎の知識をもとに論理的に考え、問題を解決する力です。</p>
-        </div>
-        <div style="--c:var(--s4)">
-          <h3 class="sub">構造を見抜く力</h3>
-          <p>知識の圧縮と展開を繰り返し、ものごとの構造を見抜く力です。</p>
-        </div>
+      <h2 id="h-column" class="statement">AIの時代に、<br class="sp">勉強は要るのか。</h2>
+      <div class="column-text">
+        <p>AIに聞けば、答えはすぐに返ってきます。それでも私たちは、勉強は要ると考えています。むしろ、これまで以上に要ると考えています。</p>
+        <p>AIの答えの良し悪しを判断し、最終的な責任を引き受けるのは、人だからです。その判断の質を上げるものを、私たちは「知恵」と呼んでいます。</p>
+        <p class="more"><a class="btn btn-line" href="/wise/">塾の考えを読む</a></p>
       </div>
     </div>
   </section>

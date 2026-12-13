@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'cf', 'site', 'public');
-export const SITE_DIRS = ['assets', 'family', 'staff', 'student', 'terms', 'media', 'hogosha', 'kanri', 'yoyaku'];
+export const SITE_DIRS = ['assets', 'family', 'staff', 'student', 'terms', 'media', 'hogosha', 'kanri', 'yoyaku', 'wise'];
 export const SITE_FILES = ['index.html', 'robots.txt', 'sitemap.xml', 'og.png', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'];
 
 export function buildSite(out = OUT) {
