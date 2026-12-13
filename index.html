@@ -204,6 +204,13 @@ img,video,svg{display:block;max-width:100%}
 @media (min-width:861px){.fx{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}}
 .fx+.fx{margin-top:clamp(56px,9vw,104px)}
 @media (min-width:861px){.fx.flip{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}.fx.flip .fx-art{order:-1}}
+.how .fx-text .statement{font-size:clamp(1.55rem,6.4vw,2.2rem)}
+.how-ex{margin:0;background:var(--paper,#f4f6fb);border-radius:16px;padding:clamp(22px,5vw,40px);display:grid;gap:.55em;font-family:var(--en);font-weight:700;font-size:clamp(1.25rem,5.4vw,1.75rem);line-height:1.5;color:var(--navy)}
+.how-ex figcaption{font-family:inherit;font-size:.8rem;font-weight:700;letter-spacing:.08em;color:var(--ink-2);margin-bottom:.4em}
+.how-ex p{margin:0}
+.how-ex b{font-weight:900;background:linear-gradient(transparent 55%,var(--yellow) 55%)}
+@media (min-width:861px){.fx.flip .how-ex{order:-1}}
+@media (max-width:860px){.how-ex{order:-1}}
 .fx-text{display:grid;gap:1em;color:var(--navy)}
 .fx-text p{font-weight:500;line-height:1.95}
 .fx-text .statement{margin:0;font-size:clamp(2rem,8vw,3.1rem);line-height:1.35}
@@ -772,13 +779,29 @@ html.swl-lock{overflow:hidden}
     <div class="wrap">
       <p class="eyebrow" lang="en">How</p>
       <h2 id="h-concept" class="statement">土台は、<br class="sp">こうして整えます。</h2>
-      <ol class="stairs sec-body" id="lesson" aria-label="土台の整え方">
-        <li class="stair" style="--c:var(--s1);--k:0"><span class="no" aria-hidden="true">1</span><b>土台を確かめる</b><p>手元を見ながら、どこまで分かっていて、どこから先が抜けているのかを確かめます。</p></li>
-        <li class="stair" style="--c:var(--s2);--k:1"><span class="no" aria-hidden="true">2</span><b>抜けがあれば、戻る</b><p>抜けた所が前の学年にあるときは、そこまで戻ります。抜けがなければ、そのまま先へ進みます。</p></li>
-        <li class="stair" style="--c:var(--s3);--k:2"><span class="no" aria-hidden="true">3</span><b>大事な所を押さえる</b><p>その単元のいちばん大事な所を、「なぜそうなるのか」まで確かめます。</p></li>
-        <li class="stair" style="--c:var(--s4);--k:3"><span class="no" aria-hidden="true">4</span><b>自分で積み上げる</b><p>押さえた所から、問題を自分で解けるようにします。その上に、次の単元を1つずつ足していきます。</p></li>
-      </ol>
-      <p class="how-note">苦手な教科でも、これから学ぶ単元でも、進め方は同じです。</p>
+      <div class="how" id="lesson">
+        <div class="fx">
+          <div class="fx-text">
+            <h3 class="statement">手が止まった所で、<br>聞く。</h3>
+            <p>授業では、講師の左右に生徒が1人ずつ座り、手元を見ながら進めます。すらすら解けているときは、その問題を解く前提が理解できています。手が止まっているときは、問題を解く手前の知識が抜けているサインです。</p>
+            <p>そこで、いまどう考えているのか、どこが難しいのかを聞きます。抜けている所が前の単元でも、前の学年でも、そこまで戻って補います。</p>
+          </div>
+          <img class="fx-art fade" src="media/lesson-hand-800.webp" srcset="media/lesson-hand-800.webp 800w, media/lesson-hand-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="533" alt="授業中の手元。ノートに書き込んでいます" loading="lazy" decoding="async">
+        </div>
+        <div class="fx flip">
+          <div class="fx-text">
+            <h3 class="statement">1つのしくみで、<br>説明する。</h3>
+            <p>別々のきまりとして覚えていることの多くは、1つのしくみから出ています。しくみが分かると、きまりを1つずつ覚えなくても、自分で導けるようになります。</p>
+            <p>たとえば中学1年の英語。plays の s、疑問文の Does、否定文の doesn't は、別々のきまりとして覚えていることが多い所です。ステップワイズでは、「主語が三人称単数で、現在のとき、動詞に s がつく」という1つのきまりから説明します。疑問文と否定文では、その s を do が引き受けて does になり、動詞は元の形に戻ります。3つとも、同じしくみです。</p>
+          </div>
+          <figure class="how-ex" lang="en" aria-label="三人称単数の s が、疑問文と否定文では do に移る例">
+            <figcaption lang="ja">中学1年・英語</figcaption>
+            <p>He play<b>s</b> tennis.</p>
+            <p>Do<b>es</b> he play tennis?</p>
+            <p>He do<b>es</b>n't play tennis.</p>
+          </figure>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -923,13 +946,9 @@ html.swl-lock{overflow:hidden}
       <section id="classroom" aria-labelledby="h-classroom">
         <h2 id="h-classroom" class="sec-title">教室</h2>
         <div class="room-lead">
-          <p class="room-point">手元を見ると、どこでつまずいているかが分かります。</p>
-          <p>授業では、講師の左右に生徒が1人ずつ座り、手元を見ながら進めます。</p>
-          <p>すらすら解けているときは、その問題を解く前提が理解できています。手が止まっているときは、問題を解く手前の知識が抜けているサインです。その場で、いまどう考えているのか、どこが難しいのかを聞いて、抜けている知識を補います。</p>
-          <p>希望があれば、自習にも使えます。</p>
+          <p>講師の左右に、生徒が1人ずつ座ります。希望があれば、自習にも使えます。</p>
         </div>
         <div class="room-photos">
-          <figure class="room-shot"><img src="media/lesson-hand-800.webp" srcset="media/lesson-hand-800.webp 800w, media/lesson-hand-1600.webp 1600w" sizes="(min-width:700px) 520px, 92vw" width="800" height="533" alt="授業中の手元。ノートに書き込んでいます" loading="lazy" decoding="async"><figcaption>授業中の手元</figcaption></figure>
           <figure class="room-shot"><img src="media/room-inside-800.webp" srcset="media/room-inside-800.webp 800w, media/room-inside-1600.webp 1600w" sizes="(min-width:700px) 520px, 92vw" width="800" height="533" alt="教室の中。ホワイトボードの前に長机といすが並んでいます" loading="lazy" decoding="async"><figcaption>教室の中</figcaption></figure>
         </div>
         <dl class="rows">
