@@ -98,7 +98,7 @@ test('search: robots, sitemap, noindex on inner pages, structured data without s
   const root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
   const robots = read('robots.txt');
   assert.match(robots, /Sitemap: https:\/\/www\.stepwise-education\.jp\/sitemap\.xml/);
-  for (const d of ['staff', 'family', 'student', 'hogosha', 'kanri', 'yoyaku']) {
+  for (const d of ['staff', 'family', 'student', 'hogosha', 'kanri', 'yoyaku', 'wise']) {
     assert.ok(!robots.includes('Disallow: /' + d + '/'), d + ' は noindex で外す（robots で止めると noindex が読まれない）');
     assert.match(read(d + '/index.html'), /<meta name="robots" content="noindex/, d);
   }
