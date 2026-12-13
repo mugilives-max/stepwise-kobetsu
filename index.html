@@ -208,7 +208,10 @@ img,video,svg{display:block;max-width:100%}
 .how-ex{margin:0;background:var(--paper,#f4f6fb);border-radius:16px;padding:clamp(22px,5vw,40px);display:grid;gap:.55em;font-family:var(--en);font-weight:700;font-size:clamp(1.25rem,5.4vw,1.75rem);line-height:1.5;color:var(--navy)}
 .how-ex figcaption{font-family:inherit;font-size:.8rem;font-weight:700;letter-spacing:.08em;color:var(--ink-2);margin-bottom:.4em}
 .how-ex p{margin:0}
+.how-ex .ex-cap{font-size:.8rem;font-weight:700;letter-spacing:.08em;color:var(--ink-2);margin-top:1em}
+.how-ex .ex-cap:first-child{margin-top:0}
 .cause{margin-bottom:clamp(48px,8vw,88px)}
+.cause .how-ex{background:#fff}
 .how-ex.core{font-family:inherit;font-size:clamp(.92rem,3.8vw,1.02rem);gap:0;justify-items:stretch}
 .core-probs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .core-probs li{background:#fff;border:1.5px solid var(--navy-2);border-radius:10px;padding:1.1em .3em;text-align:center;font-weight:700;line-height:1.4;position:relative;margin-bottom:22px}
@@ -779,6 +782,19 @@ html.swl-lock{overflow:hidden}
           <figure class="how-ex core" aria-label="基本・応用・発展のどの問題にも、共通して使われている部分が土台であることを示す図">
             <ul class="core-probs"><li>基本の問題</li><li>応用の問題</li><li>発展の問題</li></ul>
             <p class="core-base"><span>どの問題にも共通する所</span><b>土台</b></p>
+          </figure>
+        </div>
+        <div class="fx flip">
+          <div class="fx-text">
+            <h3 class="statement">土台が抜けると、<br>覚えるしかなくなる。</h3>
+            <p>新しい単元の説明は、前の単元を「もう分かっているもの」として使います。前の単元の土台が抜けていると、説明を聞いても、なぜそうなるのかが追えません。残る方法は、解き方と答えの形を覚えることだけです。</p>
+            <p>たとえば中学2年の一次関数。一次関数は、中学1年の比例に「はじめの量」を1つ足したものです。比例が「x が2倍になると y も2倍になる関係」だと分かっていれば、新しく学ぶのは、その1つだけです。比例があいまいなままだと、傾き、切片、変化の割合を、別々の公式として覚えることになります。</p>
+          </div>
+          <figure class="how-ex" aria-label="比例の式に b を1つ足すと一次関数の式になる例">
+            <p class="ex-cap">中学1年　比例</p>
+            <p lang="en">y = ax</p>
+            <p class="ex-cap">中学2年　一次関数</p>
+            <p lang="en">y = ax <b>+ b</b></p>
           </figure>
         </div>
       </div>
