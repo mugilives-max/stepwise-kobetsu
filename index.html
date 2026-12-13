@@ -197,10 +197,24 @@ img,video,svg{display:block;max-width:100%}
 @keyframes link{0%,16%{opacity:0}22%{opacity:1}60%{opacity:.6}86%{opacity:.6}94%,100%{opacity:0}}
 
 /* ---------- worry / teaching examples / strong ---------- */
-.worry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,64px);align-items:center}
-.worries{border-top:2px solid var(--navy)}
-.worries li{padding:16px 0;border-bottom:1px solid var(--line);font-weight:700;line-height:1.7}
-.worry .worries{margin-top:1.6em}
+.worry-lead{font-size:clamp(1.15rem,4.8vw,1.4rem);font-weight:900;line-height:1.6;color:var(--navy)}
+.worry-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:clamp(16px,2.6vw,24px)}
+@media (min-width:761px){.worry-groups{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}}
+.worry-group{border:2px solid var(--navy-2);border-radius:14px;background:#fff;box-shadow:0 3px 0 rgba(22,35,63,.12);padding:0 18px 8px;overflow:hidden;color:var(--navy)}
+.worry-group h3{margin:0 -18px;background:var(--navy);color:#fff;font-size:clamp(1.05rem,4.4vw,1.2rem);font-weight:800;line-height:1.5;padding:.55em 18px}
+.worry-group ul{list-style:none;margin:0;padding:0}
+.worry-group li{position:relative;padding:14px 0 14px 1.9em;border-bottom:1px solid var(--line);font-weight:700;line-height:1.65}
+.worry-group li:last-child{border-bottom:0}
+.worry-group li::before{content:"";position:absolute;left:.15em;top:1.15em;width:.95em;height:.5em;border-left:3px solid var(--yellow);border-bottom:3px solid var(--yellow);transform:rotate(-45deg)}
+#reason .statement .sp{display:none}
+@media (max-width:600px){#reason .statement .sp{display:inline}}
+.worry-parent{margin-top:clamp(40px,6vw,64px);display:grid;gap:1em;justify-items:center;text-align:center;color:var(--navy)}
+.worry-parent p:not(.statement){max-width:34em;font-weight:500;line-height:1.9;text-align:left}
+.worry-parent .sp{display:none}
+@media (max-width:600px){.worry-parent .sp{display:inline}}
+.reason-body{margin-top:clamp(20px,3vw,30px)}
+.reason-body .concept-text{margin-top:0;color:var(--navy)}
+.reason-turn{font-weight:900;font-size:1.08em;line-height:1.8}
 .photo{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:16px}
 .with-photo{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(28px,5vw,64px);align-items:center}
 .with-photo.flip{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}
@@ -240,7 +254,7 @@ img,video,svg{display:block;max-width:100%}
 @media (min-width:900px){.xcards{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}}
 .pair.trio{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,3vw,36px)}
 @media (max-width:860px){.pair.trio{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:860px){.worry,.pair{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){.pair{grid-template-columns:minmax(0,1fr)}}
 
 /* ---------- lesson: the flow of one lesson, as stairs ---------- */
 .stairs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:end}
@@ -679,7 +693,7 @@ html.swl-lock{overflow:hidden}
     <div class="wrap about-in">
       <h2 id="h-about"><span class="about-k">ステップワイズ個別指導は、</span><span class="about-h">「わからない」を、<br>一緒に考える<br>個別指導塾です。</span></h2>
       <ul class="about-pts">
-        <li><b>つまずいた所まで、さかのぼる</b><span>前の単元に戻って土台を整え、しくみから説明します。</span></li>
+        <li><b>土台から、理解を積み重ねる</b><span>必要なら前の単元まで戻り、しくみから説明します。</span></li>
         <li><b>講師の隣で、手元を見ながら</b><span>講師1人に、生徒は2人まで。</span></li>
         <li><b>かかるのは、授業料だけ</b><span>1回90分 4,500円（税込）。入会金・教材費・諸経費は0円。</span></li>
       </ul>
@@ -687,25 +701,48 @@ html.swl-lock{overflow:hidden}
     </div>
   </section>
 
-  <section class="sec paper" id="worry" aria-labelledby="h-worry">
+  <section class="sec" id="worry" aria-labelledby="h-worry">
     <div class="wrap">
       <h2 id="h-worry" class="sec-title">お悩み</h2>
-      <div class="worry sec-body">
-        <img class="photo fade" src="media/photo-worry-800.webp" srcset="media/photo-worry-800.webp 800w, media/photo-worry-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="650" alt="" loading="lazy" decoding="async">
-        <div>
-        <p class="statement">塾にも通っている。<br>宿題もやっている。<br>それでも、点が変わらない。</p>
-        <ul class="worries">
-          <li>テスト前に覚えたことを、次のテストでは忘れている</li>
-          <li>どこが分からないのか、本人にも分からない</li>
-          <li>学年が上がるほど、覚えることが増えて苦しそうにしている</li>
-        </ul>
+      <p class="worry-lead sec-body">お子さんに、こんな様子はありませんか。</p>
+      <div class="worry-groups">
+        <div class="worry-group">
+          <h3>いま、つまずいている</h3>
+          <ul>
+            <li>学校の授業が、だんだん分からなくなってきた</li>
+            <li>苦手な教科があり、嫌いになりかけている</li>
+            <li>勉強はしているのに、点に出ない</li>
+            <li>何から手をつければよいか分からず、机に向かえない</li>
+          </ul>
+        </div>
+        <div class="worry-group">
+          <h3>この先が、気になる</h3>
+          <ul>
+            <li>テストの前に覚えて、終わると忘れている</li>
+            <li>点は取れているが、暗記で乗り切っている気がする</li>
+            <li>学年が上がって、急に難しくなった</li>
+            <li>高校の勉強についていけるか、心配している</li>
+          </ul>
         </div>
       </div>
-      <h3 class="sub mid-head" id="reason">理由</h3>
-      <div class="concept-top sec-body">
+      <div class="worry-parent">
+        <p class="statement">どうしてあげればよいのか、<br class="sp">分からない。</p>
+        <p>教えようとしても、どこが分からないのかが分からない。声をかけるほど、お子さんは勉強から離れていく。そう感じている保護者の方は少なくありません。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec paper" id="reason" aria-labelledby="h-reason">
+    <div class="wrap">
+      <h2 id="h-reason" class="sec-title">理由</h2>
+      <p class="statement sec-body">どの悩みも、<br class="sp">土台の話です。</p>
+      <div class="concept-top reason-body">
         <div class="concept-text">
-          <p>多くの場合、前の学年のどこかで理解が抜けたまま、その上に新しい単元を積んでいます。</p>
-          <p>抜けた所は、暗記で埋めるしかありません。暗記で埋めた所の上に次の単元が乗ると、それも暗記になります。覚える量は増え続け、勉強はだんだん重くなります。</p>
+          <p>勉強は積み上げです。新しい単元は、前に学んだことの上に乗ります。</p>
+          <p>土台に抜けがあると、その上は暗記で埋めるしかありません。暗記で埋めた所の上に次の単元が乗ると、それも暗記になります。覚える量は増え続け、勉強はだんだん重くなります。</p>
+          <p>土台が整っていると、新しいことは1つ足すだけで済みます。</p>
+          <p class="reason-turn">苦手をなくす勉強と、得意にする勉強は、別のものではありません。どちらも、土台を整えて理解を積み重ねていく、同じ道の上にあります。</p>
+          <p>だからステップワイズは、土台を大切にします。必要なら前の単元まで戻るのも、そのためです。</p>
         </div>
         <div class="figure fade" id="fig" role="img" aria-label="比べた図。左は、暗記でレンガを1列に積んだ細い塔で、新しいレンガを載せるとぐらつく。右は、大きなレンガの山で、新しいレンガを1つ上に足すと安定して収まる。">
           <div class="grid-bg" aria-hidden="true"></div>
