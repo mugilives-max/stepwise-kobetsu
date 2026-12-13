@@ -343,13 +343,10 @@ img,video,svg{display:block;max-width:100%}
 .duo .rows dd .btn{margin-top:10px}
 .solo .rows{margin-top:clamp(24px,4vw,36px);max-width:40rem}
 .solo .rows dd .btn{margin-top:10px}
-.room-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,2.4vw,24px);margin-top:clamp(24px,4vw,36px)}
-.room-soon{aspect-ratio:4/3;border-radius:16px;background:var(--paper);border:2px dashed #c3ccd9;display:grid;place-content:center;justify-items:center;gap:6px;text-align:center}
+.room-photos{margin-top:clamp(24px,4vw,36px);max-width:40rem}
 .room-shot{margin:0;position:relative}
 .room-shot img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:16px}
 .room-shot figcaption{position:absolute;left:10px;bottom:10px;padding:.15em .8em;border-radius:999px;background:rgba(22,35,63,.82);color:#fff;font-weight:700;font-size:.85rem}
-.room-soon b{font-weight:800;color:var(--navy)}
-.room-soon span{font-family:var(--en);font-weight:800;letter-spacing:.12em;font-size:clamp(.8rem,2.4vw,1rem);color:var(--ink-2);text-transform:uppercase}
 .message{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(24px,4vw,44px);background:#fff;border:2px solid var(--navy-2);border-radius:16px;box-shadow:0 3px 0 rgba(22,35,63,.12);padding:clamp(22px,4vw,44px)}
 .message-side{display:grid;justify-items:center;align-content:start;gap:12px;text-align:center}
 .message-side .face{width:clamp(132px,38vw,184px);height:auto;aspect-ratio:1;object-fit:cover;border-radius:16px;border:2px solid var(--navy-2);box-shadow:5px 5px 0 var(--yellow)}
@@ -875,8 +872,7 @@ html.swl-lock{overflow:hidden}
       <section id="classroom" aria-labelledby="h-classroom">
         <h2 id="h-classroom" class="sec-title">教室</h2>
         <div class="room-photos">
-          <div class="room-soon"><b>外観</b><span>Coming soon</span></div>
-          <figure class="room-shot"><img src="media/room-inside-800.webp" srcset="media/room-inside-800.webp 800w, media/room-inside-1600.webp 1600w" sizes="(min-width:900px) 520px, 46vw" width="800" height="600" alt="教室の中。ホワイトボードの前に長机といすが並んでいます" loading="lazy" decoding="async"><figcaption>教室の中</figcaption></figure>
+          <figure class="room-shot"><img src="media/room-inside-800.webp" srcset="media/room-inside-800.webp 800w, media/room-inside-1600.webp 1600w" sizes="(min-width:700px) 640px, 92vw" width="800" height="600" alt="教室の中。ホワイトボードの前に長机といすが並んでいます" loading="lazy" decoding="async"><figcaption>教室の中</figcaption></figure>
         </div>
         <dl class="rows">
           <div><dt>所在地</dt><dd>埼玉県越谷市袋山<br><a class="btn btn-line" data-count="map" href="https://www.google.com/maps?cid=13961779584565050122" target="_blank" rel="noopener">Google マップで見る</a></dd></div>
