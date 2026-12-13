@@ -197,8 +197,24 @@ img,video,svg{display:block;max-width:100%}
 @keyframes link{0%,16%{opacity:0}22%{opacity:1}60%{opacity:.6}86%{opacity:.6}94%,100%{opacity:0}}
 
 /* ---------- worry / teaching examples / strong ---------- */
-.worry-lead{font-size:clamp(1.15rem,4.8vw,1.4rem);font-weight:900;line-height:1.6;color:var(--navy)}
-.worry-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:clamp(16px,2.6vw,24px)}
+#h-worry{font-size:clamp(1.45rem,6vw,2.2rem);color:var(--navy)}
+#h-worry .sp,#h-concept .sp{display:none}
+@media (max-width:600px){#h-worry .sp,#h-concept .sp{display:inline}}
+.fx{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center;margin-top:clamp(18px,3vw,28px)}
+@media (min-width:861px){.fx{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}}
+.fx+.fx{margin-top:clamp(56px,9vw,104px)}
+@media (min-width:861px){.fx.flip{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}.fx.flip .fx-art{order:-1}}
+.fx-text{display:grid;gap:1em;color:var(--navy)}
+.fx-text p{font-weight:500;line-height:1.95}
+.fx-text .statement{margin:0;font-size:clamp(2rem,8vw,3.1rem);line-height:1.35}
+.fx-from{position:relative;justify-self:start;padding:.45em 1em .45em 2.4em;background:#fff;border:1.5px solid var(--navy-2);border-radius:999px;font-size:clamp(.86rem,3.5vw,.95rem);font-weight:700 !important;line-height:1.5 !important}
+.fx-from::before{content:"";position:absolute;left:1em;top:.8em;width:.8em;height:.42em;border-left:3px solid var(--yellow);border-bottom:3px solid var(--yellow);transform:rotate(-45deg)}
+.fx-art{width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;border-radius:16px;background:#dfe6f1}
+@media (max-width:860px){.fx-art{order:-1}}
+.how-note{margin-top:clamp(18px,3vw,26px);font-weight:900;font-size:clamp(1.05rem,4.4vw,1.2rem);line-height:1.7;color:var(--navy)}
+.eyebrow{margin:0 0 .5em;font-family:var(--en);font-size:clamp(.9rem,3.6vw,1.05rem);font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-2);display:flex;align-items:center;gap:.8em}
+.eyebrow::before{content:"";width:28px;height:3px;background:var(--yellow)}
+.worry-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:clamp(22px,3.4vw,34px)}
 @media (min-width:761px){.worry-groups{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}}
 .worry-group{border:2px solid var(--navy-2);border-radius:14px;background:#fff;box-shadow:0 3px 0 rgba(22,35,63,.12);padding:0 18px 8px;overflow:hidden;color:var(--navy)}
 .worry-group h3{margin:0 -18px;background:var(--navy);color:#fff;font-size:clamp(1.05rem,4.4vw,1.2rem);font-weight:800;line-height:1.5;padding:.55em 18px}
@@ -703,8 +719,7 @@ html.swl-lock{overflow:hidden}
 
   <section class="sec" id="worry" aria-labelledby="h-worry">
     <div class="wrap">
-      <h2 id="h-worry" class="sec-title">お悩み</h2>
-      <p class="worry-lead sec-body">お子さんに、こんな様子はありませんか。</p>
+      <h2 id="h-worry" class="statement">お子さんに、<br class="sp">こんな様子はありませんか。</h2>
       <div class="worry-groups">
         <div class="worry-group">
           <h3>いま、つまずいている</h3>
@@ -734,11 +749,12 @@ html.swl-lock{overflow:hidden}
 
   <section class="sec paper" id="reason" aria-labelledby="h-reason">
     <div class="wrap">
-      <h2 id="h-reason" class="sec-title">理由</h2>
-      <p class="statement sec-body">どの悩みも、<br class="sp">土台の話です。</p>
+      <p class="eyebrow" lang="en">Cause</p>
+      <h2 id="h-reason" class="statement">どの悩みも、<br class="sp">土台の話です。</h2>
       <div class="concept-top reason-body">
         <div class="concept-text">
           <p>勉強は積み上げです。新しい単元は、前に学んだことの上に乗ります。</p>
+          <p>土台とは、簡単な問題のことではありません。どの単元にもある、「ここを押さえれば解ける」という、いちばん大事な所のことです。</p>
           <p>土台に抜けがあると、その上は暗記で埋めるしかありません。暗記で埋めた所の上に次の単元が乗ると、それも暗記になります。覚える量は増え続け、勉強はだんだん重くなります。</p>
           <p>土台が整っていると、新しいことは1つ足すだけで済みます。</p>
           <p class="reason-turn">苦手をなくす勉強と、得意にする勉強は、別のものではありません。どちらも、土台を整えて理解を積み重ねていく、同じ道の上にあります。</p>
@@ -754,33 +770,39 @@ html.swl-lock{overflow:hidden}
 
   <section class="sec" id="concept" aria-labelledby="h-concept">
     <div class="wrap">
-      <h2 id="h-concept" class="sec-title">教え方</h2>
-      <div class="with-photo sec-body">
-        <div>
-        <p class="statement">覚える量を、減らす。</p>
-        <div class="concept-text">
-          <p>どの単元にも、「ここを押さえれば解ける」という、いちばん大事な所があります。ステップワイズは、そこを先に取り出して教えます。解き方を1問ずつ覚えるのではなく、大事な所から自分で組み立てられるようにします。</p>
-        </div>
-        </div>
-        <img class="photo fade" src="media/photo-method-800.webp" srcset="media/photo-method-800.webp 800w, media/photo-method-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="534" alt="" loading="lazy" decoding="async">
-      </div>
-      <div class="shift" role="table" aria-label="覚える勉強と、分かる勉強">
-        <div class="shift-head" role="row"><span role="columnheader"></span><span role="columnheader">1つずつ覚えると</span><span role="columnheader">大事な所を押さえると</span></div>
-        <div class="shift-row" role="row" style="--c:var(--s1)"><b role="rowheader">英語</b><span role="cell">文法の決まりを、1つずつ覚える</span><strong role="cell">しくみが分かれば、覚えるのは1つ</strong></div>
-        <div class="shift-row" role="row" style="--c:var(--s3)"><b role="rowheader">数学</b><span role="cell">問題ごとに、解き方を覚える</span><strong role="cell">図の見方が分かれば、自分で解ける</strong></div>
-        <div class="shift-row" role="row" style="--c:var(--s4)"><b role="rowheader">社会</b><span role="cell">年号と出来事を、1つずつ覚える</span><strong role="cell">「なぜ」でつながり、流れで思い出せる</strong></div>
-      </div>
-      <h3 class="sub mid-head" id="lesson">授業の進め方</h3>
-      <ol class="stairs sec-body" aria-label="授業の流れ">
-        <li class="stair" style="--c:var(--s1);--k:0"><span class="no" aria-hidden="true">1</span><b>つまずきを探す</b><p>手が止まる場面や間違え方から、どこで理解が抜けたのかを見つけます。</p></li>
-        <li class="stair" style="--c:var(--s2);--k:1"><span class="no" aria-hidden="true">2</span><b>必要なら前の単元まで戻る</b><p>抜けた所が前の学年にあるときは、そこまで戻ります。</p></li>
+      <p class="eyebrow" lang="en">How</p>
+      <h2 id="h-concept" class="statement">土台は、<br class="sp">こうして整えます。</h2>
+      <ol class="stairs sec-body" id="lesson" aria-label="土台の整え方">
+        <li class="stair" style="--c:var(--s1);--k:0"><span class="no" aria-hidden="true">1</span><b>土台を確かめる</b><p>手元を見ながら、どこまで分かっていて、どこから先が抜けているのかを確かめます。</p></li>
+        <li class="stair" style="--c:var(--s2);--k:1"><span class="no" aria-hidden="true">2</span><b>抜けがあれば、戻る</b><p>抜けた所が前の学年にあるときは、そこまで戻ります。抜けがなければ、そのまま先へ進みます。</p></li>
         <li class="stair" style="--c:var(--s3);--k:2"><span class="no" aria-hidden="true">3</span><b>大事な所を押さえる</b><p>その単元のいちばん大事な所を、「なぜそうなるのか」まで確かめます。</p></li>
-        <li class="stair" style="--c:var(--s4);--k:3"><span class="no" aria-hidden="true">4</span><b>自分で組み立てる</b><p>押さえた所から、典型的な問題を自分で解けるようにします。</p></li>
+        <li class="stair" style="--c:var(--s4);--k:3"><span class="no" aria-hidden="true">4</span><b>自分で積み上げる</b><p>押さえた所から、問題を自分で解けるようにします。その上に、次の単元を1つずつ足していきます。</p></li>
       </ol>
-      <dl class="form-list two">
-        <div><dt>人数</dt><dd>講師1人に生徒2人まで</dd></div>
-        <div><dt>1回の授業</dt><dd><span class="num">90</span>分</dd></div>
-      </dl>
+      <p class="how-note">苦手な教科でも、これから学ぶ単元でも、進め方は同じです。</p>
+    </div>
+  </section>
+
+  <section class="sec paper" id="effect" aria-labelledby="h-effect">
+    <div class="wrap">
+      <p class="eyebrow" lang="en">Result</p>
+      <div class="fx">
+        <div class="fx-text">
+          <p class="fx-from">テストの前に覚えて、終わると忘れている</p>
+          <h2 id="h-effect" class="statement">覚える量が、減る。</h2>
+          <p>別々に覚えていたことの多くは、もとをたどると同じしくみから出ています。土台が整うと、そのつながりが見えるようになり、いくつも覚えていたことが、1つの理解で済むようになります。</p>
+          <p>テストが終わると忘れてしまうのは、つながりのないまま覚えているからです。つながっている知識は、1つ思い出せば、まわりも一緒に出てきます。</p>
+        </div>
+        <img class="fx-art fade" src="media/effect-less-800.webp" srcset="media/effect-less-800.webp 800w, media/effect-less-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="533" alt="" loading="lazy" decoding="async">
+      </div>
+      <div class="fx flip">
+        <div class="fx-text">
+          <p class="fx-from">学年が上がって、急に難しくなった</p>
+          <h3 class="statement">新しい単元が、<br>軽くなる。</h3>
+          <p>新しい単元は、前に学んだことの上に乗ります。土台が整っていれば、新しく覚えるのは、その単元で増えた分だけです。前に学んだことを、覚え直す必要がありません。</p>
+          <p>学年が上がって急に難しく感じるときは、土台の抜けの上に新しいことが乗っていることがよくあります。土台が整っていれば、次の学年の内容も、1つ足すだけで済みます。</p>
+        </div>
+        <img class="fx-art fade" src="media/effect-light-800.webp" srcset="media/effect-light-800.webp 800w, media/effect-light-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="533" alt="" loading="lazy" decoding="async">
+      </div>
     </div>
   </section>
 
