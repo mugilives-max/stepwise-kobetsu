@@ -208,6 +208,8 @@ img,video,svg{display:block;max-width:100%}
 .how-ex{margin:0;background:var(--paper,#f4f6fb);border-radius:16px;padding:clamp(22px,5vw,40px);display:grid;gap:.55em;font-family:var(--en);font-weight:700;font-size:clamp(1.25rem,5.4vw,1.75rem);line-height:1.5;color:var(--navy)}
 .how-ex figcaption{font-family:inherit;font-size:.8rem;font-weight:700;letter-spacing:.08em;color:var(--ink-2);margin-bottom:.4em}
 .how-ex p{margin:0}
+.how-steps{place-items:center;min-height:clamp(200px,40vw,280px)}
+.how-steps .bars{transform:scale(1.5);transform-origin:center;justify-self:center}
 .how-ex b{font-weight:900;background:linear-gradient(transparent 55%,var(--yellow) 55%)}
 @media (min-width:861px){.fx.flip .how-ex{order:-1}}
 @media (max-width:860px){.how-ex{order:-1}}
@@ -296,14 +298,14 @@ img,video,svg{display:block;max-width:100%}
 .form-list dd{font-weight:700;font-size:1.12rem;line-height:1.6;margin-top:2px}
 .form-list dd small{display:block;font-weight:400;font-size:.86rem;color:var(--ink-2);line-height:1.7;margin-top:4px}
 .onestep{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(24px,5vw,56px);align-items:end;margin-top:clamp(40px,6vw,64px)}
-.onestep .bars{display:flex;align-items:flex-end;gap:8px;position:relative;padding-top:34px}
-.onestep .bars i{width:clamp(30px,4.4vw,44px);height:calc(var(--k) * clamp(22px,3vw,30px));border-radius:6px;background:var(--c)}
-.onestep .bars::after{content:"";position:absolute;right:calc(clamp(30px,4.4vw,44px) / 2 - 13px);top:0;width:26px;height:26px;border-radius:50%;background:var(--ball)}
+.how-steps .bars{display:flex;align-items:flex-end;gap:8px;position:relative;padding-top:34px}
+.how-steps .bars i{width:clamp(30px,4.4vw,44px);height:calc(var(--k) * clamp(22px,3vw,30px));border-radius:6px;background:var(--c)}
+.how-steps .bars::after{content:"";position:absolute;right:calc(clamp(30px,4.4vw,44px) / 2 - 13px);top:0;width:26px;height:26px;border-radius:50%;background:var(--ball)}
 .onestep p,.exam p{color:var(--ink-2);margin-top:8px;max-width:40em}
 .exam{margin-top:clamp(28px,4vw,40px)}
 @media (max-width:860px){
   .onestep{grid-template-columns:minmax(0,1fr);align-items:start;gap:20px}
-  .onestep .bars{justify-self:start}
+  .how-steps .bars{justify-self:center}
   .stairs{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;align-items:stretch}
   .stair{min-height:0;padding:18px 14px 18px}
   .stair:nth-child(odd){margin-top:22px}
@@ -784,7 +786,7 @@ html.swl-lock{overflow:hidden}
           <div class="fx-text">
             <h3 class="statement">手が止まった所で、<br>聞く。</h3>
             <p>授業では、講師の左右に生徒が1人ずつ座り、手元を見ながら進めます。すらすら解けているときは、その問題を解く前提が理解できています。手が止まっているときは、問題を解く手前の知識が抜けているサインです。</p>
-            <p>そこで、いまどう考えているのか、どこが難しいのかを聞きます。抜けている所が前の単元でも、前の学年でも、そこまで戻って補います。</p>
+            <p>そこで、いまどう考えているのか、どこが難しいのかを聞きます。抜けている所が前の単元でも、前の学年でも、そこまで戻って補います。中学3年でも、必要なら小学校の計算から始めます。</p>
           </div>
           <img class="fx-art fade" src="media/lesson-hand-800.webp" srcset="media/lesson-hand-800.webp 800w, media/lesson-hand-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="533" alt="授業中の手元。ノートに書き込んでいます" loading="lazy" decoding="async">
         </div>
@@ -800,6 +802,14 @@ html.swl-lock{overflow:hidden}
             <p>Do<b>es</b> he play tennis?</p>
             <p>He do<b>es</b>n't play tennis.</p>
           </figure>
+        </div>
+        <div class="fx">
+          <div class="fx-text">
+            <h3 class="statement">上れる高さに、<br>一段を刻む。</h3>
+            <p>階段は、一段が高すぎると上れません。ステップワイズは、いきなり難しい問題には進まず、今の力で上れる高さに一段を刻みます。無理のない段を上り続けるので、「分からない」が積み重なりにくく、勉強が嫌いになりにくい進め方です。</p>
+            <p>塾の名前の Stepwise は、「一段ずつ、段階的に」という意味です。</p>
+          </div>
+          <figure class="how-ex how-steps" aria-hidden="true"><div class="bars"><i style="--c:var(--s1);--k:1"></i><i style="--c:var(--s2);--k:2"></i><i style="--c:var(--s3);--k:3"></i><i style="--c:var(--s4);--k:4"></i></div></figure>
         </div>
       </div>
     </div>
@@ -882,32 +892,6 @@ html.swl-lock{overflow:hidden}
         <div>
           <h3>目標</h3>
           <p>進める速さも宿題の量も、一人ひとり違います。どこを目指すのか、なぜそこを目指したいのかを本人に確かめてから、進め方を決めます。</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec" id="strong" aria-labelledby="h-strong">
-    <div class="wrap">
-      <h2 id="h-strong" class="sec-title">得意科目へ</h2>
-      <div class="concept-text sec-body">
-        <p>大事な所が分かると、その科目は「覚える科目」から「分かる科目」に変わります。自分で解けると、勉強は面白くなります。分かる科目は、得意科目になっていきます。</p>
-      </div>
-      <div class="pair">
-        <div style="--c:var(--s1)">
-          <h3 class="sub">どこからでも</h3>
-          <p>中学3年でも、必要なら小学校の計算から始めます。どの学年の、どの単元からでも戻れます。</p>
-        </div>
-        <div style="--c:var(--s4)">
-          <h3 class="sub">どこまでも</h3>
-          <p>土台ができていれば、高校の数学・物理・化学も、その上に足していけます。</p>
-        </div>
-      </div>
-      <div class="onestep">
-        <div class="bars" aria-hidden="true"><i style="--c:var(--s1);--k:1"></i><i style="--c:var(--s2);--k:2"></i><i style="--c:var(--s3);--k:3"></i><i style="--c:var(--s4);--k:4"></i></div>
-        <div>
-          <h3 class="sub">一段ずつ</h3>
-          <p>階段は、一段が高すぎると上れません。ステップワイズは、今の力で上れる高さに一段を刻みます。無理のない段を上り続けるので、「分からない」が積み重なりにくく、勉強が嫌いになりにくい進め方です。塾の名前の Stepwise は、「一段ずつ、段階的に」という意味です。</p>
         </div>
       </div>
     </div>
