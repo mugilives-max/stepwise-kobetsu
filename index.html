@@ -202,6 +202,8 @@ img,video,svg{display:block;max-width:100%}
 @media (max-width:600px){#h-worry .sp,#h-concept .sp{display:inline}}
 .fx{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center;margin-top:clamp(18px,3vw,28px)}
 @media (min-width:861px){.fx{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}}
+.fx+.fx{margin-top:clamp(56px,9vw,104px)}
+@media (min-width:861px){.fx.flip{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}.fx.flip .fx-art{order:-1}}
 .fx-text{display:grid;gap:1em;color:var(--navy)}
 .fx-text p{font-weight:500;line-height:1.95}
 .fx-text .statement{margin:0;font-size:clamp(2rem,8vw,3.1rem);line-height:1.35}
@@ -791,6 +793,15 @@ html.swl-lock{overflow:hidden}
           <p>テストが終わると忘れてしまうのは、つながりのないまま覚えているからです。つながっている知識は、1つ思い出せば、まわりも一緒に出てきます。</p>
         </div>
         <img class="fx-art fade" src="media/effect-less-800.webp" srcset="media/effect-less-800.webp 800w, media/effect-less-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="533" alt="" loading="lazy" decoding="async">
+      </div>
+      <div class="fx flip">
+        <div class="fx-text">
+          <p class="fx-from">学年が上がって、急に難しくなった</p>
+          <h3 class="statement">新しい単元が、<br>軽くなる。</h3>
+          <p>新しい単元は、前に学んだことの上に乗ります。土台が整っていれば、新しく覚えるのは、その単元で増えた分だけです。前に学んだことを、覚え直す必要がありません。</p>
+          <p>学年が上がって急に難しく感じるときは、土台の抜けの上に新しいことが乗っていることがよくあります。土台が整っていれば、次の学年の内容も、1つ足すだけで済みます。</p>
+        </div>
+        <img class="fx-art fade" src="media/effect-light-800.webp" srcset="media/effect-light-800.webp 800w, media/effect-light-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="533" alt="" loading="lazy" decoding="async">
       </div>
     </div>
   </section>
