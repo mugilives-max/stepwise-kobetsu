@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ステップワイズ個別指導｜越谷市・大袋駅の個別指導塾</title>
-<meta name="description" content="越谷市袋山・大袋駅から徒歩約5分の個別指導塾。別々に覚えていたことを1つのしくみでつなげ、覚える量を減らします。前の学年まで戻って、苦手を得意科目にするための授業です。小学生から高校生まで、90分4,500円（税込）、入会金・教材費なし。">
+<meta name="description" content="越谷市袋山・大袋駅から徒歩約5分の個別指導塾。別々に覚えていたことを1つのしくみでつなげ、覚える量を減らします。抜けている知識をその場で補い、苦手を得意科目にするための授業です。小学生から高校生まで、90分4,500円（税込）、入会金・教材費なし。">
 <meta name="theme-color" content="#16233f">
 <link rel="canonical" href="https://www.stepwise-education.jp/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -401,7 +401,14 @@ img,video,svg{display:block;max-width:100%}
 .contact{position:relative;overflow:hidden}
 .contact .wrap{position:relative}
 .contact .statement{margin-top:clamp(28px,4.5vw,44px);font-size:clamp(1.5rem,3.8vw,2.2rem)}
-.contact .push{margin-top:clamp(36px,6vw,60px);text-align:center;font-weight:900;font-size:clamp(1.5rem,4.4vw,2.3rem);letter-spacing:.04em;color:var(--yellow)}
+.contact .poster{position:relative;margin-top:clamp(36px,6vw,60px);border-radius:20px;overflow:hidden;background:#fff}
+.poster-art{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:right center}
+.poster-copy{position:absolute;left:clamp(24px,5vw,64px);top:50%;transform:translateY(-50%);width:min(50%,30rem);display:grid;gap:clamp(.7em,1.6vw,1.2em);justify-items:start;color:var(--navy)}
+.poster .push{margin:0;text-align:left;color:var(--navy);font-size:clamp(1.7rem,4.4vw,3.1rem);line-height:1.3}
+#ways{scroll-margin-top:96px}
+.poster-sub{margin:0;font-weight:700;line-height:1.85;font-size:clamp(.92rem,1.55vw,1.1rem)}
+@media (max-width:860px){.poster-art{aspect-ratio:4/3}.poster-copy{position:static;transform:none;width:auto;padding:22px 20px 26px}.poster-copy .btn{justify-self:stretch;text-align:center}}
+.push{margin-top:clamp(36px,6vw,60px);text-align:center;font-weight:900;font-size:clamp(1.5rem,4.4vw,2.3rem);letter-spacing:.04em;color:var(--yellow)}
 .contact .push+.ways{margin-top:clamp(18px,3vw,28px)}
 .contact .sec-lead{margin-top:18px;color:#d5dbe6;max-width:38em;display:grid;gap:.8em}
 .ways{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(20px,3vw,32px);align-items:start}
@@ -722,7 +729,7 @@ html.swl-lock{overflow:hidden}
       <p class="hero-place in" style="--d:.25">越谷市・大袋駅から徒歩約5分</p>
       <p class="tagline in" style="--d:.35">武器は<br>いくつあってもいい</p>
       <p class="subtag in" style="--d:.45"><span>苦手も、得意科目に。</span></p>
-      <p class="lead in" style="--d:.55">つまずいた所まで戻り、覚える量を減らす個別指導。</p>
+      <p class="lead in" style="--d:.55">つまずきの原因を見つけて補い、覚える量を減らす個別指導。</p>
       <div class="hero-cta in" style="--d:.65">
         <a class="btn btn-apply" href="#contact">体験授業・相談を申し込む</a>
         <a class="btn btn-ghost" href="#concept">教え方を見る</a>
@@ -849,7 +856,8 @@ html.swl-lock{overflow:hidden}
           <div class="fx-text">
             <h3 class="statement">手が止まった所で、<br>聞く。</h3>
             <p>授業では、講師の左右に生徒が1人ずつ座り、手元を見ながら進めます。すらすら解けているときは、その問題を解く前提が理解できています。手が止まっているときは、問題を解く手前の知識が抜けているサインです。</p>
-            <p>そこで、いまどう考えているのか、どこが難しいのかを聞きます。抜けている所が前の単元でも、前の学年でも、そこまで戻って補います。中学3年でも、必要なら小学校の計算から始めます。</p>
+            <p>そこで、いまどう考えているのか、どこが難しいのかを聞きます。抜けている知識が分かったら、その場で補って、いまの単元に戻ります。ふだんの授業は、この形で進みます。</p>
+            <p>抜けが大きく、その場で補うだけでは足りないときは、前の単元に戻って学び直すこともできます。</p>
           </div>
           <img class="fx-art fade" src="media/lesson-hand-800.webp" srcset="media/lesson-hand-800.webp 800w, media/lesson-hand-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="533" alt="授業中の手元。ノートに書き込んでいます" loading="lazy" decoding="async">
         </div>
@@ -912,7 +920,7 @@ html.swl-lock{overflow:hidden}
         <div class="fx-text">
           <p class="fx-from">学校の授業が、だんだん分からなくなってきた</p>
           <h3 class="statement">苦手が、得意に<br>変わっていく。</h3>
-          <p>苦手な教科は、どこかで土台が抜けたまま、先へ進んできた教科です。抜けた所まで戻って整えると、止まっていた所から、また積み上げられるようになります。</p>
+          <p>苦手な教科は、どこかで土台が抜けたまま、先へ進んできた教科です。抜けた所を補って整えると、止まっていた所から、また積み上げられるようになります。</p>
           <p>そこから先は、得意にする勉強と同じ道です。分からない所をなくして終わりにせず、そのまま理解を積み重ねていくと、苦手だった教科が、得意科目になっていきます。</p>
         </div>
         <img class="fx-art fade" src="media/effect-strong-800.webp" srcset="media/effect-strong-800.webp 800w, media/effect-strong-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="533" alt="" loading="lazy" decoding="async">
@@ -1063,8 +1071,15 @@ html.swl-lock{overflow:hidden}
         <img class="photo fade" src="media/photo-trial-800.webp" srcset="media/photo-trial-800.webp 800w, media/photo-trial-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="627" alt="" loading="lazy" decoding="async">
       </div>
       <p class="ref-note" id="refNote" hidden>ご紹介の方は、無料の体験授業を4回受けられます（初回から6週間以内）。</p>
-      <p class="push">どこからでも、どこまでも。</p>
-      <div class="ways sec-body">
+      <div class="poster">
+        <img class="poster-art fade" src="media/poster-anywhere-800.webp" srcset="media/poster-anywhere-800.webp 800w, media/poster-anywhere-1600.webp 1600w" sizes="(max-width:1200px) 92vw, 1100px" width="1600" height="900" alt="" loading="lazy" decoding="async">
+        <div class="poster-copy">
+          <p class="push">どこからでも、<br>どこまでも。</p>
+          <p class="poster-sub">いまいる所から、<br>まだ見ぬ自分に会えるまで。<br>一緒に、一段ずつ進みましょう。</p>
+          <a class="btn btn-apply" data-count="poster" href="#ways">体験授業・相談を申し込む</a>
+        </div>
+      </div>
+      <div class="ways sec-body" id="ways">
         <div class="way way-line">
           <h3>公式 LINE</h3>
           <p>友だち追加のあと、トークでそのままご相談ください。</p>
