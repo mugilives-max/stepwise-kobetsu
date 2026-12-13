@@ -135,60 +135,34 @@ img,video,svg{display:block;max-width:100%}
 .hero .in{opacity:0;transform:translateY(18px)}
 .is-ready .hero .in{opacity:1;transform:none;transition:opacity .8s var(--ease),transform .8s var(--ease);transition-delay:calc(var(--d,0) * 1s)}
 
-/* ---------- facts strip (right under the hero) ---------- */
-.facts{background:#fff;border-bottom:1px solid var(--line);padding:clamp(20px,3.4vw,40px) 0}
-.facts ul{list-style:none;margin:0 auto;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-width:980px}
-.facts li{position:relative;border:2px solid var(--navy-2);border-radius:14px;overflow:hidden;background:#fff;color:var(--ink);box-shadow:0 3px 0 rgba(22,35,63,.12)}
-.facts p{margin:0}
-.facts svg{display:block;flex:none}
-.fact-teach{display:flex;align-items:flex-end;gap:10px;padding:16px 14px 0 18px}
-.fact-teach::before{content:"";position:absolute;left:0;top:0;border:11px solid transparent;border-left-color:var(--yellow);border-top-color:var(--yellow)}
-.fact-teach .txt{flex:1;min-width:0;display:grid;gap:10px;padding-bottom:16px}
-.fact-teach b{font-size:clamp(1.05rem,4.5vw,1.5rem);font-weight:800;line-height:1.35;letter-spacing:.01em}
-.facts .nb,.fact-teach b .l2,.fact-teach b .mk{display:inline-block}
-.facts .nb{white-space:nowrap}
-.fact-test b{flex:none}
-.fact-test b .nb{display:block}
-.fact-teach b .mk{background:linear-gradient(transparent 68%,var(--yellow) 68%);padding:0 .08em}
-.fact-teach .hs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:clamp(.8rem,3.3vw,1rem);font-weight:700}
-.fact-teach .hs .tag{background:#dde5f1;border-radius:5px;padding:.15em .6em;font-size:.92em}
-.fact-teach svg{width:clamp(64px,19vw,120px);height:auto}
-.facts .fact-test{display:flex;align-items:flex-start;justify-content:space-between;background:#e9eef6;min-height:clamp(84px,22vw,120px)}
-.fact-test b{background:var(--navy-2);color:#fff;font-size:clamp(.98rem,4.2vw,1.35rem);font-weight:800;line-height:1.3;padding:.5em 1.9em .5em 1em;clip-path:polygon(0 0,100% 0,calc(100% - 1em) 100%,0 100%)}
-.fact-test svg{align-self:flex-end;width:clamp(96px,30vw,170px);height:auto;margin-right:10px}
-.fact-fee{background:var(--navy) !important;border-color:var(--yellow) !important;color:#fff !important;padding:18px 16px 20px 18px;display:grid;gap:10px;align-content:center}
-.fact-fee::before{content:"";position:absolute;left:0;top:0;border:11px solid transparent;border-left-color:var(--yellow);border-top-color:var(--yellow)}
-.fact-fee::after{content:"";position:absolute;right:0;bottom:0;border:14px solid transparent;border-right-color:var(--yellow);border-bottom-color:var(--yellow)}
-.fact-fee .price{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:clamp(.95rem,4vw,1.25rem);font-weight:700}
-.fact-fee .ribbon{background:var(--yellow);color:var(--navy);font-weight:800;padding:.2em 1.3em .2em .8em;margin-left:-26px;padding-left:26px;clip-path:polygon(0 0,100% 0,calc(100% - .7em) 50%,100% 100%,0 100%)}
-.fact-fee .zero{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:0 .15em;font-size:clamp(1.05rem,4.6vw,1.6rem);font-weight:800;line-height:1.2}
-.fact-fee .zero em{font-style:normal;color:var(--yellow);font-size:1.15em}
-.fact-fee .zero em i{font-style:normal;font-family:var(--en);font-size:2.3em;line-height:1;margin-right:.03em}
+/* ---------- about (right under the hero) ---------- */
+.about{position:relative;background:#eef3f8;color:var(--navy);overflow:hidden;border-bottom:1px solid var(--line)}
+.about-art{display:block;margin:0}
+.about-art img{display:block;width:100%;height:100%;object-fit:cover}
+.about-in{position:relative;display:grid;gap:clamp(22px,3vw,30px);padding-block:clamp(30px,5vw,60px)}
+.about h2{margin:0;display:grid;gap:.5em}
+.about-k{font-size:clamp(.98rem,3.9vw,1.15rem);font-weight:800;letter-spacing:.04em}
+.about-h{font-size:clamp(1.85rem,7.6vw,2.6rem);font-weight:900;line-height:1.4}
+.about-pts{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.about-pts li{display:grid;gap:2px;padding-left:16px;border-left:5px solid var(--yellow)}
+.about-pts b{font-size:clamp(1.12rem,4.6vw,1.3rem);font-weight:900;line-height:1.5}
+.about-pts span{font-size:clamp(.98rem,4vw,1.05rem);font-weight:500;line-height:1.7}
+.about-for{margin:0;display:grid;gap:8px;font-size:clamp(.9rem,3.6vw,.98rem);font-weight:700;line-height:1.65}
+.about-for div{display:flex;align-items:flex-start;gap:10px}
+.about-for dt{flex:none;background:var(--navy);color:#fff;border-radius:5px;padding:0 .7em;font-size:.9em;margin-top:.1em}
+.about-for dd{margin:0}
+@media (max-width:860px){
+  .about-art{aspect-ratio:3/2}
+  .about-art img{object-position:60% 50%}
+}
+@media (min-width:861px){
+  .about-art{position:absolute;top:0;bottom:0;right:0;left:36%}
+  .about-art img{object-position:100% 50%}
+  .about-art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#eef3f8 0,rgba(238,243,248,.7) 8%,rgba(238,243,248,0) 24%);pointer-events:none}
+  .about-in>*{max-width:27rem}
+  .about-in{align-content:center}
+}
 .hero-place{margin:.5em 0 0;font-size:.85rem;font-weight:600;color:var(--ink-2);letter-spacing:.04em}
-@media (min-width:761px){
-  .facts ul{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-  .fact-fee{grid-column:1 / -1;padding:24px 28px 26px 30px}
-  .fact-fee .ribbon{margin-left:-32px;padding-left:32px}
-  .fact-teach{padding:22px 18px 0 26px}
-  .fact-teach .txt{padding-bottom:22px}
-}
-@media (min-width:1000px){
-  .facts ul{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;max-width:1120px}
-  .facts li{min-height:236px}
-  .fact-teach{flex-direction:column;align-items:stretch;gap:0;padding:30px 20px 0 28px}
-  .fact-teach .txt{flex:none;gap:14px;padding-bottom:0}
-  .fact-teach b{font-size:1.7rem}
-  .fact-teach b .l2{display:block;margin-top:.1em}
-  .fact-teach .hs{font-size:.98rem}
-  .fact-teach svg{width:118px;margin-top:auto;align-self:flex-end}
-  .facts .fact-test{flex-direction:column;justify-content:flex-start}
-  .fact-test b{font-size:1.5rem;padding:.7em 2em .7em 1.2em}
-  .fact-test svg{width:150px;margin-top:auto}
-  .fact-fee{grid-column:auto;padding:26px 24px 28px 28px;gap:22px;align-content:start}
-  .fact-fee .ribbon{margin-left:-30px;padding-left:30px}
-  .fact-fee .price{font-size:1.05rem}
-  .fact-fee .zero{font-size:1.7rem;justify-content:flex-start;line-height:1.35}
-}
 .sec{padding-block:clamp(64px,10vw,120px)}
 .sec.paper{background:var(--paper)}
 .sec-title{font-size:clamp(1.5rem,3.6vw,2.1rem);font-weight:900;line-height:1.4;display:flex;align-items:center;gap:.55em}
@@ -227,8 +201,6 @@ img,video,svg{display:block;max-width:100%}
 .worries{border-top:2px solid var(--navy)}
 .worries li{padding:16px 0;border-bottom:1px solid var(--line);font-weight:700;line-height:1.7}
 .worry .worries{margin-top:1.6em}
-#together .statement .sp{display:none}
-@media (max-width:600px){#together .statement .sp{display:inline}}
 .photo{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:16px}
 .with-photo{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(28px,5vw,64px);align-items:center}
 .with-photo.flip{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}
@@ -702,35 +674,16 @@ html.swl-lock{overflow:hidden}
     </div>
   </section>
 
-  <div class="facts">
-    <div class="wrap">
-      <ul>
-        <li class="fact-teach">
-          <div class="txt">
-            <b><span class="mk">小学生・中学生</span> <span class="l2">全教科対応</span></b>
-            <p class="hs"><span class="tag">高校生</span><span>英語・数学・物理・化学・地理</span></p>
-          </div>
-          <svg viewBox="0 -4 120 74" aria-hidden="true"><path d="M0 70V56h30V42h30V28h30V14h30v56z" fill="#dfe6f1"/><path d="M0 56h30V42h30V28h30V14h30" fill="none" stroke="#b9c5d8" stroke-width="1.5"/><path d="M5 55q6-4 11 0V41q-5-4-11 0zM16 55q5-4 11 0V41q-6-4-11 0z" fill="#fff" stroke="#1d2c4e" stroke-width="1.6" stroke-linejoin="round"/><rect x="36" y="25" width="11" height="17" rx="1.5" fill="#5b8bd0" stroke="#1d2c4e" stroke-width="1.6"/><rect x="48" y="28" width="9" height="14" rx="1.5" fill="#f8ce41" stroke="#1d2c4e" stroke-width="1.6"/><path d="M105-2l14 5.5-14 5.5-14-5.5z" fill="#1d2c4e"/><path d="M97 6.5v5q8 4.5 16 0v-5l-8 3.2z" fill="#1d2c4e"/><path d="M117 4v8" stroke="#f8ce41" stroke-width="1.8" stroke-linecap="round"/></svg>
-        </li>
-        <li class="fact-test">
-          <b><span class="nb">定期テスト対策・</span><span class="nb">高校受験対策</span></b>
-          <svg viewBox="0 -10 120 80" aria-hidden="true"><path d="M0 70V56h30V42h30V28h30V14h30v56z" fill="#dfe6f1"/><path d="M0 56h30V42h30V28h30V14h30" fill="none" stroke="#b9c5d8" stroke-width="1.5"/><g fill="#fff" stroke="#1d2c4e" stroke-width="1.6"><rect x="37" y="24" width="16" height="16" rx="2.5"/><rect x="67" y="10" width="16" height="16" rx="2.5"/><rect x="97" y="-4" width="16" height="16" rx="2.5"/></g><g fill="none" stroke="#2f6fd0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M41 32l3.5 3.5L50 28"/><path d="M71 18l3.5 3.5L80 14"/><path d="M101 4l3.5 3.5L110 0"/></g></svg>
-        </li>
-        <li class="fact-fee">
-          <p class="price"><span class="ribbon">授業料</span><span>1回90分 <span class="num">4,500</span>円（税込）</span></p>
-          <p class="zero"><span>入会金・教材費・</span><span>諸経費は</span><em><i>0</i>円</em></p>
-        </li>
+  <section class="about" id="about" aria-labelledby="h-about">
+    <picture class="about-art" aria-hidden="true"><source media="(max-width:860px)" srcset="media/about-art-sp-700.webp 700w, media/about-art-sp-1100.webp 1100w" sizes="100vw"><img src="media/about-art-1600.webp" srcset="media/about-art-1000.webp 1000w, media/about-art-1600.webp 1600w" sizes="70vw" width="1600" height="900" alt="" loading="lazy" decoding="async"></picture>
+    <div class="wrap about-in">
+      <h2 id="h-about"><span class="about-k">ステップワイズ個別指導は、</span><span class="about-h">「わからない」を、<br>一緒に考える<br>個別指導塾です。</span></h2>
+      <ul class="about-pts">
+        <li><b>つまずいた所まで、さかのぼる</b><span>前の単元に戻って土台を整え、しくみから説明します。</span></li>
+        <li><b>講師の隣で、手元を見ながら</b><span>講師1人に、生徒は2人まで。</span></li>
+        <li><b>かかるのは、授業料だけ</b><span>1回90分 4,500円（税込）。入会金・教材費・諸経費は0円。</span></li>
       </ul>
-    </div>
-  </div>
-
-  <section class="sec" id="together" aria-labelledby="h-together">
-    <div class="wrap">
-      <h2 id="h-together" class="sec-title">指導方針</h2>
-      <p class="statement sec-body">「わからない」を、<br class="sp">一緒に考える</p>
-      <div class="concept-text">
-        <p>生徒一人ひとりの学習段階に合わせて、つまずいた所までさかのぼります。「わからない」を一緒に考えることで、「わかる」に変えていきます。</p>
-      </div>
+      <dl class="about-for"><div><dt>対象</dt><dd>小学生・中学生は全教科<br>高校生は英語・数学・物理・化学・地理</dd></div><div><dt>対策</dt><dd>定期テスト・高校受験</dd></div></dl>
     </div>
   </section>
 
