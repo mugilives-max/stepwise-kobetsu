@@ -204,10 +204,27 @@ img,video,svg{display:block;max-width:100%}
 @media (min-width:861px){.fx{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}}
 .fx+.fx{margin-top:clamp(56px,9vw,104px)}
 @media (min-width:861px){.fx.flip{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}.fx.flip .fx-art{order:-1}}
-.how .fx-text .statement{font-size:clamp(1.55rem,6.4vw,2.2rem)}
+.reason-body .fx-text .statement,.fx-text.reason-rest .statement,.how .fx-text .statement{font-size:clamp(1.55rem,6.4vw,2.2rem)}
 .how-ex{margin:0;background:var(--paper,#f4f6fb);border-radius:16px;padding:clamp(22px,5vw,40px);display:grid;gap:.55em;font-family:var(--en);font-weight:700;font-size:clamp(1.25rem,5.4vw,1.75rem);line-height:1.5;color:var(--navy)}
 .how-ex figcaption{font-family:inherit;font-size:.8rem;font-weight:700;letter-spacing:.08em;color:var(--ink-2);margin-bottom:.4em}
 .how-ex p{margin:0}
+.how-ex .ex-cap{font-size:.8rem;font-weight:700;letter-spacing:.08em;color:var(--ink-2);margin-top:1em}
+.how-ex .ex-cap:first-child{margin-top:0}
+.cause{margin-bottom:clamp(48px,8vw,88px)}
+.cause-b{margin-top:clamp(56px,9vw,104px)}
+.cause-b .how-ex{background:#fff}
+.how-ex.gap-ex{font-family:inherit;font-size:clamp(1.1rem,4.8vw,1.4rem);font-weight:900}
+.how-ex.gap-ex small{font-size:.72em;font-weight:500}
+.reason-rest{margin-top:clamp(56px,9vw,104px);max-width:40rem}
+.fx-text .reason-turn{font-weight:900}
+.cause .how-ex{background:#fff}
+.how-ex.core{font-family:inherit;font-size:clamp(.92rem,3.8vw,1.02rem);gap:0;justify-items:stretch}
+.core-probs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.core-probs li{background:#fff;border:1.5px solid var(--navy-2);border-radius:10px;padding:1.1em .3em;text-align:center;font-weight:700;line-height:1.4;position:relative;margin-bottom:22px}
+.core-probs li::after{content:"";position:absolute;left:50%;top:100%;width:1.5px;height:22px;background:var(--navy-2)}
+.core-base{background:var(--navy);color:#fff;border-radius:12px;padding:1.1em 1em;display:grid;gap:.2em;text-align:center}
+.core-base span{font-size:.86em;font-weight:500;opacity:.85}
+.how-ex .core-base b{font-size:1.5em;font-weight:900;letter-spacing:.1em;color:var(--yellow);background:none}
 .how-steps{place-items:center;min-height:clamp(200px,40vw,280px)}
 .how-steps .bars{transform:scale(1.5);transform-origin:center;justify-self:center}
 .how-ex b{font-weight:900;background:linear-gradient(transparent 55%,var(--yellow) 55%)}
@@ -760,19 +777,65 @@ html.swl-lock{overflow:hidden}
     <div class="wrap">
       <p class="eyebrow" lang="en">Cause</p>
       <h2 id="h-reason" class="statement">どの悩みも、<br class="sp">土台の話です。</h2>
+      <div class="how cause">
+        <div class="fx">
+          <div class="fx-text">
+            <h3 class="statement">土台とは、<br>「ここを押さえれば<br class="sp">解ける」所。</h3>
+            <p>土台と聞くと、簡単な問題や、計算のくり返しを思い浮かべるかもしれません。ステップワイズが土台と呼んでいるのは、それとは別のものです。</p>
+            <p>どの単元にも、基本の問題にも、応用や発展の問題にも、共通して使われている考え方があります。難しい問題をいくつも並べたときに、「要はここを押さえれば分かる」と取り出せる部分です。それが土台です。</p>
+            <p>土台は、その単元の中だけで終わりません。次の単元は、前の単元の土台を「もう分かっているもの」として説明されます。土台は、いまの問題を解くためのものであり、次を学ぶためのものでもあります。</p>
+          </div>
+          <figure class="how-ex core" aria-label="基本・応用・発展のどの問題にも、共通して使われている部分が土台であることを示す図">
+            <ul class="core-probs"><li>基本の問題</li><li>応用の問題</li><li>発展の問題</li></ul>
+            <p class="core-base"><span>どの問題にも共通する所</span><b>土台</b></p>
+          </figure>
+        </div>
+        <div class="fx flip">
+          <div class="fx-text">
+            <h3 class="statement">土台が抜けると、<br>覚えるしかなくなる。</h3>
+            <p>新しい単元の説明は、前の単元を「もう分かっているもの」として使います。前の単元の土台が抜けていると、説明を聞いても、なぜそうなるのかが追えません。残る方法は、解き方と答えの形を覚えることだけです。</p>
+            <p>たとえば中学2年の一次関数。一次関数は、中学1年の比例に「はじめの量」を1つ足したものです。比例が「x が2倍になると y も2倍になる関係」だと分かっていれば、新しく学ぶのは、その1つだけです。比例があいまいなままだと、傾き、切片、変化の割合を、別々の公式として覚えることになります。</p>
+          </div>
+          <figure class="how-ex" aria-label="比例の式に b を1つ足すと一次関数の式になる例">
+            <p class="ex-cap">中学1年　比例</p>
+            <p lang="en">y = ax</p>
+            <p class="ex-cap">中学2年　一次関数</p>
+            <p lang="en">y = ax <b>+ b</b></p>
+          </figure>
+        </div>
+      </div>
       <div class="concept-top reason-body">
-        <div class="concept-text">
-          <p>勉強は積み上げです。新しい単元は、前に学んだことの上に乗ります。</p>
-          <p>土台とは、簡単な問題のことではありません。どの単元にもある、「ここを押さえれば解ける」という、いちばん大事な所のことです。</p>
-          <p>土台に抜けがあると、その上は暗記で埋めるしかありません。暗記で埋めた所の上に次の単元が乗ると、それも暗記になります。覚える量は増え続け、勉強はだんだん重くなります。</p>
-          <p>土台が整っていると、新しいことは1つ足すだけで済みます。</p>
-          <p class="reason-turn">苦手をなくす勉強と、得意にする勉強は、別のものではありません。どちらも、土台を整えて理解を積み重ねていく、同じ道の上にあります。</p>
-          <p>だからステップワイズは、土台を大切にします。必要なら前の単元まで戻るのも、そのためです。</p>
+        <div class="concept-text fx-text">
+          <h3 class="statement">暗記の上には、<br>暗記しか積めない。</h3>
+          <p>暗記で埋めた単元の上に、次の単元が乗ります。その説明も、前の単元が分かっていることを前提にしているので、また覚えるしかありません。こうして覚える量は増え続け、勉強はだんだん重くなります。</p>
+          <p>レンガにたとえると、暗記で進めた勉強は、1列に高く積んだ細い塔です。新しいレンガを載せるたびに、ぐらつきます。土台が整っている勉強は、大きな山です。新しいことは、その上に1つ足すだけで済みます。</p>
         </div>
         <div class="figure fade" id="fig" role="img" aria-label="比べた図。左は、暗記でレンガを1列に積んだ細い塔で、新しいレンガを載せるとぐらつく。右は、大きなレンガの山で、新しいレンガを1つ上に足すと安定して収まる。">
           <div class="grid-bg" aria-hidden="true"></div>
           <svg viewBox="0 0 400 300" aria-hidden="true"><path d="M200 22V284" stroke="#fff" stroke-opacity=".12" stroke-dasharray="3 5"/><path d="M24 262H176M224 262H384" stroke="#fff" stroke-opacity=".35" stroke-width="1.5"/><g class="tower"><rect class="b" style="--i:0" x="80" y="246" width="40" height="15" rx="2.5" fill="#5f6d86" fill-opacity="0.55"/><rect class="b" style="--i:1" x="82.5" y="229" width="40" height="15" rx="2.5" fill="#5f6d86" fill-opacity="0.59"/><rect class="b" style="--i:2" x="78" y="212" width="40" height="15" rx="2.5" fill="#5f6d86" fill-opacity="0.63"/><rect class="b" style="--i:3" x="83" y="195" width="40" height="15" rx="2.5" fill="#5f6d86" fill-opacity="0.67"/><rect class="b" style="--i:4" x="77" y="178" width="40" height="15" rx="2.5" fill="#5f6d86" fill-opacity="0.71"/><rect class="b" style="--i:5" x="81.5" y="161" width="40" height="15" rx="2.5" fill="#5f6d86" fill-opacity="0.75"/><rect class="b" style="--i:6" x="77.5" y="144" width="40" height="15" rx="2.5" fill="#5f6d86" fill-opacity="0.79"/><rect class="b" style="--i:7" x="83.5" y="127" width="40" height="15" rx="2.5" fill="#5f6d86" fill-opacity="0.83"/><rect class="b" style="--i:8" x="79" y="110" width="40" height="15" rx="2.5" fill="#5f6d86" fill-opacity="0.87"/><rect class="drop" x="82" y="93" width="40" height="15" rx="2.5" fill="#f8ce41"/></g><rect class="b" style="--i:0" x="216" y="246" width="32" height="15" rx="2.5" fill="#2e9fc0"/><rect class="b" style="--i:1" x="250" y="246" width="32" height="15" rx="2.5" fill="#2e9fc0"/><rect class="b" style="--i:2" x="284" y="246" width="32" height="15" rx="2.5" fill="#2e9fc0"/><rect class="b" style="--i:3" x="318" y="246" width="32" height="15" rx="2.5" fill="#2e9fc0"/><rect class="b" style="--i:4" x="352" y="246" width="32" height="15" rx="2.5" fill="#2e9fc0"/><rect class="b" style="--i:5" x="233" y="229" width="32" height="15" rx="2.5" fill="#6f90cf"/><rect class="b" style="--i:6" x="267" y="229" width="32" height="15" rx="2.5" fill="#6f90cf"/><rect class="b" style="--i:7" x="301" y="229" width="32" height="15" rx="2.5" fill="#6f90cf"/><rect class="b" style="--i:8" x="335" y="229" width="32" height="15" rx="2.5" fill="#6f90cf"/><rect class="b" style="--i:9" x="250" y="212" width="32" height="15" rx="2.5" fill="#ab78cf"/><rect class="b" style="--i:10" x="284" y="212" width="32" height="15" rx="2.5" fill="#ab78cf"/><rect class="b" style="--i:11" x="318" y="212" width="32" height="15" rx="2.5" fill="#ab78cf"/><rect class="b" style="--i:12" x="267" y="195" width="32" height="15" rx="2.5" fill="#f55ec9"/><rect class="b" style="--i:13" x="301" y="195" width="32" height="15" rx="2.5" fill="#f55ec9"/><path class="link" d="M300 193L283 201M300 193L317 201" stroke="#f8ce41" stroke-width="2" stroke-linecap="round"/><rect class="drop drop-r" x="284" y="178" width="32" height="15" rx="2.5" fill="#f8ce41"/><text class="lbl" x="100" y="40" text-anchor="middle" fill="#93a2bb">IN SERIES</text><text class="cap" x="100" y="62" text-anchor="middle" fill="#fff">暗記で、直列に積む</text><text class="lbl" x="300" y="40" text-anchor="middle" fill="#93a2bb">ON A FOUNDATION</text><text class="cap" x="300" y="62" text-anchor="middle" fill="#fff">土台の上に、一つ足す</text><text class="note" x="100" y="286" text-anchor="middle" fill="#93a2bb">高くなるほど、ぐらつく</text><text class="note" x="300" y="286" text-anchor="middle" fill="#93a2bb">つながるほど、安定する</text></svg>
         </div>
+      </div>
+      <div class="how cause-b">
+        <div class="fx flip">
+          <div class="fx-text">
+            <h3 class="statement">つまずきは、<br>原因とは別の所に出る。</h3>
+            <p>暗記でも、しばらくは点が取れます。抜けた所のつけが表に出るのは、1年後、2年後、ときには3年後です。つまずきが見えたときには、原因のある単元は、ずっと前に通り過ぎています。</p>
+            <p>たとえば中学の方程式の文章題。「10%増える」を「1.1倍」と書けないと、式が立ちません。見えているのは「方程式が苦手」ですが、原因は小学5年の割合にあります。方程式の計算をくり返しても、式を立てる所は変わりません。勉強しているのに点に出ないのは、こういうときです。</p>
+            <p>いま困っている単元だけを見ても、原因は見つかりません。どこが分からないのかが、お子さん自身にも、そばで見ている保護者の方にも分からないのは、そのためです。</p>
+          </div>
+          <figure class="how-ex gap-ex" aria-label="つまずきが見える所は中学の方程式の文章題、原因のある所は小学5年の割合、という例">
+            <p class="ex-cap">つまずきが見える所</p>
+            <p>中学　方程式の文章題</p>
+            <p class="ex-cap">原因のある所</p>
+            <p>小学5年　割合<br><small>「10%増える」は <b>1.1倍</b></small></p>
+          </figure>
+        </div>
+      </div>
+      <div class="fx-text reason-rest">
+        <h3 class="statement">放っておいても、<br>埋まらない。</h3>
+        <p>土台の抜けは、時間がたっても自然には埋まりません。学校の授業は先へ進み、抜けた所の上に、新しい単元が積み重なっていきます。先へ進むほど、原因のある所は遠くなります。</p>
+        <p>中学のうちは、覚える量で支えられることもあります。高校に入って学ぶ量が増えると、暗記で支えるのは難しくなります。</p>
+        <p class="reason-turn">だから、土台を整えることが大切です。ステップワイズは、ここをいちばん大事にしています。</p>
       </div>
     </div>
   </section>
