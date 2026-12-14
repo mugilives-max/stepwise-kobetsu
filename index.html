@@ -451,8 +451,12 @@ img,video,svg{display:block;max-width:100%}
 .ways .ref-line b{color:var(--navy)}
 .ways .ref-line button{color:var(--navy);border-color:var(--navy)}
 .ways .ref-line button:hover{background:#f1f4f9}
-.ways-head+.ways{margin-top:clamp(20px,3vw,28px)}
+.ways-head+.ways{margin-top:34px;row-gap:34px}
 .ways .way h4{margin:0;padding:0;font-size:1.2rem;font-weight:900;line-height:1.5;color:var(--navy)}
+.ways .way{position:relative}
+.way-tag{position:absolute;top:0;left:50%;transform:translate(-50%,-50%);white-space:nowrap;padding:5px 28px;font-size:.84rem;font-weight:900;line-height:1.5;background:var(--yellow,#f7c948);color:var(--navy);clip-path:polygon(0 0,100% 0,calc(100% - 11px) 50%,100% 100%,0 100%,11px 50%)}
+.way-form .way-tag{background:#33497a;color:#fff}
+.ways .way{padding-top:clamp(34px,5vw,40px)}
 .line-copy{display:grid;gap:12px;width:100%}
 .line-points{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:8px}
 .line-points li{position:relative;padding-left:1.7em;font-size:.95rem;font-weight:700;line-height:1.7;color:var(--navy)}
@@ -1225,6 +1229,7 @@ html.swl-lock{overflow:hidden}
       </div>
       <div class="ways">
         <div class="way way-line">
+          <span class="way-tag">スマホでかんたん・おすすめ</span>
           <div class="line-copy">
             <h4>公式 LINE で<wbr>相談・申し込み</h4>
             <p>友だち追加のあと、トークでそのままご相談ください。</p>
@@ -1249,8 +1254,9 @@ html.swl-lock{overflow:hidden}
           <div class="ref-line" id="refLine" hidden><p>トークで、紹介コードをお伝えください。</p><b id="refCode"></b><button type="button" id="refCopy">紹介コードをコピー</button></div>
         </div>
         <div class="way way-form" id="formBox">
+          <span class="way-tag">LINE を使わない方へ</span>
           <h4 id="h-form">フォーム</h4>
-          <p class="way-note">LINE を使わない方は、こちらからお送りください。</p>
+          <p class="way-note">こちらからお送りください。</p>
           <form class="form" id="inquiry" aria-labelledby="h-form" novalidate>
             <div class="two">
               <label>お名前<input type="text" name="name" autocomplete="name" maxlength="40" required></label>
