@@ -225,6 +225,9 @@ img,video,svg{display:block;max-width:100%}
 .core-base{background:var(--navy);color:#fff;border-radius:12px;padding:1.1em 1em;display:grid;gap:.2em;text-align:center}
 .core-base span{font-size:.86em;font-weight:500;opacity:.85}
 .how-ex .core-base b{font-size:1.5em;font-weight:900;letter-spacing:.1em;color:var(--yellow);background:none}
+.exam-ex{font-family:inherit;gap:10px}
+.exam-ex .flow{margin:0 0 14px;padding:6px 0 0;border-top:0}
+.exam-ex .flow:last-child{margin-bottom:0}
 .how-steps{place-items:center;min-height:clamp(200px,40vw,280px)}
 .how-steps .bars{transform:scale(1.5);transform-origin:center;justify-self:center}
 .how-ex b{font-weight:900;background:linear-gradient(transparent 55%,var(--yellow) 55%)}
@@ -284,16 +287,12 @@ img,video,svg{display:block;max-width:100%}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);margin-top:clamp(28px,4.5vw,44px)}
 .pair>div{border-top:6px solid var(--c);padding-top:18px;display:grid;gap:8px;align-content:start}
 .pair p{color:var(--ink-2)}
-.xcards{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
-.xcards>div{position:relative;display:flex;flex-direction:column;gap:12px;border:2px solid var(--navy-2);border-radius:14px;background:#fff;box-shadow:0 3px 0 rgba(22,35,63,.12);padding:18px 18px 20px}
-.xcards h3{align-self:flex-start;margin:0 0 2px -20px;background:var(--yellow);color:var(--navy);font-size:clamp(1.15rem,4.8vw,1.3rem);font-weight:800;line-height:1.5;padding:.2em 1.5em .2em 20px;clip-path:polygon(0 0,100% 0,calc(100% - .7em) 50%,100% 100%,0 100%)}
-.xcards p{margin:0;color:var(--navy);font-size:clamp(1.02rem,4.2vw,1.1rem);font-weight:500;line-height:1.85}
 .flow{list-style:none;margin:auto 0 0;padding:16px 0 0;border-top:1px solid #c9d2e0;display:flex;align-items:flex-start;counter-reset:f}
 .flow li{counter-increment:f;flex:1 1 0;min-width:0;position:relative;display:grid;justify-items:center;gap:6px;text-align:center;font-size:clamp(.92rem,3.8vw,1rem);font-weight:800;line-height:1.4;color:var(--navy)}
 .flow li::before{content:counter(f);position:relative;z-index:1;width:32px;height:32px;border-radius:50%;background:var(--navy-2);color:#fff;font-size:1rem;font-weight:800;display:grid;place-items:center}
 .flow li+li::after{content:"";position:absolute;top:15px;right:calc(50% + 20px);width:calc(100% - 40px);height:2px;background:var(--navy-2)}
 .flow li:last-child::before{background:var(--yellow);color:var(--navy)}
-@media (min-width:900px){.xcards{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}}
+@media (min-width:900px){}
 .pair.trio{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,3vw,36px)}
 @media (max-width:860px){.pair.trio{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:860px){.pair{grid-template-columns:minmax(0,1fr)}}
@@ -882,6 +881,20 @@ html.swl-lock{overflow:hidden}
           </div>
           <figure class="how-ex how-steps" aria-hidden="true"><div class="bars"><i style="--c:var(--s1);--k:1"></i><i style="--c:var(--s2);--k:2"></i><i style="--c:var(--s3);--k:3"></i><i style="--c:var(--s4);--k:4"></i></div></figure>
         </div>
+        <div class="fx flip">
+          <div class="fx-text">
+            <h3 class="statement">土台の上に、<br>テストと受験の対策を。</h3>
+            <p>定期テストの対策も行います。範囲の中の大事な所を先に押さえてから、問題演習に進みます。</p>
+            <p>高校受験も、同じ順です。分野ごとに大事な問題を解けるようにしてから、応用・発展の問題へ一段ずつ進みます。そのあとで、本番の形式の問題に取り組みます。</p>
+            <p>進める速さも宿題の量も、一人ひとり違います。どこを目指すのかを本人に確かめてから、進め方を決めます。</p>
+          </div>
+          <figure class="how-ex exam-ex">
+            <p class="ex-cap">定期テスト</p>
+            <ol class="flow" aria-label="定期テストの対策の順"><li>大事な所を<br>押さえる</li><li>問題演習</li></ol>
+            <p class="ex-cap">高校受験</p>
+            <ol class="flow" aria-label="高校受験の対策の順"><li>分野ごとの<br>大事な問題</li><li>応用・発展</li><li>本番の形式</li></ol>
+          </figure>
+        </div>
       </div>
     </div>
   </section>
@@ -942,28 +955,6 @@ html.swl-lock{overflow:hidden}
           <p>戻って確かめ、また先へ進む。授業でくり返すこの進め方は、1人で机に向かうときにも、そのまま使えます。</p>
         </div>
         <img class="fx-art fade" src="media/effect-self-800.webp" srcset="media/effect-self-800.webp 800w, media/effect-self-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="533" alt="" loading="lazy" decoding="async">
-      </div>
-    </div>
-  </section>
-
-  <section class="sec paper" id="exam" aria-labelledby="h-exam">
-    <div class="wrap">
-      <h2 id="h-exam" class="sec-title">テストと受験</h2>
-      <div class="xcards sec-body">
-        <div>
-          <h3>定期テスト</h3>
-          <p>定期テストの対策も行います。範囲の中の大事な所を先に押さえてから、問題演習に進みます。</p>
-          <ol class="flow" aria-label="定期テストの対策の順"><li>大事な所を<br>押さえる</li><li>問題演習</li></ol>
-        </div>
-        <div>
-          <h3>高校受験</h3>
-          <p>分野ごとに大事な問題を解けるようにしてから、応用・発展の問題へ一段ずつ進みます。難しすぎて勉強が嫌になることを防ぐための順番です。土台ができたあとで、本番の形式の問題に取り組みます。</p>
-          <ol class="flow" aria-label="高校受験の対策の順"><li>分野ごとの<br>大事な問題</li><li>応用・発展</li><li>本番の形式</li></ol>
-        </div>
-        <div>
-          <h3>目標</h3>
-          <p>進める速さも宿題の量も、一人ひとり違います。どこを目指すのか、なぜそこを目指したいのかを本人に確かめてから、進め方を決めます。</p>
-        </div>
       </div>
     </div>
   </section>
