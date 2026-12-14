@@ -400,7 +400,28 @@ img,video,svg{display:block;max-width:100%}
 .contact{position:relative;overflow:hidden}
 .contact .wrap{position:relative}
 .contact .statement{margin-top:clamp(28px,4.5vw,44px);font-size:clamp(1.5rem,3.8vw,2.2rem)}
-.contact .faq{max-width:46rem;border-top:1px solid #c9d2e0}
+.contact .voices{display:grid;gap:clamp(18px,3vw,28px);max-width:52rem}
+.voice{margin:0;background:var(--paper,#f4f6fb);border-radius:16px;padding:clamp(22px,4vw,36px);display:grid;gap:14px}
+.voice blockquote{margin:0;display:grid;gap:12px}
+.voice+.voice{margin-top:clamp(18px,3vw,28px)}
+.voices{gap:0}
+.voice-who{display:grid;grid-template-columns:56px 1fr;column-gap:12px;align-items:center}
+.voice-who img{grid-row:span 2;width:56px;height:56px;border-radius:50%;background:#fff;border:2px solid #fff}
+.voice-who small{font-weight:500;font-size:.76rem}
+.voice-head{margin:0;font-weight:900;line-height:1.5;color:var(--navy);font-size:clamp(1.1rem,4.4vw,1.3rem)}
+.voice-main .voice-head{font-size:clamp(1.5rem,6vw,2.1rem)}
+.voice-head .sp{display:none}
+.voice blockquote p:not(.voice-head){margin:0;line-height:1.9;color:var(--navy)}
+.voice figcaption{font-size:.88rem;font-weight:700;color:var(--ink-2)}
+@media (max-width:600px){.voice-head .sp{display:inline}}
+.voice-case .case-main{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:.35em;font-family:var(--en);font-weight:900;line-height:1.2;color:var(--navy);font-size:clamp(1.6rem,6vw,2.3rem)}
+.case-main small{font-size:.45em;font-weight:700;margin-left:.1em}
+.case-main i{font-style:normal;font-size:.6em;color:var(--ink-2)}
+.case-main b{background:linear-gradient(transparent 60%,var(--yellow) 60%)}
+.voice-case .case-cap{margin:0;font-size:.86rem;font-weight:700;color:var(--ink-2);line-height:1.6}
+.voice-case figcaption small{display:block;font-weight:500;font-size:.76rem;margin-top:4px}
+.voice blockquote p{overflow-wrap:anywhere}
+.faq{max-width:46rem;border-top:1px solid #c9d2e0}
 .faq-item{border-bottom:1px solid #c9d2e0}
 .faq-item summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:18px 2px;font-weight:800;font-size:clamp(1.02rem,4.2vw,1.15rem);line-height:1.6;color:var(--navy)}
 .faq-item summary::-webkit-details-marker{display:none}
@@ -962,6 +983,36 @@ html.swl-lock{overflow:hidden}
           <p>戻って確かめ、また先へ進む。授業でくり返すこの進め方は、1人で机に向かうときにも、そのまま使えます。</p>
         </div>
         <img class="fx-art fade" src="media/effect-self-800.webp" srcset="media/effect-self-800.webp 800w, media/effect-self-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="533" alt="" loading="lazy" decoding="async">
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="voice" aria-labelledby="h-voice">
+    <div class="wrap">
+      <h2 id="h-voice" class="sec-title">保護者の声</h2>
+      <div class="voices sec-body">
+        <figure class="voice voice-main">
+          <blockquote>
+            <p class="voice-head">「xxxxxxxx、xxxxxxxx。」</p>
+            <p>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx。</p>
+          </blockquote>
+          <figcaption class="voice-who"><img src="media/voice-parent-120.webp" srcset="media/voice-parent-120.webp 1x, media/voice-parent-240.webp 2x" width="56" height="56" alt="" loading="lazy" decoding="async">中学x年生の保護者<small>イラストはイメージです</small></figcaption>
+        </figure>
+        <figure class="voice">
+          <blockquote>
+            <p class="voice-head">「xxxxxxxxxxxxxxxx。」</p>
+            <p>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx。</p>
+          </blockquote>
+          <figcaption>中学x年生の保護者</figcaption>
+        </figure>
+        <figure class="voice voice-case">
+          <p class="case-main"><span>xx<small>点</small></span><i aria-hidden="true">→</i><span>xx<small>点</small></span><i aria-hidden="true">→</i><span><b>xx</b><small>点</small></span></p>
+          <p class="case-cap">xxxxのxx。xxxx → xxxx → xxxx</p>
+          <blockquote>
+            <p>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx。</p>
+          </blockquote>
+          <figcaption>中学x年生の保護者<small>一人ひとりの経過です。同じ結果をお約束するものではありません。</small></figcaption>
+        </figure>
       </div>
     </div>
   </section>
