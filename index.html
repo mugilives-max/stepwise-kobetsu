@@ -437,6 +437,23 @@ img,video,svg{display:block;max-width:100%}
 .trial-facts li:last-child b{font-size:clamp(.95rem,3.9vw,1.2rem);line-height:1.6}
 .trial-facts b small{font-size:.6em;margin-left:.08em}
 .trial-facts span{font-size:.76rem;font-weight:700;line-height:1.4;color:var(--navy)}
+.ways-head{margin-top:clamp(40px,6vw,64px);scroll-margin-top:96px;display:grid;gap:10px}
+.ways-head h3{font-size:clamp(1.35rem,5.2vw,1.7rem);font-weight:900;line-height:1.5;color:#fff}
+.ways-head p{color:#d5dbe6;line-height:1.8}
+.ways .way-line{background:#fff;box-shadow:none;color:var(--ink)}
+.ways .way-line h4{color:var(--navy)}
+.ways .way-line p{color:var(--ink)}
+.ways .way-line .btn-line{background:#06c755;color:#fff;box-shadow:none;justify-self:stretch}
+.ways .way-line .btn-line:hover{background:#05b34c}
+.ways .way-line .id{width:100%;display:flex;align-items:baseline;gap:.8em;padding:10px 14px;border-radius:8px;background:#f1f4f9;color:var(--navy);font-size:1rem}
+.ways .way-line .id span{font-family:inherit;font-size:.8rem;color:var(--ink-2)}
+.ways .ref-line{border-top-color:var(--line)}
+.ways .ref-line b{color:var(--navy)}
+.ways .ref-line button{color:var(--navy);border-color:var(--navy)}
+.ways .ref-line button:hover{background:#f1f4f9}
+.ways-head+.ways{margin-top:clamp(20px,3vw,28px)}
+.ways .way h4{margin:0;padding:0;font-size:1.2rem;font-weight:900;line-height:1.5;color:var(--navy)}
+.way-note{margin-top:8px;font-size:.95rem;line-height:1.8}
 .faq{max-width:46rem;border-top:1px solid #c9d2e0}
 .faq-item{border-bottom:1px solid #c9d2e0}
 .faq-item summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:18px 2px;font-weight:800;font-size:clamp(1.02rem,4.2vw,1.15rem);line-height:1.6;color:var(--navy)}
@@ -456,7 +473,7 @@ img,video,svg{display:block;max-width:100%}
 .contact .sec-lead{margin-top:18px;color:#d5dbe6;max-width:38em;display:grid;gap:.8em}
 .ways{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(20px,3vw,32px);align-items:start}
 .way{border-radius:16px;padding:clamp(22px,3.4vw,34px)}
-.way h3{font-size:1.2rem;font-weight:900;line-height:1.5}
+.way h4{font-size:1.2rem;font-weight:900;line-height:1.5}
 .way-line{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);display:grid;gap:14px;justify-items:start}
 .way-line p{color:#d5dbe6;font-size:.95rem}
 .way-line .btn{margin-top:6px;white-space:normal;text-align:center}
@@ -1179,16 +1196,21 @@ html.swl-lock{overflow:hidden}
           <a class="btn btn-apply" data-count="poster" href="#ways">体験授業・相談を申し込む</a>
         </div>
       </div>
-      <div class="ways sec-body" id="ways">
+      <div class="ways-head" id="ways">
+        <h3>申し込み・相談</h3>
+        <p>体験授業の申し込みも、相談だけでも受け付けています。3日以内に、塾からお返事します。</p>
+      </div>
+      <div class="ways">
         <div class="way way-line">
-          <h3>公式 LINE</h3>
+          <h4>公式 LINE</h4>
           <p>友だち追加のあと、トークでそのままご相談ください。</p>
-          <a class="btn btn-apply" data-count="line" href="https://line.me/R/ti/p/@500fulcf" target="_blank" rel="noopener">公式 LINE を友だち追加する</a>
-          <p class="id">@500fulcf</p>
+          <a class="btn btn-apply btn-line" data-count="line" href="https://line.me/R/ti/p/@500fulcf" target="_blank" rel="noopener">公式 LINE を友だち追加する</a>
+          <p class="id"><span>LINE ID</span>@500fulcf</p>
           <div class="ref-line" id="refLine" hidden><p>トークで、紹介コードをお伝えください。</p><b id="refCode"></b><button type="button" id="refCopy">紹介コードをコピー</button></div>
         </div>
         <div class="way way-form" id="formBox">
-          <h3 id="h-form">フォーム</h3>
+          <h4 id="h-form">フォーム</h4>
+          <p class="way-note">LINE を使わない方は、こちらからお送りください。</p>
           <form class="form" id="inquiry" aria-labelledby="h-form" novalidate>
             <div class="two">
               <label>お名前<input type="text" name="name" autocomplete="name" maxlength="40" required></label>
@@ -1203,7 +1225,7 @@ html.swl-lock{overflow:hidden}
             <label>連絡先（メールアドレスか電話番号）<input type="text" name="contact" autocomplete="email" inputmode="email" maxlength="120" required></label>
             <label>ご相談の内容<textarea name="message" maxlength="1000" required></textarea></label>
             <div class="hp" aria-hidden="true"><label>Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-            <p class="privacy">入力いただいた内容は、ご相談へのお返事のためだけに使います。3日以内に、塾から連絡先へご連絡します。</p>
+            <p class="privacy">入力いただいた内容は、ご相談へのお返事のためだけに使います。</p>
             <p class="err" id="formErr" role="alert"></p>
             <button class="btn btn-apply" type="submit" id="sendBtn">送信する</button>
           </form>
