@@ -488,6 +488,27 @@ img,video,svg{display:block;max-width:100%}
 .trial-board .statement::before{margin-bottom:14px}
 .trial-board .with-photo.trial{margin-top:30px}
 .trial-board .photo{width:100%;aspect-ratio:16/9;object-fit:cover;object-position:center 30%}}
+.trial-flow{margin-top:clamp(48px,7vw,84px);color:var(--navy)}
+.trial-flow>h3{margin:0;text-align:center;font-weight:900;letter-spacing:.03em;font-size:clamp(1.55rem,5.6vw,2.3rem);line-height:1.35}
+.flow-lead{margin:14px auto 0;max-width:46em;text-align:center;color:var(--ink);line-height:1.9}
+.flow-steps{list-style:none;margin:30px 0 0;padding:0;display:grid;gap:14px}
+.flow-steps li{background:#fff;border-radius:16px;padding:20px 20px 22px;border-top:6px solid var(--c);box-shadow:0 14px 30px -22px rgba(22,35,63,.45)}
+.flow-when{display:inline-block;font-weight:800;font-size:.82rem;letter-spacing:.04em;color:#fff;background:var(--c);border-radius:999px;padding:3px 12px}
+.flow-steps h4{margin:10px 0 0;font-size:1.18rem;font-weight:800;line-height:1.45}
+.flow-steps p{margin:8px 0 0;color:var(--ink);font-size:.95rem;line-height:1.85}
+.give{margin-top:34px;display:grid;gap:22px;align-items:center}
+.give-copy h4{margin:0;font-size:clamp(1.25rem,4.6vw,1.6rem);font-weight:900;line-height:1.45}
+.give-copy p{margin:12px 0 0;color:var(--ink);line-height:1.9}
+.give-sheet{background:#fff;border-radius:6px;padding:22px 22px 24px;box-shadow:0 22px 40px -26px rgba(22,35,63,.55),0 0 0 1px var(--line);transform:rotate(-1.2deg);max-width:26rem;justify-self:center;width:100%}
+.sheet-tag{margin:0 0 12px;font-size:.78rem;font-weight:800;letter-spacing:.06em;color:var(--ink-2)}
+.give-sheet dl{margin:0;display:grid;gap:12px}
+.give-sheet dt{font-size:.78rem;font-weight:800;color:var(--ink-2)}
+.give-sheet dd{margin:3px 0 0;font-weight:700;line-height:1.6;border-bottom:1px dashed var(--line);padding-bottom:10px}
+.give-sheet dl>div:last-child dd{border-bottom:0;padding-bottom:0}
+.give-sheet ol{margin:0;padding-left:1.4em;list-style:decimal}
+@media (min-width:861px){.flow-steps{grid-template-columns:repeat(4,1fr);gap:16px}
+.flow-steps li:nth-child(1){margin-top:72px}.flow-steps li:nth-child(2){margin-top:48px}.flow-steps li:nth-child(3){margin-top:24px}
+.give{grid-template-columns:1fr 26rem;gap:56px;margin-top:52px}}
 .line-copy{display:grid;gap:12px;width:100%}
 .line-points{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:8px}
 .line-points li{position:relative;padding-left:1.7em;font-size:.95rem;font-weight:700;line-height:1.7;color:var(--navy)}
@@ -1131,7 +1152,7 @@ html.swl-lock{overflow:hidden}
         </div>
       </div>
       <dl class="rows price-rows">
-        <div><dt>体験授業</dt><dd>無料<small>1回 90分。体験のあとに、無理に入会をお勧めすることはありません。</small></dd></div>
+        <div><dt>体験授業</dt><dd>無料<small>2回まで。1回 90分。体験のあとに、無理に入会をお勧めすることはありません。</small></dd></div>
         <div><dt>お休み</dt><dd>前日 23時までの連絡は無料</dd></div>
         <div><dt>お支払い</dt><dd>翌月末日まで</dd></div>
       </dl>
@@ -1222,7 +1243,7 @@ html.swl-lock{overflow:hidden}
       <ol class="steps sec-body">
         <li><h3>申し込む</h3><p>公式 LINE かフォームから、ご連絡ください。3日以内に、塾からお返事します。</p></li>
         <li><h3>日程を決める</h3><p>ご都合をうかがって、体験授業の日時を決めます。</p></li>
-        <li><h3>体験授業と面談</h3><p>90分・無料。困っている所を授業します。そのあとの面談で、これからの授業の内容を一緒に決めます。</p></li>
+        <li><h3>体験授業と面談</h3><p>2回まで無料（1回 90分）。はじめに面談をして、困っている所を授業します。そのあとの面談で、これからの授業の内容を一緒に決めます。</p></li>
         <li><h3>入会の申込み</h3><p>続けたいと思われたときだけ、お申込みください。塾からお送りする案内から、スマホで手続きできます。入会金はかかりません。</p></li>
         <li><h3>授業が始まる</h3><p>回数と日程は、月ごとにご相談して決めます。</p></li>
       </ol>
@@ -1240,7 +1261,7 @@ html.swl-lock{overflow:hidden}
             <img class="photo fade" src="media/photo-trial-800.webp" srcset="media/photo-trial-800.webp 800w, media/photo-trial-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="627" alt="" loading="lazy" decoding="async">
             <div>
               <ul class="trial-facts">
-                <li><b>90<small>分</small></b><span>体験授業 1回</span></li>
+                <li><b>2<small>回まで</small></b><span>1回 90分・無料</span></li>
                 <li><b>相談だけOK</b><span>体験なしでも</span></li>
                 <li><b>勧誘なし</b><span>入会は自由です</span></li>
               </ul>
@@ -1251,6 +1272,30 @@ html.swl-lock{overflow:hidden}
             </div>
           </div>
           <p class="ref-note" id="refNote" hidden>ご紹介の方は、無料の体験授業を4回受けられます（初回から6週間以内）。</p>
+        </div>
+        <div class="trial-flow">
+          <h3>無料の体験は、2回まで。</h3>
+          <p class="flow-lead"><span class="ib">1回目で、つまずいている所を探します。</span><span class="ib">2回目で、そこがどう変わったかを確かめます。</span><br><span class="ib">1回だけでも受けられます。</span></p>
+          <ol class="flow-steps">
+            <li style="--c:var(--s1)"><span class="flow-when">はじめに</span><h4>面談</h4><p>いま困っている所と、目指している所をうかがいます。学校のワークやテストがあれば、お持ちください。</p></li>
+            <li style="--c:var(--s2)"><span class="flow-when">1回目・90分</span><h4>つまずきを探す授業</h4><p>問題を解いてもらい、手が止まった所で、いまどう考えているのかを聞きます。抜けている知識が分かったら、その場で補います。</p></li>
+            <li style="--c:var(--s3)"><span class="flow-when">授業のあと</span><h4>面談と、お渡しする1枚</h4><p>つまずいていた所と、これから何をどの順で進めるかをお伝えします。同じ内容を1枚にまとめて、お渡しします。</p></li>
+            <li style="--c:var(--s4)"><span class="flow-when">2回目・90分</span><h4>変化を確かめる授業</h4><p>1回目で手が止まった所を、もう一度解きます。お渡しした進め方の、最初の一歩に取り組みます。</p></li>
+          </ol>
+          <div class="give">
+            <div class="give-copy">
+              <h4>体験だけでも、手元に残ります。</h4>
+              <p>お渡しする1枚には、つまずいていた所、抜けていた知識、これから進める順を書きます。入会されない場合も、ご家庭での勉強にそのままお使いください。</p>
+            </div>
+            <div class="give-sheet" role="img" aria-label="お渡しする1枚の例。つまずいていた所、抜けていた知識、これから進める順が書いてある。">
+              <p class="sheet-tag">お渡しする1枚（例）</p>
+              <dl>
+                <div><dt>つまずいていた所</dt><dd>中2 数学　連立方程式の文章題</dd></div>
+                <div><dt>抜けていた知識</dt><dd>数量を文字の式で表す（中1）</dd></div>
+                <div><dt>これから進める順</dt><dd><ol><li>数量を文字の式で表す</li><li>方程式を立てる</li><li>連立方程式の文章題</li></ol></dd></div>
+              </dl>
+            </div>
+          </div>
         </div>
       </div>
     </div>
