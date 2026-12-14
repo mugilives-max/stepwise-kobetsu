@@ -472,6 +472,10 @@ img,video,svg{display:block;max-width:100%}
 .trial-board .trial-facts b{font-size:clamp(.84rem,3.4vw,1.15rem);line-height:1.6}
 .trial-board .trial-facts li:first-child b{font-size:clamp(1.25rem,5.4vw,1.7rem);line-height:1.2}
 .trial-board .ref-note{margin-top:clamp(20px,3vw,30px)}
+.sec.contact{padding-bottom:0}
+.contact>.poster{margin-top:clamp(56px,9vw,104px);border-radius:0}
+@media (min-width:861px){.contact>.poster .poster-art{aspect-ratio:auto;height:clamp(420px,46vw,620px)}
+.contact>.poster .poster-copy{left:max(clamp(24px,4vw,40px),calc((100% - 70rem)/2 + 40px))}}
 .line-copy{display:grid;gap:12px;width:100%}
 .line-points{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:8px}
 .line-points li{position:relative;padding-left:1.7em;font-size:.95rem;font-weight:700;line-height:1.7;color:var(--navy)}
@@ -1293,7 +1297,8 @@ html.swl-lock{overflow:hidden}
           </form>
         </div>
       </div>
-      <div class="poster">
+    </div>
+    <div class="poster">
         <img class="poster-art fade" src="media/poster-anywhere-800.webp" srcset="media/poster-anywhere-800.webp 800w, media/poster-anywhere-1600.webp 1600w" sizes="(max-width:1200px) 92vw, 1100px" width="1600" height="900" alt="" loading="lazy" decoding="async">
         <div class="poster-copy">
           <p class="push">どこからでも、<br>どこまでも。</p>
@@ -1301,7 +1306,6 @@ html.swl-lock{overflow:hidden}
           <a class="btn btn-apply" data-count="poster" href="#ways">体験授業・相談を申し込む</a>
         </div>
       </div>
-    </div>
   </section>
 
 </main>
