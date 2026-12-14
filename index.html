@@ -457,6 +457,21 @@ img,video,svg{display:block;max-width:100%}
 .way-tag{position:absolute;top:0;left:50%;transform:translate(-50%,-50%);white-space:nowrap;padding:5px 28px;font-size:.84rem;font-weight:900;line-height:1.5;background:var(--yellow,#f7c948);color:var(--navy);clip-path:polygon(0 0,100% 0,calc(100% - 11px) 50%,100% 100%,0 100%,11px 50%)}
 .way-form .way-tag{background:#33497a;color:#fff}
 .ways .way{padding-top:clamp(34px,5vw,40px)}
+.sec.contact{padding-top:0}
+.contact .steps-deco{display:none}
+.ib{display:inline-block}
+.trial-stage{background:var(--paper);padding:clamp(44px,8vw,96px) 0 clamp(48px,8vw,96px)}
+.trial-board{position:relative;background:var(--navy);color:#fff;text-align:center;border-radius:clamp(18px,3vw,30px);border:2px solid var(--yellow);padding:clamp(40px,7vw,84px) clamp(18px,5vw,68px) clamp(34px,6vw,68px);box-shadow:inset 0 0 0 7px var(--navy),inset 0 0 0 8px rgba(248,206,65,.45),0 40px 70px -40px rgba(22,35,63,.6)}
+.board-title{margin:0;font-weight:900;line-height:1.22;letter-spacing:.03em;font-size:clamp(2.2rem,9.6vw,5rem)}
+.board-title .free{font-style:normal;color:var(--yellow);font-size:1.2em;margin-right:.05em}
+.trial-board .statement{margin:clamp(18px,3vw,30px) 0 0;font-size:clamp(1.12rem,3.5vw,1.95rem);line-height:1.6}
+.trial-board .statement::before{content:"";display:block;width:64px;height:3px;border-radius:2px;background:var(--yellow);margin:0 auto clamp(16px,2.6vw,26px)}
+.trial-board .with-photo.trial{margin-top:clamp(28px,5vw,56px);text-align:left}
+.trial-board .trial-facts{margin-top:0}
+.trial-board .trial-facts li{padding:14px 6px}
+.trial-board .trial-facts b{font-size:clamp(.84rem,3.4vw,1.15rem);line-height:1.6}
+.trial-board .trial-facts li:first-child b{font-size:clamp(1.25rem,5.4vw,1.7rem);line-height:1.2}
+.trial-board .ref-note{margin-top:clamp(20px,3vw,30px)}
 .line-copy{display:grid;gap:12px;width:100%}
 .line-points{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:8px}
 .line-points li{position:relative;padding-left:1.7em;font-size:.95rem;font-weight:700;line-height:1.7;color:var(--navy)}
@@ -1200,32 +1215,30 @@ html.swl-lock{overflow:hidden}
 
   <section class="sec contact navy" id="contact" aria-labelledby="h-contact">
     <div class="steps-deco" aria-hidden="true"><i style="--c:var(--s1);--k:1"></i><i style="--c:var(--s2);--k:2"></i><i style="--c:var(--s3);--k:3"></i><i style="--c:var(--s4);--k:4"></i></div>
+    <div class="trial-stage">
+      <div class="wrap">
+        <div class="trial-board">
+          <h2 id="h-contact" class="board-title"><span class="ib"><em class="free">無料</em>体験授業</span> <span class="ib">受付中</span></h2>
+          <p class="statement"><span class="ib">「分からないところが</span><span class="ib">分からない」</span><br><span class="ib">それでも大丈夫です</span></p>
+          <div class="with-photo flip trial">
+            <img class="photo fade" src="media/photo-trial-800.webp" srcset="media/photo-trial-800.webp 800w, media/photo-trial-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="627" alt="" loading="lazy" decoding="async">
+            <div>
+              <ul class="trial-facts">
+                <li><b>90<small>分</small></b><span>体験授業 1回</span></li>
+                <li><b>相談だけでも</b><span>大丈夫です</span></li>
+                <li><b>勧誘なし</b><span>無理に勧めません</span></li>
+              </ul>
+              <div class="sec-lead">
+                <p>どこでつまずいているのかは、体験授業で一緒に探します。</p>
+                <p>体験のあとに、無理に入会をお勧めすることはありません。ご相談だけでも受け付けています。</p>
+              </div>
+            </div>
+          </div>
+          <p class="ref-note" id="refNote" hidden>ご紹介の方は、無料の体験授業を4回受けられます（初回から6週間以内）。</p>
+        </div>
+      </div>
+    </div>
     <div class="wrap">
-      <h2 id="h-contact" class="sec-title">体験授業受付中</h2>
-      <div class="with-photo trial">
-        <div>
-      <p class="statement">「分からないところが<br>分からない」<br>それでも大丈夫です</p>
-      <ul class="trial-facts">
-        <li><b>90<small>分</small></b><span>体験授業 1回</span></li>
-        <li><b>無料</b><span>費用なし</span></li>
-        <li><b>相談だけでも</b><span>勧誘なし</span></li>
-      </ul>
-      <div class="sec-lead">
-        <p>どこでつまずいているのかは、体験授業で一緒に探します。</p>
-        <p>体験のあとに、無理に入会をお勧めすることはありません。ご相談だけでも受け付けています。</p>
-      </div>
-        </div>
-        <img class="photo fade" src="media/photo-trial-800.webp" srcset="media/photo-trial-800.webp 800w, media/photo-trial-1600.webp 1600w" sizes="(max-width:860px) 92vw, 34rem" width="800" height="627" alt="" loading="lazy" decoding="async">
-      </div>
-      <p class="ref-note" id="refNote" hidden>ご紹介の方は、無料の体験授業を4回受けられます（初回から6週間以内）。</p>
-      <div class="poster">
-        <img class="poster-art fade" src="media/poster-anywhere-800.webp" srcset="media/poster-anywhere-800.webp 800w, media/poster-anywhere-1600.webp 1600w" sizes="(max-width:1200px) 92vw, 1100px" width="1600" height="900" alt="" loading="lazy" decoding="async">
-        <div class="poster-copy">
-          <p class="push">どこからでも、<br>どこまでも。</p>
-          <p class="poster-sub">いまいる所から、<br>まだ見ぬ自分に会えるまで。<br>一緒に、一段ずつ進みましょう。</p>
-          <a class="btn btn-apply" data-count="poster" href="#ways">体験授業・相談を申し込む</a>
-        </div>
-      </div>
       <div class="ways-head" id="ways">
         <h3>まずは LINE で、ひと言だけ。</h3>
         <p>体験授業の申し込みも、相談だけでも受け付けています。3日以内に、塾からお返事します。</p>
@@ -1278,6 +1291,14 @@ html.swl-lock{overflow:hidden}
             <p class="err" id="formErr" role="alert"></p>
             <button class="btn btn-apply" type="submit" id="sendBtn">送信する</button>
           </form>
+        </div>
+      </div>
+      <div class="poster">
+        <img class="poster-art fade" src="media/poster-anywhere-800.webp" srcset="media/poster-anywhere-800.webp 800w, media/poster-anywhere-1600.webp 1600w" sizes="(max-width:1200px) 92vw, 1100px" width="1600" height="900" alt="" loading="lazy" decoding="async">
+        <div class="poster-copy">
+          <p class="push">どこからでも、<br>どこまでも。</p>
+          <p class="poster-sub">いまいる所から、<br>まだ見ぬ自分に会えるまで。<br>一緒に、一段ずつ進みましょう。</p>
+          <a class="btn btn-apply" data-count="poster" href="#ways">体験授業・相談を申し込む</a>
         </div>
       </div>
     </div>
