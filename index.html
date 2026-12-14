@@ -451,19 +451,35 @@ img,video,svg{display:block;max-width:100%}
 .ways .ref-line b{color:var(--navy)}
 .ways .ref-line button{color:var(--navy);border-color:var(--navy)}
 .ways .ref-line button:hover{background:#f1f4f9}
-.ways-head+.ways{margin-top:clamp(20px,3vw,28px)}
+.ways-head+.ways{margin-top:34px;row-gap:34px}
 .ways .way h4{margin:0;padding:0;font-size:1.2rem;font-weight:900;line-height:1.5;color:var(--navy)}
-@media (min-width:861px){.ways-head+.ways{grid-template-columns:minmax(0,1fr)}
-.ways .way-line{grid-template-columns:minmax(0,1fr) minmax(0,22rem);column-gap:40px;row-gap:10px;align-items:center}
-.ways .way-line h4,.ways .way-line>p:not(.id){grid-column:1}
-.ways .way-line .btn-line{grid-column:2;grid-row:1;margin-top:0}
-.ways .way-line .id{grid-column:2;grid-row:2}
-.ways .way-line .ref-line{grid-column:1/-1}
-.ways .form{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px}
-.ways .form>.two,.ways .form>label:has(input){grid-column:1}
-.ways .form>label:has(textarea){grid-column:2;grid-row:1/span 2;grid-template-rows:auto 1fr}
-.ways .form textarea{min-height:0;height:100%}
-.ways .form>.privacy,.ways .form>.err,.ways .form>.btn{grid-column:1/-1}}
+.ways .way{position:relative}
+.way-tag{position:absolute;top:0;left:50%;transform:translate(-50%,-50%);white-space:nowrap;padding:5px 28px;font-size:.84rem;font-weight:900;line-height:1.5;background:var(--yellow,#f7c948);color:var(--navy);clip-path:polygon(0 0,100% 0,calc(100% - 11px) 50%,100% 100%,0 100%,11px 50%)}
+.way-form .way-tag{background:#33497a;color:#fff}
+.ways .way{padding-top:clamp(34px,5vw,40px)}
+.line-copy{display:grid;gap:12px;width:100%}
+.line-points{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:8px}
+.line-points li{position:relative;padding-left:1.7em;font-size:.95rem;font-weight:700;line-height:1.7;color:var(--navy)}
+.line-points li::before{content:"";position:absolute;left:.15em;top:.42em;width:.8em;height:.42em;border-left:2.5px solid #06c755;border-bottom:2.5px solid #06c755;transform:rotate(-45deg)}
+.line-chat{width:100%;max-width:19rem;justify-self:center;margin:6px 0 0;border-radius:22px 22px 0 0;border:6px solid var(--navy);border-bottom:0;background:#8fabd6;overflow:hidden}
+.line-chat .chat-top{background:var(--navy);color:#fff;font-size:.78rem;font-weight:700;text-align:center;padding:4px 8px 9px}
+.line-chat .chat-body{display:grid;gap:10px;padding:14px 12px 16px}
+.line-chat p{margin:0;max-width:86%;padding:8px 12px;border-radius:14px;font-size:.84rem;line-height:1.6;color:#1c2333}
+.line-chat .me{justify-self:end;background:#8de055;border-top-right-radius:4px}
+.line-chat .juku{justify-self:start;background:#fff;border-top-left-radius:4px}
+.line-chat .who{justify-self:start;max-width:none;padding:0;background:none;font-size:.7rem;font-weight:700;color:#fff;margin-bottom:-6px}
+.chat-cap{width:100%;text-align:center;font-size:.75rem;color:var(--ink-2);margin:-6px 0 0}
+.ways .way-line .btn-line{font-size:1.02rem;min-height:54px}
+@media (min-width:861px){.ways-head{text-align:center;justify-items:center}
+.ways-head+.ways{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:stretch}
+.ways .way-line{grid-template-columns:minmax(0,1fr) minmax(0,14.5rem);column-gap:24px;row-gap:14px;align-content:center;align-items:center}
+.ways .way-line .line-copy{grid-column:1;grid-row:1}
+.ways .way-line .line-chat{grid-column:2;grid-row:1;margin:0}
+.ways .way-line .chat-cap{grid-column:2;grid-row:2;margin:-8px 0 0}
+.ways .way-line .btn-line,.ways .way-line .id,.ways .way-line .ref-line{grid-column:1/-1}
+.ways .way-line .id{justify-content:center}
+.ways .way h4{font-size:1.4rem}
+.ways .way-form h4{font-size:1.2rem}}
 .way-note{margin-top:8px;font-size:.95rem;line-height:1.8}
 .faq{max-width:46rem;border-top:1px solid #c9d2e0}
 .faq-item{border-bottom:1px solid #c9d2e0}
@@ -1208,20 +1224,39 @@ html.swl-lock{overflow:hidden}
         </div>
       </div>
       <div class="ways-head" id="ways">
-        <h3>申し込み・相談</h3>
+        <h3>まずは LINE で、ひと言だけ。</h3>
         <p>体験授業の申し込みも、相談だけでも受け付けています。3日以内に、塾からお返事します。</p>
       </div>
       <div class="ways">
         <div class="way way-line">
-          <h4>公式 LINE</h4>
-          <p>友だち追加のあと、トークでそのままご相談ください。</p>
+          <span class="way-tag">スマホでかんたん・おすすめ</span>
+          <div class="line-copy">
+            <h4>公式 LINE で<wbr>相談・申し込み</h4>
+            <p>友だち追加のあと、トークでそのままご相談ください。</p>
+            <ul class="line-points">
+              <li>「体験したい」のひと言で大丈夫です</li>
+              <li>塾の担当者が、トークで直接お返事します</li>
+              <li>ご相談だけでも受け付けています</li>
+            </ul>
+          </div>
+          <div class="line-chat" aria-hidden="true">
+            <div class="chat-top">ステップワイズ個別指導</div>
+            <div class="chat-body">
+              <p class="me">こんにちは。体験授業について聞きたいのですが…</p>
+              <p class="who">ステップワイズ個別指導</p>
+              <p class="juku">ご連絡ありがとうございます。ご相談だけでも大丈夫です。</p>
+              <p class="juku">まずは、ご都合のよい日を教えてください。</p>
+            </div>
+          </div>
+          <p class="chat-cap">やりとりのイメージです</p>
           <a class="btn btn-apply btn-line" data-count="line" href="https://line.me/R/ti/p/@500fulcf" target="_blank" rel="noopener">公式 LINE を友だち追加する</a>
           <p class="id"><span>LINE ID</span>@500fulcf</p>
           <div class="ref-line" id="refLine" hidden><p>トークで、紹介コードをお伝えください。</p><b id="refCode"></b><button type="button" id="refCopy">紹介コードをコピー</button></div>
         </div>
         <div class="way way-form" id="formBox">
+          <span class="way-tag">LINE を使わない方へ</span>
           <h4 id="h-form">フォーム</h4>
-          <p class="way-note">LINE を使わない方は、こちらからお送りください。</p>
+          <p class="way-note">こちらからお送りください。</p>
           <form class="form" id="inquiry" aria-labelledby="h-form" novalidate>
             <div class="two">
               <label>お名前<input type="text" name="name" autocomplete="name" maxlength="40" required></label>
