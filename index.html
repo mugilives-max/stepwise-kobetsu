@@ -421,6 +421,16 @@ img,video,svg{display:block;max-width:100%}
 .voice-case .case-cap{margin:0;font-size:.86rem;font-weight:700;color:var(--ink-2);line-height:1.6}
 .voice-case figcaption small{display:block;font-weight:500;font-size:.76rem;margin-top:4px}
 .voice blockquote p{overflow-wrap:anywhere}
+.steps{list-style:none;margin:clamp(24px,4vw,36px) 0 0;padding:0;counter-reset:st;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.steps li{counter-increment:st;position:relative;background:#fff;border-radius:16px;padding:22px 18px;display:grid;gap:8px;align-content:start}
+.steps li::before{content:counter(st);width:34px;height:34px;border-radius:50%;background:var(--navy-2);color:#fff;font-family:var(--en);font-weight:800;display:grid;place-items:center}
+.steps li:nth-child(3)::before{background:var(--yellow);color:var(--navy)}
+.steps h3{margin:0;font-size:1.05rem;font-weight:900;line-height:1.5;color:var(--navy)}
+.steps p{margin:0;font-size:.92rem;line-height:1.8;color:var(--navy)}
+@media (max-width:980px){.steps{grid-template-columns:minmax(0,1fr);max-width:40rem;gap:10px}
+.steps li{grid-template-columns:34px minmax(0,1fr);column-gap:14px;padding:18px}
+.steps li::before{grid-row:span 2}
+.steps p{grid-column:2}}
 .faq{max-width:46rem;border-top:1px solid #c9d2e0}
 .faq-item{border-bottom:1px solid #c9d2e0}
 .faq-item summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:18px 2px;font-weight:800;font-size:clamp(1.02rem,4.2vw,1.15rem);line-height:1.6;color:var(--navy)}
@@ -1119,6 +1129,19 @@ html.swl-lock{overflow:hidden}
         <p>AIの答えの良し悪しを判断し、最終的な責任を引き受けるのは、人だからです。その判断の質を上げるものを、私たちは「知恵」と呼んでいます。</p>
         <p class="more"><a class="btn btn-line" href="/wise/">塾の考えを読む</a></p>
       </div>
+    </div>
+  </section>
+
+  <section class="sec paper" id="steps" aria-labelledby="h-steps">
+    <div class="wrap">
+      <h2 id="h-steps" class="sec-title">入会までの流れ</h2>
+      <ol class="steps sec-body">
+        <li><h3>申し込む</h3><p>公式 LINE かフォームから、ご連絡ください。3日以内に、塾からお返事します。</p></li>
+        <li><h3>日程を決める</h3><p>ご都合をうかがって、体験授業の日時を決めます。</p></li>
+        <li><h3>体験授業と面談</h3><p>90分・無料。困っている所を授業します。そのあとの面談で、これからの授業の内容を一緒に決めます。</p></li>
+        <li><h3>入会の申込み</h3><p>続けたいと思われたときだけ、お申込みください。塾からお送りする案内から、スマホで手続きできます。入会金はかかりません。</p></li>
+        <li><h3>授業が始まる</h3><p>回数と日程は、月ごとにご相談して決めます。</p></li>
+      </ol>
     </div>
   </section>
 
