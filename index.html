@@ -431,6 +431,12 @@ img,video,svg{display:block;max-width:100%}
 .steps li{grid-template-columns:34px minmax(0,1fr);column-gap:14px;padding:18px}
 .steps li::before{grid-row:span 2}
 .steps p{grid-column:2}}
+.trial-facts{list-style:none;margin:clamp(18px,3vw,26px) 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.trial-facts li{background:#fff;border-radius:14px;padding:14px 10px;display:grid;gap:4px;justify-items:center;align-content:center;text-align:center;border-bottom:4px solid var(--yellow)}
+.trial-facts b{font-weight:900;line-height:1.2;color:var(--navy);font-size:clamp(1.25rem,5.4vw,1.7rem);white-space:nowrap}
+.trial-facts li:last-child b{font-size:clamp(.95rem,3.9vw,1.2rem);line-height:1.6}
+.trial-facts b small{font-size:.6em;margin-left:.08em}
+.trial-facts span{font-size:.76rem;font-weight:700;line-height:1.4;color:var(--navy)}
 .faq{max-width:46rem;border-top:1px solid #c9d2e0}
 .faq-item{border-bottom:1px solid #c9d2e0}
 .faq-item summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:18px 2px;font-weight:800;font-size:clamp(1.02rem,4.2vw,1.15rem);line-height:1.6;color:var(--navy)}
@@ -1152,8 +1158,13 @@ html.swl-lock{overflow:hidden}
       <div class="with-photo trial">
         <div>
       <p class="statement">「分からないところが<br>分からない」<br>それでも大丈夫です</p>
+      <ul class="trial-facts">
+        <li><b>90<small>分</small></b><span>体験授業 1回</span></li>
+        <li><b>無料</b><span>費用なし</span></li>
+        <li><b>相談だけでも</b><span>勧誘なし</span></li>
+      </ul>
       <div class="sec-lead">
-        <p>どこでつまずいているのかは、体験授業（90分・無料）で一緒に探します。</p>
+        <p>どこでつまずいているのかは、体験授業で一緒に探します。</p>
         <p>体験のあとに、無理に入会をお勧めすることはありません。ご相談だけでも受け付けています。</p>
       </div>
         </div>
