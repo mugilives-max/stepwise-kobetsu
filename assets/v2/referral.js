@@ -21,7 +21,7 @@ export const referralText = code => [
   '授業になかなか追いつけない。ところどころ忘れてしまっている。学校の内容では物足りない。',
   'そんなお一人おひとりに合わせた、オーダーメイドの授業をしています。',
   '',
-  '個別指導は相性が大切です。体験授業は通常1回ですが、ご紹介の方は4回、無料でじっくりお試しいただけます。',
+  '個別指導は相性が大切です。体験授業は通常2回までですが、ご紹介の方は4回、無料でじっくりお試しいただけます。',
   '',
   'ご興味のある方は、面談や体験授業だけでも、お気軽にお問い合わせください。',
   referralUrl(code),
@@ -40,7 +40,7 @@ export function referralBanner(r, who) {
 export const referralRow = r => r.open && r.code && closed() ? `<div class="group ref-row"><a class="todo-row" href="#referral"><span class="ref-ic">${ICON}</span><span class="v"><span class="lbl">ご紹介</span></span><span></span><span class="go">›</span></a></div>` : '';
 // 条件（2026-12-06 本人が決めたこと。体験 4 回は初回から 6 週間以内。請求の行にするのは 2 段目）
 const TERMS = [
-  '無料の体験授業は、通常1回のところ4回です。初回から6週間以内にお受けください。',
+  '無料の体験授業は、通常2回までのところ4回です。初回から6週間以内にお受けください。',
   'ご入会は、体験授業のあとに決められます。',
   '割引は、ご紹介の方の最初の有料の月のご請求が確定した、翌月の授業料から引きます。',
   '何人ご紹介いただいても、ご入会の1家庭につき1回分を割引します。',
@@ -51,7 +51,7 @@ export function referralPage(esc, r, who) {
   if (!r.open || !r.code) return '<p class="muted" style="margin-top:20px">ご紹介の受け付けは、まだ始まっていません。</p><p><a href="#home">ホームへ</a></p>';
   const text = referralText(r.code), kid = who === 'student';
   return `<div class="ref-page"><div class="ref-two">`
-    + `<section class="ref-card"><h2>${kid ? '紹介された友だち' : 'ご紹介された方'}</h2><p class="ref-big">体験授業 4回<span>（通常1回）</span>無料</p></section>`
+    + `<section class="ref-card"><h2>${kid ? '紹介された友だち' : 'ご紹介された方'}</h2><p class="ref-big">体験授業 4回<span>（通常2回まで）</span>無料</p></section>`
     + `<section class="ref-card"><h2>${kid ? 'あなたのご家庭' : 'ご紹介くださったご家庭'}</h2><p class="ref-big">1回分<span>（4,500円）</span>割引</p><p class="ref-when">入会が決まった翌月の授業料から</p></section></div>`
     + `<div class="sec-title">条件</div><ul class="sheet ref-terms">${TERMS.map(t => `<li>${t}</li>`).join('')}</ul>`
     + `<div class="sec-title">紹介文</div><div class="sheet ref-text"><p id="ref-text">${esc(text)}</p></div>`

@@ -70,7 +70,7 @@ export async function referrerNames(c, ids) {
 }
 
 // ---- 2 段目 ----
-export const REWARD_YEN = 4500, TRIAL_LIMIT = 4, TRIAL_DAYS = 42; // 1 回分・紹介の体験の回数・初回からの日数（6 週間）
+export const REWARD_YEN = 4500, TRIAL_LIMIT = 4, TRIAL_PLAIN = 2, TRIAL_DAYS = 42; // 1 回分・紹介の体験の回数・紹介でない体験の回数（2026-12-14 に 1 → 2）・初回からの日数（6 週間）
 const plusDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400e3).toISOString().slice(0, 10);
 const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7); };
 // 入会の月＝紹介された家族の、最初の有料の月の請求（取消を除く）
@@ -98,7 +98,7 @@ async function trialMarks(c, familyId, referred) {
   const sibling = kids.some(k => !k.trial), out = [];
   for (const k of kids.filter(k => k.trial)) {
     const r = await c.db.prepare("select count(*) n, min(date) first from lessons where studentId = ? and kind = '体験' and status in ('decided', 'done') and voidedAt = ''").bind(k.id).first();
-    const wide = referred || sibling, limit = wide ? TRIAL_LIMIT : 1;
+    const wide = referred || sibling, limit = wide ? TRIAL_LIMIT : TRIAL_PLAIN;
     out.push({ studentId: k.id, count: r.n || 0, limit, first: r.first || '', until: wide && r.first ? plusDays(r.first, TRIAL_DAYS) : '', why: referred ? 'referral' : sibling ? 'sibling' : '' });
   }
   return out;

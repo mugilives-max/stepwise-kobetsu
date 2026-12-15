@@ -49,7 +49,7 @@ test('referral link: the manager ties a trial family to who referred; trial mark
   const plain = await h.ok('admin/trials/create', { auth, familyName: '田中', givenName: '体験', grade: '中1' });
   let r = await h.ok('admin/referrals/family', { auth, familyId: tr.familyId });
   assert.equal(r.referredBy, null); assert.deepEqual(r.candidates.map(x => x.familyId), [fam.id], '選べる紹介元は、在籍の生徒がいる家族だけ');
-  assert.deepEqual(r.trials.map(t => [t.count, t.limit, t.until]), [[0, 1, '']], '紹介でなければ体験は 1 回');
+  assert.deepEqual(r.trials.map(t => [t.count, t.limit, t.until]), [[0, 2, '']], '紹介でなければ体験は 2 回まで');
   assert.equal((await h.call('admin/referrals/set', { auth, familyId: tr.familyId, referrerFamilyId: tr.familyId })).error.code, 'same');
   r = await h.ok('admin/referrals/set', { auth, familyId: tr.familyId, referrerFamilyId: fam.id });
   assert.equal(r.referredBy.name, '架空 花子'); assert.deepEqual(r.referredBy.students, ['架空 太郎']);
@@ -69,9 +69,9 @@ test('referral link: the manager ties a trial family to who referred; trial mark
   auth = await jump('2026-11-04T09:00:00');
   const p = (await h.ok('billing/family', { auth, familyId: tr.familyId, month: '2026-10' })).preview;
   assert.deepEqual([p.total, p.students.length, p.rewards.length], [0, 0, 0]);
-  // 紹介元を外す → 体験は 1 回の目印に戻る。外した紹介は残す（void）
+  // 紹介元を外す → 体験は 2 回までの目印に戻る。外した紹介は残す（void）
   r = await h.ok('admin/referrals/set', { auth, familyId: tr.familyId, referrerFamilyId: '' });
-  assert.equal(r.referredBy, null); assert.equal(r.trials[0].limit, 1);
+  assert.equal(r.referredBy, null); assert.equal(r.trials[0].limit, 2);
   assert.deepEqual(h.rows('select status from referrals').map(x => x.status), ['void']);
   assert.equal((await h.call('admin/referrals/family', { familyId: plain.familyId })).status, 401);
 });
