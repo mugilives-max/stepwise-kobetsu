@@ -513,6 +513,12 @@ img,video,svg{display:block;max-width:100%}
 .foot-art{position:relative;margin-bottom:30px;background:#0c1c32}
 .foot-art img{display:block;width:100%;height:clamp(190px,33.4vw,480px);object-fit:cover;object-position:right 70%}
 .foot-art::after{content:"";position:absolute;left:0;right:0;bottom:0;height:10%;background:linear-gradient(to bottom,rgba(15,25,48,0),var(--navy-3));pointer-events:none}
+@media (min-width:861px){.foot.foot{position:relative;overflow:hidden;padding-block:0;min-height:clamp(400px,33.4vw,520px);display:flex;align-items:center;background:#0c1c32}
+.foot-art{position:absolute;inset:0;margin:0;background:none}
+.foot-art img{height:100%;object-position:right 60%}
+.foot-art::after{display:none}
+.foot.foot>.wrap{position:relative;z-index:1;width:100%;grid-template-columns:minmax(0,34rem);justify-content:start;padding-block:48px}
+.foot.foot nav{justify-content:flex-start}}
 .line-copy{display:grid;gap:12px;width:100%}
 .line-points{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:8px}
 .line-points li{position:relative;padding-left:1.7em;font-size:.95rem;font-weight:700;line-height:1.7;color:var(--navy)}
