@@ -22,6 +22,10 @@ OLD = {}  # 2026-10-18 同意のない旧版はサイトから外した（控え
 def git_blob(data):
     return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
 
+# 空欄様式の先頭の注記（今の書式の在りか）は、リポジトリで読む人のためのもの。照合と公開の前に外す
+def strip_note(text):
+    return re.sub(r"\A<!-- サイトに載せる空欄様式。[^\n]*-->\n\n", "", text)
+
 def compact(text):
     return re.sub(r"\s+", "", text).replace("\u2022", "")
 
@@ -192,11 +196,11 @@ assert [a["href"] for a in body.select("a[href]") if "/waiver/" in a["href"]] ==
 # 関連書類（空欄様式・免除申請の案内）は、r17 から版の URL だけを変えた
 RELATED_CHANGES={"TEACHING_CONDITIONS_REGULAR.md":[],"TEACHING_CONDITIONS_SPECIAL.md":[],"TUITION_AGREEMENT.md":[],"WAIVER_GUIDE.md":[]}
 for filename in ["TEACHING_CONDITIONS_REGULAR.md","TEACHING_CONDITIONS_SPECIAL.md","TUITION_AGREEMENT.md","WAIVER_GUIDE.md"]:
-    before=renumbered(subprocess.check_output(["git","show",PRIOR_COMMIT+":"+(SOURCE.parent.relative_to(ROOT)/filename).as_posix()],text=True))
+    before=renumbered(strip_note(subprocess.check_output(["git","show",PRIOR_COMMIT+":"+(SOURCE.parent.relative_to(ROOT)/filename).as_posix()],text=True)))
     for old,new in RELATED_CHANGES[filename]:
         assert before.count(old)==1,(filename,old)
         before=before.replace(old,new)
-    after=(SOURCE.parent/filename).read_text(encoding="utf-8")
+    after=strip_note((SOURCE.parent/filename).read_text(encoding="utf-8"))
     assert before==after and not any(phrase in after for phrase in ["特殊指導","通常指導","受講条件書（","受講規約","受講計画合意書","基準単価","適用単価","15日"]),filename
 
 html = '<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>共通規約｜ステップワイズ個別指導</title><style>' + css + '</style></head><body>\n<nav class="tools" aria-label="規約の関連ページ"><a href="' + PDF_NAME + '">PDFで開く</a><a href="waiver/">免除申請のご案内</a><a href="../">共通規約と書類の一覧</a><a href="/">ステップワイズ個別指導</a></nav>\n<main id="contract">' + str(body) + '</main>\n</body></html>\n'
@@ -331,7 +335,7 @@ with sync_playwright() as p:
     browser=p.chromium.launch()
     page=browser.new_page(viewport={"width":1000,"height":1400})
     for slug, filename in forms:
-        form_source=(SOURCE.parent / filename).read_text(encoding="utf-8")
+        form_source=strip_note((SOURCE.parent / filename).read_text(encoding="utf-8"))
         form_body=BeautifulSoup(md.render(form_source),"html.parser")
         assert source_text(form_source)==compact(form_body.get_text("",strip=False))
         title=form_body.h1.get_text()

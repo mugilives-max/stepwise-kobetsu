@@ -1,0 +1,18 @@
+name: Current document versions
+# 今の版を指す場所（cf/v2/current-docs.mjs）と、資料・公開している規約のずれを見る。cf/v2 を触る PR では contract-checks.yml が同じテストを走らせる
+on:
+  pull_request:
+    paths: ['*.md', 'docs/**', 'terms/**', 'scripts/publish-terms.py', 'test/v2-current-docs.test.cjs', '.github/workflows/current-docs.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: node --test test/v2-current-docs.test.cjs

@@ -105,6 +105,7 @@ MCP のサーバーは別の Worker `stepwise-mcp`（`https://stepwise-mcp.stepw
 - `npm run check`（構文）と、変更に関わるテスト（`node --test test/<対象>.test.cjs`）。広く触ったときは `npm test`。文書だけならリンクと記述の整合だけ。
 - 画面と導線は `node scripts/dev-v2-preview.mjs`（http://localhost:8790/、架空のデータ）で、使う人の役になって通す。
 - PR を出すと `.github/workflows/contract-checks.yml` が `test/v2-*.test.cjs` と、手元の D1 への `cf/migrations-v2` の適用を確かめる。
+- 規約・条件書・計画書の今の版は `cf/v2/current-docs.mjs` が指す。資料・公開している規約・実際に出る書面とずれると `test/v2-current-docs.test.cjs` が落ちる（資料だけの PR は `.github/workflows/current-docs.yml`）。
 
 ### 6-2. 本番への出し方
 

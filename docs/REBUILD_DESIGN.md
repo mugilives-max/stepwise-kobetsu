@@ -1,6 +1,8 @@
 # 作り直しの設計（目標の形）
 
-> 2026-10-14 名称統一：今後の正式名称は「受講条件書（通常指導）」「受講条件書（特殊指導）」「受講合意書」。本書の過去の経緯では旧名称を保持する。詳細・検証結果は [名称統一の記録](archive/terms-restructure-2026-11/NAMING_RELEASE_20261014.md) を参照。
+> 書面の今の名前と版は [cf/v2/current-docs.mjs](../cf/v2/current-docs.mjs)（個別受講条件書・特別単価合意書・受講計画書）。本書に出てくる書面の名前や様式は、書いた当時のもの。
+>
+> 2026-10-14 の名称統一（この名前も今は使わない）：当時の正式名称は「受講条件書（通常指導）」「受講条件書（特殊指導）」「受講合意書」。本書の過去の経緯では旧名称を保持する。詳細・検証結果は [名称統一の記録](archive/terms-restructure-2026-11/NAMING_RELEASE_20261014.md) を参照。
 
 作成: 2026-10-02。前の仕組みから 2026-10-08 に切り替え、今はこの形で動いている（6章）。要件は [REQUIREMENTS.md](REQUIREMENTS.md)。作る前の機能の棚卸し [FEATURE_INVENTORY.md](archive/FEATURE_INVENTORY.md) と日程の決め方の旧設計 [SCHEDULING_FLOW_DESIGN.md](archive/SCHEDULING_FLOW_DESIGN.md) は過去の記録。
 

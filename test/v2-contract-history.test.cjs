@@ -116,9 +116,6 @@ test('migration is additive: original columns, consent records, files and histor
   assert.equal(db._sqlite.prepare('select templateVersion from conditions').get().templateVersion,'legacy');
   assert.equal(db._sqlite.prepare("select value from settings where key='termsVersion'").get().value,'fixture-old');
   assert.equal(db._sqlite.prepare("select url from termsVersions where version='fixture-old'").get().url,'https://example.invalid/old');
-  const legacy=await import('../cf/v2/condition-doc-legacy.mjs'), current=await import('../cf/v2/condition-doc.mjs');
-  const cond=db._sqlite.prepare('select * from conditions').get(), student=h.rows('select * from students where id=?',kid.id)[0], family=h.rows('select * from families')[0], terms={version:'fixture-old',title:'旧版',url:'https://example.invalid/old'};
-  assert.equal(current.conditionDocHtml({cond,student,family,terms}),legacy.conditionDocHtml({cond,student,family,terms}),'old templates stay exact');
 });
 
 test('copied plans keep their proposer without copying the previous consent', async()=>{

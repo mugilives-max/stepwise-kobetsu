@@ -7,6 +7,7 @@ import { fail, iso } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { currentTerms } from './terms.mjs';
 import { conditionDocHtml } from './condition-doc.mjs';
+import { CURRENT_DOCS } from './current-docs.mjs';
 import { specialDocHtml } from './special-doc.mjs';
 import { invoiceDocHtml, receiptDocHtml, billingSettings } from './billing-doc.mjs';
 import { employmentSnapshot, employmentDocument } from './employment-document.mjs';
@@ -38,12 +39,12 @@ export async function sampleDocHtml(db, type, now) {
   ]});
   const at = iso(now);
   if (type === 'condition') {
-    const cond = { id: 'cond_sample', templateVersion: '20261019-r6', status: 'agreed', proposedAt: at, agreedAt: at, agreedVia: '保護者ページ', agreedBy: 'family:sample', consenterName: '見本 花子', recordedAt: at, recordedByName: '見本 花子', no: 1, minutes: 90, fee: 4500, deliveryMode: 'in_person', groupSize: '講師1名につき生徒最大2名', studentContact: 1, subjects: '英語・数学', note: '', fromMonth: '2026-11', termsVersion: terms.version, status: 'agreed', proposedAt: at, agreedAt: at, agreedVia: '保護者ページ', agreedBy: 'family:fam_sample', agreedNote: '' };
-    return conditionDocHtml({ cond, student, family, terms, proposer: '麦倉 優輔', now: at });
+    const cond = { id: 'cond_sample', templateVersion: CURRENT_DOCS.condition.version, status: 'agreed', proposedAt: at, agreedAt: at, agreedVia: '保護者ページ', agreedBy: 'family:sample', consenterName: '見本 花子', recordedAt: at, recordedByName: '見本 花子', no: 1, minutes: 90, fee: 4500, deliveryMode: 'in_person', groupSize: '講師1名につき生徒最大2名', studentContact: 1, subjects: '英語・数学', note: '', fromMonth: '2026-11', termsVersion: terms.version, status: 'agreed', proposedAt: at, agreedAt: at, agreedVia: '保護者ページ', agreedBy: 'family:fam_sample', agreedNote: '' };
+    return conditionDocHtml({ cond, student, family, terms });
   }
   if (type === 'special') {
-    const sp = { id: 'sp_sample', templateVersion: '20261020-r9', proposedAt: at, purpose: '英検準1級の合格に必要な技能を身につける', consenterName: '見本 花子', recordedAt: at, recordedByName: '見本 花子', no: 1, title: '英検準1級対策', content: '過去問の長文読解とライティングの添削。毎回、前回の答案を講師が採点して返し、次回の課題を決める。', reason: '毎回の答案の添削と、準1級の語彙・長文の準備に1回あたり2時間かかる。この準備はほかの生徒の指導には使えない。', prep: '過去問の解答作成、答案の添削', minutes: 90, fee: 7000, fromDate: '2026-11-01', toDate: '2027-01-31', note: '', termsVersion: terms.version, status: 'agreed', proposedAt: at, agreedAt: at, agreedVia: '保護者ページ', agreedBy: 'family:fam_sample', agreedNote: '' };
-    return specialDocHtml({ sp, student, family, terms, proposer: '麦倉 優輔', now: at });
+    const sp = { id: 'sp_sample', templateVersion: CURRENT_DOCS.special.version, proposedAt: at, purpose: '英検準1級の合格に必要な技能を身につける', consenterName: '見本 花子', recordedAt: at, recordedByName: '見本 花子', no: 1, title: '英検準1級対策', content: '過去問の長文読解とライティングの添削。毎回、前回の答案を講師が採点して返し、次回の課題を決める。', reason: '毎回の答案の添削と、準1級の語彙・長文の準備に1回あたり2時間かかる。この準備はほかの生徒の指導には使えない。', prep: '過去問の解答作成、答案の添削', minutes: 90, fee: 7000, fromDate: '2026-11-01', toDate: '2027-01-31', note: '', termsVersion: terms.version, status: 'agreed', proposedAt: at, agreedAt: at, agreedVia: '保護者ページ', agreedBy: 'family:fam_sample', agreedNote: '' };
+    return specialDocHtml({ sp, student, family, terms });
   }
   const inv = { id: 'inv_sample01', month: '2026-11', total: 19000, confirmedAt: '2026-12-03T00:10:00.000Z', dueDate: '2026-12-31', paidOn: '2026-12-10', paidMethod: '振込' };
   if (type === 'invoice') {

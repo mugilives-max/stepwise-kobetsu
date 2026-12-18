@@ -11,7 +11,8 @@ import { requireFamily } from './family.mjs';
 import { familyNotice } from './schedule.mjs';
 import { currentTerms, termsForVersion } from './terms.mjs';
 import { putGenerated } from './files.mjs';
-import { specialDocHtml } from './special-doc.mjs';
+import { specialDocHtml, specialDocName } from './special-doc.mjs';
+import { CURRENT_DOCS } from './current-docs.mjs';
 import { consentEvidence, evidenceView, consentLine, copyMail } from './consent-evidence.mjs';
 
 const validDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
@@ -70,12 +71,10 @@ const studentRow = (c, id) => c.db.prepare('select * from students where id = ?'
 async function storeDoc(c, id) {
   const sp = await c.db.prepare('select * from specials where id = ?').bind(id).first();
   const student = await studentRow(c, sp.studentId), family = await c.db.prepare('select * from families where id = ?').bind(student.familyId).first();
-  const staffId = String(sp.proposedBy || '').replace(/^staff:/, '');
-  const proposer = staffId ? await c.db.prepare('select name from staff where id = ?').bind(staffId).first() : null;
-  const html = specialDocHtml({ sp, student, family, terms: await termsForVersion(c.db, sp.termsVersion), proposer: proposer ? proposer.name : '', now: iso(c.now) });
+  const html = specialDocHtml({ sp, student, family, terms: await termsForVersion(c.db, sp.termsVersion) });
   const final = sp.status === 'agreed';
   return putGenerated(c, { category: 'contract', familyId: family.id, studentId: student.id, refType: 'special', refId: sp.id,
-    name: `${sp.templateVersion === '20261020-r9' ? '特別単価合意書' : sp.templateVersion === '20261014-r5' ? '受講条件書（特殊指導）' : '特殊指導条件書'}_${sp.title}_第${sp.no}版${final ? '' : '_案'}_${fullName(student)}.html`, mime: 'text/html; charset=utf-8', bytes: new TextEncoder().encode(html), note: final ? '承認済み' : '案' });
+    name: `${specialDocName(sp)}_${sp.title}_第${sp.no}版${final ? '' : '_案'}_${fullName(student)}.html`, mime: 'text/html; charset=utf-8', bytes: new TextEncoder().encode(html), note: final ? '承認済み' : '案' });
 }
 async function markAgreed(c, row, { at, via, by, note, evidence }) {
   const saved = await c.db.prepare("update specials set status = 'agreed', agreedAt = ?, agreedVia = ?, agreedBy = ?, agreedNote = ?, consenterName = ?, recordedAt = ?, recordedByName = ?, updatedAt = ? where id = ? and status = 'proposed'").bind(at, via, by, note, evidence.consenterName, evidence.recordedAt, evidence.recordedByName, iso(c.now), row.id).run();
@@ -99,7 +98,7 @@ export const specialRoutes = {
     const stmts = [];
     if (b.replaceId) stmts.push(c.db.prepare("update specials set status = 'replaced', updatedAt = ? where id = ? and studentId = ? and status in ('proposed', 'agreed')").bind(now, String(b.replaceId), s.id));
     stmts.push(c.db.prepare('insert into specials (id, studentId, no, title, content, reason, prep, minutes, fee, fromDate, toDate, note, termsVersion, status, proposedAt, proposedBy, createdAt, updatedAt, purpose, templateVersion) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, s.id, no, f.title, f.content, f.reason, f.prep, f.minutes, f.fee, f.fromDate, f.toDate, f.note, terms.version, 'proposed', now, 'staff:' + me.id, now, now, f.purpose, '20261020-r9')); // 受講規約 r9 の「特別単価合意書」（2026-10-20）
+      .bind(id, s.id, no, f.title, f.content, f.reason, f.prep, f.minutes, f.fee, f.fromDate, f.toDate, f.note, terms.version, 'proposed', now, 'staff:' + me.id, now, now, f.purpose, CURRENT_DOCS.special.version));
     // 同じ名称の「授業の種類」を用意する（計画の種類に選べるように）
     stmts.push(c.db.prepare('insert into lessonKinds (name, standardMinutes, standardFee, active, sortOrder, createdAt, updatedAt) values (?, ?, ?, 1, 50, ?, ?) on conflict(name) do update set standardMinutes = excluded.standardMinutes, standardFee = excluded.standardFee, active = 1, updatedAt = excluded.updatedAt')
       .bind(f.title, f.minutes, f.fee, now, now));

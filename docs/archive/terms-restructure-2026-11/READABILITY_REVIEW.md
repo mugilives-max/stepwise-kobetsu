@@ -1,3 +1,5 @@
+> 旧版・過去の記録。今の規約や書面の根拠にしない。今の版は [cf/v2/current-docs.mjs](../../../cf/v2/current-docs.mjs)。
+
 # 受講規約の全体構成・読みやすさの見直し
 
 <a id="whole-flow-r8"></a>

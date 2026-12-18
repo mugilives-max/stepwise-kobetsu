@@ -1,3 +1,5 @@
+<!-- サイトに載せる空欄様式。家庭に出す今の「個別受講条件書」の書式ではない（書式・見た目は cf/v2/condition-doc-r6.mjs。今の版の一覧は cf/v2/current-docs.mjs）。この注記は scripts/publish-terms.py が外して公開する -->
+
 # 個別受講条件書
 
 **空欄様式／第　　　版　　作成日：　　　年　　月　　日**
