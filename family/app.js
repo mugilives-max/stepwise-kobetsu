@@ -65,8 +65,9 @@ async function run(task) { if (busy) return; busy = true; render(); try { await 
 const prepText = '<p class="notice small">準備中です。今は <a href="/hogosha/">今までの保護者ページ</a> をお使いください。</p>';
 const prep = () => { const s = liveState(render); return s.known && !s.live ? prepText : ''; };
 
-function newPasswordForm(kind, label) {
-  return `<form class="stack" data-form="${kind}"><label>新しいパスワード（12文字以上）<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+let inviteEmail = ''; // 招待で入れたメール（パスワードの誤りで画面を描き直しても残す）
+function newPasswordForm(kind, label, askEmail = false) {
+  return `<form class="stack" data-form="${kind}">${askEmail ? `<label>メールアドレス（塾からのお知らせが届きます）<input type="email" name="email" value="${esc(inviteEmail)}" autocomplete="username" maxlength="200" required></label>` : ''}<label>新しいパスワード（12文字以上）<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
     <label>もう一度<input type="password" name="confirm" autocomplete="new-password" minlength="12" maxlength="128" required></label><button class="primary"${dis()}>${label}</button></form>`;
 }
 const helpLinks = '<p class="small">リンクが使えないときは、LINE または <a href="mailto:mugilives@gmail.com">mugilives@gmail.com</a> へご連絡ください。</p><p><a href="#home">ログインへ</a> · <a href="#forgot">パスワードを再設定する</a></p>';
@@ -91,7 +92,7 @@ function invitePage(token) {
   if (!inviteInfo || inviteInfo.token !== token) { inviteInfo = { token, loading: true }; call('family/invite/info', { token }).then(r => { inviteInfo = { token, ...(r.ok ? r : { error: r.error.message }) }; render(); }); }
   if (inviteInfo.loading) return '<p class="muted">確かめています…</p>';
   if (inviteInfo.error) return `<h1>保護者ページの登録</h1><p class="notice error">${esc(inviteInfo.error)}</p>${helpLinks}`;
-  return `<h1>保護者ページの登録</h1><p>${esc(inviteInfo.name)}（${esc(inviteInfo.email)}）</p>${noticeHtml()}<input type="email" value="${esc(inviteInfo.email)}" autocomplete="username" hidden>${newPasswordForm('invite', '登録してはじめる')}`;
+  return `<h1>保護者ページの登録</h1><p>${esc(inviteInfo.name)}${inviteInfo.needEmail ? '' : `（${esc(inviteInfo.email)}）`}</p>${noticeHtml()}${inviteInfo.needEmail ? '' : `<input type="email" value="${esc(inviteInfo.email)}" autocomplete="username" hidden>`}${newPasswordForm('invite', '登録してはじめる', inviteInfo.needEmail)}`;
 }
 // ---- 入口（docs/UX_STRUCTURE.md 4）: ホーム・予定・学習・お支払い。スマホでは画面の下。アカウントは右上 ----
 const ICON = {
@@ -507,13 +508,14 @@ app.addEventListener('submit', ev => {
   ev.preventDefault();
   const el = ev.target, kind = el.dataset.form, v = Object.fromEntries(new FormData(el).entries());
   if (enrollSubmit(ectx(), kind)) return;
+  if (kind === 'invite') inviteEmail = v.email || '';
   if ((kind === 'invite' || kind === 'reset') && v.password !== v.confirm) { say('2つのパスワードが一致しません', 'error'); return render(); }
   if (kind === 'password' && v.next !== v.confirm) { say('2つのパスワードが一致しません', 'error'); return render(); }
   run(async () => {
     let r;
     if (kind === 'login') { r = await call('family/login', v); if (r.ok) return signedIn(r); }
     else if (kind === 'forgot') { r = await call('family/reset/request', {...v,returnTo:savedTarget()}); if (r.ok) return say(r.message, 'ok'); }
-    else if (kind === 'invite') { r = await call('family/invite/accept', { token: route().token, password: v.password }); if (r.ok) return signedIn(r); }
+    else if (kind === 'invite') { r = await call('family/invite/accept', { token: route().token, password: v.password, email: v.email || '' }); if (r.ok) return signedIn(r); }
     else if (kind === 'reset') { r = await call('family/reset/confirm', { token: route().token, password: v.password }); if (r.ok) return signedIn(r); }
     else if (kind === 'password') { r = await call('family/password', { current: v.current, next: v.next }, store.get()); if (r.ok) { el.reset(); return say('パスワードを変えました', 'ok'); } }
     else if (kind === 'gr-upload') {

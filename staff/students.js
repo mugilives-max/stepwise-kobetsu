@@ -7,6 +7,7 @@ import { weekBox, weekDates } from '/staff/student-week.js?v=20261127-nextbold';
 import { ICON, sheet, rowButton } from '/staff/ui.js?v=20261124-noauto';
 import { gradeOptions } from '/assets/v2/grade-options.js?v=20261114-newformat';
 import { subjectFields, readSubjects } from '/assets/v2/subject-options.js?v=20261026-subjects';
+import { qrSvg } from '/assets/v2/qr.js?v=20261218-invite';
 import { renewalBox } from '/staff/families.js?v=20261206-referral';
 import { schedulePage } from '/staff/schedule.js?v=20261209-tickets'; // app.js と同じ URL（同じ部品の状態を使う）
 
@@ -53,7 +54,8 @@ export function studentsPage(ctx) {
   }).join('') + '</div>';
   const any = shown.length > 0;
   if (!any) h += '<p class="muted small" style="margin-top:14px">見つかりませんでした。</p>';
-  if (addOpen === 'menu') h += sheet(esc, '生徒を追加', `<div class="group">${rowButton(esc, 'stu-add-trial', {}, '体験生を登録', '')}${rowButton(esc, 'stu-add-family', {}, '契約者を登録（入塾）', '')}</div>`, 'stu-add-close');
+  if (addOpen === 'menu') h += sheet(esc, '生徒を追加', `<div class="group">${rowButton(esc, 'stu-add-invite', {}, '入塾に招待（QR・リンク）', '')}${rowButton(esc, 'stu-add-trial', {}, '体験生を登録', '')}${rowButton(esc, 'stu-add-family', {}, '契約者を登録', '')}</div>`, 'stu-add-close');
+  if (addOpen === 'invite') h += sheet(esc, '入塾に招待', inviteForm(ctx), 'stu-add-close');
   if (addOpen === 'trial') h += sheet(esc, '体験生を登録', `<form class="stack" data-form="trial-create">
     <div class="row"><label style="flex:1">名字<input name="familyName" maxlength="40" required placeholder="田中"></label><label style="flex:1">名前<input name="givenName" maxlength="40" placeholder="花子"></label><label style="flex:1">学年<select name="grade">${gradeOptions(esc, '')}</select></label></div>
     <label>学校<input name="school" maxlength="60" placeholder="〇〇中学校"></label>
@@ -348,6 +350,25 @@ const MODE = { in_person: '教室', online: 'オンライン', both: '教室と�
 function enrollSteps(i) {
   return '<ol class="steps s4" aria-label="入塾の手続きの進み具合">' + ESTEPS.map((t, k) => `<li class="${k < i ? 'done' : k === i ? 'now' : ''}"${k === i ? ' aria-current="step"' : ''}><span class="n">${k < i ? '✓' : k + 1}</span><span class="t">${t}</span></li>`).join('') + '</ol>';
 }
+// 受講条件の欄（入塾に招待・入塾の案内で同じもの）
+function condFields(esc, v) {
+  return `<fieldset class="reg-field cond-box"><legend>受講条件</legend>
+      <div class="row"><label style="flex:1">適用開始月<input type="month" name="fromMonth" value="${esc(v.fromMonth)}" required></label><label style="flex:1">1回の時間（分）<input type="number" name="minutes" value="${esc(v.minutes)}" min="15" max="300" step="5" required></label><label style="flex:1">1回の授業料（円・税込）<input type="number" name="fee" value="${esc(v.fee)}" min="0" max="100000" step="10" required></label></div>
+      <div class="cond-sub">実施形態</div>
+      <div class="choices" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${Object.entries(MODE).map(([k, l]) => `<label class="choice"><input type="radio" name="deliveryMode" value="${k}"${v.deliveryMode === k ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+      <div class="cond-sub">科目</div>${subjectFields(esc, v.subjects || '')}
+      <label style="display:block;margin-top:12px">特記事項（個別受講条件書に載ります）<textarea name="note" rows="4" maxlength="1000">${esc(v.note || '')}</textarea></label></fieldset>`;
+}
+// 入塾に招待（2026-12-18 本人「今は保護者の氏名とかまで最初入力しないといけない」）。生徒の名字と受講条件だけ。あとは保護者が QR・リンクの先で入れる
+let inviteDraft = null; // 作れなかったときに、入れた内容を残す
+function inviteForm(ctx) {
+  const { esc } = ctx, d = inviteDraft || { deliveryMode: 'in_person', minutes: 90, fee: 4500, fromMonth: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7) };
+  return `<form class="reg-form" data-form="enroll-start" novalidate>
+    <div class="row"><label style="flex:1">生徒の名字<input name="familyName" maxlength="40" value="${esc(d.familyName || '')}" required></label><label style="flex:1">名前（任意）<input name="givenName" maxlength="40" value="${esc(d.givenName || '')}"></label><label style="flex:1">学年<select name="grade">${gradeOptions(esc, d.grade || '')}</select></label></div>
+    ${condFields(esc, d)}
+    <button class="primary"${ctx.dis()}>QR・リンクを作る</button>
+    <p class="small muted" style="margin:0">メールは届きません。保護者の氏名・連絡先は、保護者が入れます。</p></form>`;
+}
 function offerForm(ctx, x, again) {
   const { esc } = ctx, e = x.enrollment, b = x.basic, s = x.student, cond = (b.condition && b.condition.latest) || null;
   const d = offerDraft && offerDraft.studentId === s.id ? offerDraft.v : null;
@@ -355,17 +376,13 @@ function offerForm(ctx, x, again) {
   const from = d ? d.fromMonth : cond && again ? cond.fromMonth : x.today.slice(0, 7); // 開始は今月（申し込んだ日に入塾。2026-10-26 本人「翌月からスタートだと間に合わない」）
   const ready = e.termsReady;
   return `<form class="reg-form" data-form="enroll-offer" data-id="${esc(s.id)}" novalidate>
-    <fieldset class="reg-field"><legend>保護者のメールアドレス <span class="req">必須</span></legend>
+    <fieldset class="reg-field"><legend>保護者のメールアドレス${e.familyActive ? '' : '（空のままなら、メールを送らず QR・リンクだけを作ります）'}</legend>
       <input type="email" name="email" value="${esc(d && !e.familyActive ? d.email : e.email || '')}" ${e.familyActive ? 'readonly' : ''} autocomplete="off" placeholder="parent@example.com">
       ${e.familyActive ? '<p class="reg-help">登録済み（変えるときは契約者の画面で）</p>' : ''}</fieldset>
-    <fieldset class="reg-field cond-box"><legend>受講条件</legend>
-      <div class="row"><label style="flex:1">適用開始月<input type="month" name="fromMonth" value="${esc(from)}" required></label><label style="flex:1">1回の時間（分）<input type="number" name="minutes" value="${esc(minutes)}" min="15" max="300" step="5" required></label><label style="flex:1">1回の授業料（円・税込）<input type="number" name="fee" value="${esc(fee)}" min="0" max="100000" step="10" required></label></div>
-      <div class="cond-sub">実施形態</div>
-      <div class="choices" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${Object.entries(MODE).map(([k, l]) => `<label class="choice"><input type="radio" name="deliveryMode" value="${k}"${mode === k ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
-      <div class="cond-sub">科目</div>${subjectFields(esc, d ? d.subjects || '' : (cond && cond.subjects) || b.subjects || '')}</fieldset>
+    ${condFields(esc, { fromMonth: from, minutes, fee, deliveryMode: mode, subjects: d ? d.subjects || '' : (cond && cond.subjects) || b.subjects || '', note: d ? d.note || '' : (cond && cond.note) || '' })}
     ${ready ? '' : '<p class="notice error" style="margin:0">共通規約をまだ使い始めていません。先に <a href="#terms">設定 → 共通規約</a> で使い始めてください。</p>'}
-    <div class="row"><button class="primary"${ready ? ctx.dis() : ' disabled'}>${again ? 'この条件で送り直す' : '入塾の案内を送る'}</button></div>
-    <p class="small muted" style="margin:0">送ると保護者にメールが届きます。保護者が申し込むと、そのまま入塾になります。</p></form>`;
+    <div class="row"><button class="primary"${ready ? ctx.dis() : ' disabled'}>${again ? 'この条件で案内し直す' : '入塾を案内する'}</button></div>
+    <p class="small muted" style="margin:0">アドレスを入れると、保護者にメールが届きます。保護者が申し込むと、そのまま入塾になります。</p></form>`;
 }
 // 入塾のお申込み（基本情報）。保護者・電話・入塾日は上の表にあるので、申込みの日・住所・同意だけ
 function enrollRows(x, row) {
@@ -377,7 +394,7 @@ function enrollRows(x, row) {
 function enrollCard(ctx, x) {
   const { esc } = ctx, e = x.enrollment, o = e.offer, s = x.student, cond = (x.basic.condition && x.basic.condition.latest) || null;
   const row = (k, v) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`;
-  const condTable = c => `<div class="cond-box cond-view"><h3 class="info-head">受講条件</h3><dl class="info-table">${row('適用期間', jaMonth(c.fromMonth) + 'から、条件変更日まで')}${row('1回', c.minutes + '分')}${row('1回の授業料', yen(c.fee) + '（税込）')}${row('実施形態', MODE[c.deliveryMode] || '')}${c.subjects ? row('科目', c.subjects) : ''}</dl></div>`;
+  const condTable = c => `<div class="cond-box cond-view"><h3 class="info-head">受講条件</h3><dl class="info-table">${row('適用期間', jaMonth(c.fromMonth) + 'から、条件変更日まで')}${row('1回', c.minutes + '分')}${row('1回の授業料', yen(c.fee) + '（税込）')}${row('実施形態', MODE[c.deliveryMode] || '')}${c.subjects ? row('科目', c.subjects) : ''}${c.note ? `<div><dt>特記事項</dt><dd style="white-space:pre-wrap">${esc(c.note)}</dd></div>` : ''}</dl></div>`;
   // 入塾したあとは大きな枠を出さない（2026-10-29 本人「入塾手続きが完了したのにずっとこれが表示されている…ずっとこの画面を表示するわけにもいかない」）。
   // 7日間だけ1行で知らせ、お申込みの内容は基本情報に置く（enrollRows）
   if (o && o.status === 'applied') {
@@ -388,11 +405,14 @@ function enrollCard(ctx, x) {
   if (!o) return `<section class="reg-card"><div class="reg-card-head"><h2>入塾の手続き</h2></div>${enrollSteps(1)}${offerForm(ctx, x, false)}</section>`;
   const act = (k, v, btn) => `<div><dt>${k}</dt><dd class="act"><span>${v}</span>${btn}</dd></div>`;
   const copy = lastInvite && lastInvite.id === o.id && lastInvite.url ? act('招待のリンク', '7日間有効', `<button class="small-btn" data-action="copy" data-text="${esc(lastInvite.url)}">コピー</button>`) : '';
+  // その場で読んでもらう QR（2026-12-18）。リンクは保存していないので、画面を開き直したら作り直す
+  const invite = lastInvite && lastInvite.id === o.id ? lastInvite.url : '';
+  const qr = invite ? `<div style="text-align:center;margin:14px 0"><div style="width:min(260px,80vw);margin:0 auto">${qrSvg(invite, '保護者が読み取る招待の QR コード')}</div><p style="margin:8px 0 0"><strong>保護者のスマートフォンで読み取ってください</strong></p></div>` : '';
   // 2026-10-26 本人「案内した日のような重要な情報は端っこではなく整理して」「同じ見た目のボタンが 3 個並ぶと混乱する」:
   // ボタンはそれぞれ関係する行の中に。めったに使わず取り消せない「案内を取り消す」はいちばん下に離して
-  return `<section class="reg-card"><div class="reg-card-head"><h2>保護者の申込みを待っています</h2></div>${enrollSteps(2)}
-    <dl class="info-table">${row('案内した日', jaAt(o.offeredAt))}${act('送り先', esc(e.email || ''), `<button class="small-btn" data-action="enroll-resend" data-id="${esc(o.id)}" data-email="${esc(e.email || '')}"${ctx.dis()}>もう一度送る</button>`)}${copy}</dl>${cond ? condTable(cond) : ''}
-    <details style="margin-top:12px"><summary class="small">条件を変えて送り直す</summary>${offerForm(ctx, x, true)}</details>
+  return `<section class="reg-card"><div class="reg-card-head"><h2>保護者の申込みを待っています</h2></div>${enrollSteps(2)}${qr}
+    <dl class="info-table">${row('案内した日', jaAt(o.offeredAt))}${e.email ? act('送り先', esc(e.email), `<button class="small-btn" data-action="enroll-resend" data-id="${esc(o.id)}" data-email="${esc(e.email)}"${ctx.dis()}>もう一度送る</button>`) : ''}${copy}${e.familyActive || invite ? '' : act('QR・リンク', '作り直すと、前のものは使えなくなります', `<button class="small-btn" data-action="enroll-link" data-id="${esc(o.id)}"${ctx.dis()}>作り直す</button>`)}</dl>${cond ? condTable(cond) : ''}
+    <details style="margin-top:12px"><summary class="small">条件を変えて案内し直す</summary>${offerForm(ctx, x, true)}</details>
     <p class="danger-line"><button class="text-btn danger" data-action="enroll-withdraw" data-id="${esc(o.id)}"${ctx.dis()}>案内を取り消す</button></p></section>`;
 }
 async function enrollDone(ctx, r, okText) {
@@ -537,14 +557,24 @@ export async function studentsSubmit(ctx, kind, el) {
     return true;
   }
   if (kind === 'wd-save') { await leaveSave(ctx, el); return true; }
+  if (kind === 'enroll-start') {
+    const v = { ...Object.fromEntries(new FormData(el).entries()), subjects: readSubjects(el) };
+    inviteDraft = v;
+    if (!v.familyName || !v.fromMonth || !v.minutes || v.fee === '' || !v.deliveryMode) { ctx.say('生徒の名字・適用開始月・1回の時間・授業料・実施形態を入れてください', 'error'); return true; }
+    const r = await ctx.call('admin/enrollment/start', { ...v, minutes: Number(v.minutes), fee: Number(v.fee) }); // メールは出ない
+    if (r.ok) { inviteDraft = null; addOpen = ''; }
+    await enrollDone(ctx, r, 'QR・リンクを作りました');
+    if (r.ok) location.hash = '#student=' + encodeURIComponent(r.studentId) + '/summary';
+    return true;
+  }
   if (kind === 'enroll-offer') {
     const v = { ...Object.fromEntries(new FormData(el).entries()), subjects: readSubjects(el) };
     offerDraft = { studentId: el.dataset.id, v };
-    if (!v.email || !v.fromMonth || !v.minutes || v.fee === '' || !v.deliveryMode) { ctx.say('メールアドレス・適用開始月・1回の時間・授業料・実施形態を入れてください', 'error'); return true; }
-    if (!confirm(`${v.email} に入塾の案内を送りますか？`)) return true;
-    const r = await ctx.call('admin/enrollment/offer', { studentId: el.dataset.id, email: v.email, fromMonth: v.fromMonth, minutes: Number(v.minutes), fee: Number(v.fee), deliveryMode: v.deliveryMode, subjects: v.subjects || '' }); // お休みの連絡を生徒本人からも受け付けるかは、保護者が申込みで決める
+    if (!v.fromMonth || !v.minutes || v.fee === '' || !v.deliveryMode) { ctx.say('適用開始月・1回の時間・授業料・実施形態を入れてください', 'error'); return true; }
+    if (v.email && !confirm(`${v.email} に入塾の案内のメールを送りますか？`)) return true;
+    const r = await ctx.call('admin/enrollment/offer', { studentId: el.dataset.id, email: v.email, link: !v.email, note: v.note || '', fromMonth: v.fromMonth, minutes: Number(v.minutes), fee: Number(v.fee), deliveryMode: v.deliveryMode, subjects: v.subjects || '' }); // お休みの連絡を生徒本人からも受け付けるかは、保護者が申込みで決める
     if (r.ok) offerDraft = null;
-    await enrollDone(ctx, r, '入塾の案内を送りました');
+    await enrollDone(ctx, r, v.email ? '入塾の案内を送りました' : 'QR・リンクを作りました');
     return true;
   }
   if (kind === 'ref-set') {
@@ -622,10 +652,12 @@ export async function studentsClick(ctx, a, b) {
     return true;
   }
   if (a === 'stu-add') { addOpen = 'menu'; return true; }
+  if (a === 'stu-add-invite') { addOpen = 'invite'; return true; }
   if (a === 'stu-add-trial') { addOpen = 'trial'; return true; }
-  if (a === 'stu-add-close') { addOpen = ''; return true; }
+  if (a === 'stu-add-close') { addOpen = ''; inviteDraft = null; return true; }
   if (a === 'stu-add-family') { addOpen = ''; location.hash = '#families'; return true; }
-  if (a === 'enroll-resend') { if (!confirm(`${b.dataset.email || '保護者'} に入塾の案内をもう一度送りますか？`)) return true; await enrollDone(ctx, await ctx.call('admin/enrollment/resend', { offerId: b.dataset.id }), '案内をもう一度送りました'); return true; }
+  if (a === 'enroll-resend') { if (!confirm(`${b.dataset.email || '保護者'} に入塾の案内のメールをもう一度送りますか？`)) return true; await enrollDone(ctx, await ctx.call('admin/enrollment/resend', { offerId: b.dataset.id }), '案内をもう一度送りました'); return true; }
+  if (a === 'enroll-link') { await enrollDone(ctx, await ctx.call('admin/enrollment/resend', { offerId: b.dataset.id, link: true }), 'QR・リンクを作り直しました'); return true; } // メールは出ない
   if (a === 'enroll-withdraw') {
     if (!confirm('入塾の案内を取り消しますか？（保護者のリンクと個別受講条件書の案は使えなくなります）')) return true;
     const r = await ctx.call('admin/enrollment/withdraw', { offerId: b.dataset.id });

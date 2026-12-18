@@ -17,6 +17,7 @@ import { currentTerms, termsConsentStatements, termsForVersion } from './terms.m
 import { conditionDocHtml } from './condition-doc.mjs';
 import { conditionFields, proposeCondition, studentConditions, storeDoc, MODE_LABEL } from './conditions.mjs';
 import { consentEvidence } from './consent-evidence.mjs';
+import { trialRoutes } from './trial.mjs';
 import { GRADES } from '../../assets/v2/grade-options.js';
 
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
@@ -67,7 +68,12 @@ export async function familyRenewals(db, familyId) {
 }
 
 // 案内のメール（パスワードがまだなら招待のリンク、登録済みなら保護者ページのお知らせ）
-async function sendOffer(c, f, s, cond) {
+// link = true は、その場で QR を読んでもらう・LINE で渡すとき。リンクだけ作り、メールは出さない
+async function sendOffer(c, f, s, cond, link = false) {
+  if (link || !f.email) {
+    if (f.passHash) fail('registered', 'この家族は保護者ページに登録済みです。入塾の案内はメールで送ってください', 409);
+    return { inviteUrl: await issueChallenge(c, 'family', 'familyInvite', f, null, 'enroll'), mailed: null };
+  }
   if (f.passHash && f.status === 'active') { const sent = await familyNotice(c, s.id, '入塾のお手続きのお願い', activeText(s, cond), 'enroll'); return { inviteUrl: '', mailed: sent }; }
   const inviteUrl = await issueChallenge(c, 'family', 'familyInvite', f, inviteMail(s, cond), 'enroll');
   return { inviteUrl, mailed: !c.effects.some(e => e.audience === 'family' && e.held) };
@@ -150,6 +156,15 @@ ${month}からの授業は、新しい個別受講条件書の内容で行いま
 }
 
 export const enrollmentRoutes = {
+  // 入塾に招待（2026-12-18 本人「今は保護者の氏名とかまで最初入力しないといけない…それをどうにかしたい」）。
+  // 生徒の名字と受講条件だけで、登録と案内を 1 回で行い、保護者が読む QR・リンクを返す。メールは出さない。保護者の氏名・メール・住所などは保護者が入れる
+  'admin/enrollment/start': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    conditionFields(b); // 先に検べて、条件の誤りで生徒だけが残らないように
+    if (!(await currentTerms(c.db)).version) fail('needTerms', '先に「設定 → 共通規約」で、共通規約を使い始めてください。保護者は申込みのときに規約に同意します', 409);
+    const t = await trialRoutes['admin/trials/create'](c, { ...b, note: '' }); // b.note は個別受講条件書の特記事項。生徒のメモには入れない
+    return { studentId: t.studentId, ...(await enrollmentRoutes['admin/enrollment/offer'](c, { ...b, studentId: t.studentId, link: true })) };
+  },
   // ① 入塾の案内を送る（体験生）。保護者のメールと受講条件を入れる
   'admin/enrollment/offer': async (c, b) => {
     const me = await requireStaff(c, b, 'manager');
@@ -160,8 +175,9 @@ export const enrollmentRoutes = {
     if (!terms.version) fail('needTerms', '先に「設定 → 共通規約」で、共通規約を使い始めてください。保護者は申込みのときに規約に同意します', 409);
     let f = await getFamily(c, s.familyId);
     if (f.status === 'stopped') fail('stopped', '停止中の家族には案内できません');
-    const email = normEmail(b.email || f.email);
-    if (!validEmail(email)) fail('badEmail', '保護者のメールアドレスを確かめてください');
+    const link = b.link === true, email = normEmail(b.email || f.email);
+    if (link && f.passHash) fail('registered', 'この家族は保護者ページに登録済みです。入塾の案内はメールで送ってください', 409);
+    if (!(link && !email) && !validEmail(email)) fail('badEmail', '保護者のメールアドレスを確かめてください');
     if (email !== f.email) {
       if (f.passHash) fail('emailFixed', 'この家族は保護者ページに登録済みです。メールアドレスは家族の画面で変えてください', 409);
       if (await c.db.prepare('select 1 from families where email = ? and id <> ?').bind(email, f.id).first()) fail('duplicate', 'このメールアドレスはほかの家族で使われています', 409);
@@ -175,7 +191,7 @@ export const enrollmentRoutes = {
     await c.db.prepare('insert into enrollmentOffers (id, familyId, studentId, conditionId, fromMonth, status, offeredAt, offeredBy, offeredByName) values (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(id, f.id, s.id, conditionId, cond.fromMonth, 'offered', now, 'staff:' + me.id, String(me.name || '')).run();
     f = await getFamily(c, f.id);
-    const sent = await sendOffer(c, f, s, cond);
+    const sent = await sendOffer(c, f, s, cond, link);
     await audit(c, 'enrollmentOffer', id, { studentId: s.id, conditionId, fromMonth: cond.fromMonth });
     return { enrollment: await studentEnrollment(c.db, s.id), ...sent };
   },
@@ -209,7 +225,7 @@ export const enrollmentRoutes = {
     await audit(c, 'renewalOffer', f.id, { offers: ids, fromMonth: picked[0].cond.fromMonth });
     return { renewals: await familyRenewals(c.db, f.id), ...sent };
   },
-  // 案内をもう一度送る（リンクの期限切れ・メールが届かない）
+  // 案内をもう一度送る（リンクの期限切れ・メールが届かない）。link = true なら、メールを出さずにリンクだけ作り直す
   'admin/enrollment/resend': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const r = await getOffer(c, b.offerId);
@@ -221,7 +237,7 @@ export const enrollmentRoutes = {
       const open = (await c.db.prepare("select studentId from enrollmentOffers where familyId = ? and kind = 'renewal' and status = 'offered' order by offeredAt").bind(f.id).all()).results;
       const students = []; for (const o of open) students.push(await getStudent(c, o.studentId));
       sent = await sendRenewal(c, f, students, r.fromMonth);
-    } else sent = await sendOffer(c, f, s, cond);
+    } else sent = await sendOffer(c, f, s, cond, b.link === true);
     await audit(c, 'enrollmentResend', r.id);
     return { enrollment: await studentEnrollment(c.db, s.id), ...sent };
   },

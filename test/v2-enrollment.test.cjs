@@ -122,3 +122,44 @@ test('enrollment: a new offer replaces the old one, withdraw closes it, resend r
   assert.deepEqual([up.guardianName, up.guardianFamilyName, up.guardianGivenName, up.guardianKana], ['【テスト】田中 一郎', '【テスト】田中', '一郎', 'たなか いちろう']);
   void a;
 });
+
+// 入塾に招待（2026-12-18 本人「今は保護者の氏名とかまで最初入力しないといけない…それをどうにかしたい」）
+test('enrollment start: surname and conditions only → link without mail → the parent enters the address and everything else', async () => {
+  const h = await createV2(), auth = await h.owner();
+  const start = { auth, familyName: '【テスト】田中', grade: '中3', ...COND, note: '特記の見本' };
+  assert.equal((await h.call('admin/enrollment/start', start)).error.code, 'needTerms');
+  await h.ok('admin/terms/set', { auth, ...TERMS });
+  assert.equal((await h.call('admin/enrollment/start', { ...start, minutes: 1 })).error.code, 'badMinutes');
+  assert.equal(h.rows('select count(*) n from students')[0].n, 0, '誤りのときは生徒を残さない');
+  assert.ok((await h.call('admin/enrollment/start', { ...start, auth: '' })).error, 'ログインしていない人は作れない');
+  const mails = h.mails().length, o = await h.ok('admin/enrollment/start', start);
+  assert.equal(h.mails().length, mails, 'メールは出ない');
+  const row = h.rows('select s.note sn, c.note cn from students s join conditions c on c.studentId = s.id')[0];
+  assert.deepEqual([row.sn, row.cn], ['', '特記の見本'], '特記事項は条件書だけに入る');
+  // 作り直すと前のリンクは使えない
+  const tok = u => decodeURIComponent(u.split('#invite=')[1]);
+  const again = await h.ok('admin/enrollment/resend', { auth, offerId: o.enrollment.id, link: true }), token = tok(again.inviteUrl);
+  assert.equal(h.mails().length, mails);
+  assert.equal((await h.call('family/invite/info', { token: tok(o.inviteUrl) })).error.code, 'expiredLink');
+  assert.equal((await h.ok('family/invite/info', { token })).needEmail, true);
+  // アドレスの誤り・ほかの家族のアドレスは受け付けず、リンクは使えるまま
+  await h.ok('admin/families/create', { auth, guardianFamilyName: '【テスト】別', email: 'other@example.invalid' });
+  const accept = email => h.call('family/invite/accept', { token, password: 'family password 1', email });
+  assert.equal((await accept('')).error.code, 'badEmail');
+  assert.equal((await accept('other@example.invalid')).error.code, 'duplicate');
+  const acc = await h.ok('family/invite/accept', { token, password: 'family password 1', email: ' Start@Example.invalid ' });
+  assert.deepEqual([acc.returnTo, acc.me.email], ['enroll', 'start@example.invalid']);
+  assert.equal((await accept('second@example.invalid')).error.code, 'expiredLink', '1 回だけ');
+  assert.equal((await h.call('admin/enrollment/resend', { auth, offerId: o.enrollment.id, link: true })).error.code, 'registered');
+  const page = await h.ok('family/enrollment', { auth: acc.auth });
+  await h.ok('family/enrollment/apply', { auth: acc.auth, offerId: o.enrollment.id, termsVersion: TERMS.version, conditionId: page.offers[0].condition.id, ...APP, agree: true });
+  assert.deepEqual([h.rows('select trial from students')[0].trial, h.rows('select consenterName from conditions')[0].consenterName], [0, '【テスト】田中 花子']);
+  await h.ok('family/login', { email: 'start@example.invalid', password: 'family password 1' });
+});
+
+test('enrollment: an invite that already has an address never takes another one', async () => {
+  const { h, auth, sid } = await world(); await h.ok('admin/terms/set', { auth, ...TERMS });
+  await h.ok('admin/enrollment/offer', { auth, studentId: sid, email: 'enroll@example.invalid', ...COND });
+  const acc = await h.ok('family/invite/accept', { token: h.linkFrom(h.mails().at(-1)), password: 'family password 1', email: 'changed@example.invalid' });
+  assert.equal(acc.me.email, 'enroll@example.invalid');
+});

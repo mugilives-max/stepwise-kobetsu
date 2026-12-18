@@ -86,7 +86,9 @@ export async function changePassword(c, kind, me, { current, next }) {
 
 // 招待・再設定のリンクを作ってメールを積む。返すのはリンク（招待はコピーして渡せるように画面にも出す）
 export async function issueChallenge(c, kind, purpose, who, mail, returnTo = '') {
-  if (!validEmail(who.email)) fail('needEmail', '本人のメールアドレスを登録してから招待・再設定を行ってください');
+  // メールアドレスをまだ知らない家族への招待（2026-12-18 本人「招待はできればスムーズに」）。メールは出さずリンクだけ作り、アドレスは保護者が受け取るときに入れる
+  const open = kind === 'family' && purpose === KINDS.family.invite && !who.email && !mail;
+  if (!open && !validEmail(who.email)) fail('needEmail', '本人のメールアドレスを登録してから招待・再設定を行ってください');
   const k = KINDS[kind], token = newToken(purpose === k.invite ? 'iv' : 'rs');
   const ms = purpose === k.invite ? INVITE_MS : RESET_MS;
   // 同じ目的の古いリンクは使えなくする
@@ -124,20 +126,26 @@ export async function requestReset(c, kind, { email, returnTo }) {
 }
 
 // 再設定・招待の受け入れ（どちらも新しいパスワードを決めてログインする）
-async function acceptWithPassword(c, kind, purpose, { token, password }) {
+async function acceptWithPassword(c, kind, purpose, { token, password, email }) {
   const k = KINDS[kind], ch = await readChallenge(c, purpose, token);
   const who = await c.db.prepare(`select * from ${k.table} where id = ?`).bind(ch.subjectId).first();
   if (!who || who.status === 'stopped' || who.email !== ch.email) fail('expiredLink', 'リンクの期限が切れているか、すでに使われています。もう一度やり直してください', 400);
-  const problem = passwordProblem(password, who.email); if (problem) fail('weakPassword', problem);
+  // メールアドレスなしで作った招待: ここで保護者が入れる。ほかの家族のアドレスには重ねない
+  const asks = kind === 'family' && purpose === k.invite && !who.email, mail = asks ? normEmail(email) : who.email;
+  if (asks) {
+    if (!validEmail(mail)) fail('badEmail', 'メールアドレスを確かめてください');
+    if (await c.db.prepare('select 1 from families where email = ? and id <> ?').bind(mail, who.id).first()) fail('duplicate', 'このメールアドレスはもう使われています。保護者ページをお使いの方は、教室にお知らせください', 409);
+  }
+  const problem = passwordProblem(password, mail); if (problem) fail('weakPassword', problem);
   const salt = newSalt();
   await c.db.batch([
-    c.db.prepare(`update ${k.table} set passSalt = ?, passHash = ?, status = 'active', failCount = 0, lockUntil = '', updatedAt = ?, version = version + 1 where id = ?`).bind(salt, hashPassword(password, salt), iso(c.now), who.id),
+    c.db.prepare(`update ${k.table} set email = ?, passSalt = ?, passHash = ?, status = 'active', failCount = 0, lockUntil = '', updatedAt = ?, version = version + 1 where id = ?`).bind(mail, salt, hashPassword(password, salt), iso(c.now), who.id),
     c.db.prepare('update authChallenges set usedAt = ? where id = ?').bind(iso(c.now), ch.id),
     c.db.prepare('delete from sessions where kind = ? and subjectId = ?').bind(kind, who.id),
   ]);
   c.actor = { kind, id: who.id };
   await audit(c, purpose === k.invite ? 'inviteAccepted' : 'passwordReset', who.id);
-  return { token: await issueSession(c, kind, who.id), returnTo:kind==='family'?safeFamilyTarget(ch.returnTo||''):'', who: { ...who, status: 'active' } };
+  return { token: await issueSession(c, kind, who.id), returnTo:kind==='family'?safeFamilyTarget(ch.returnTo||''):'', who: { ...who, email: mail, status: 'active' } };
 }
 export const confirmReset = (c, kind, body) => acceptWithPassword(c, kind, KINDS[kind].reset, body);
 export const acceptInvite = (c, kind, body) => acceptWithPassword(c, kind, KINDS[kind].invite, body);
@@ -145,5 +153,5 @@ export async function inviteInfo(c, kind, { token }) {
   const ch = await readChallenge(c, KINDS[kind].invite, token);
   const who = await c.db.prepare(`select ${kind === 'family' ? CONTRACTOR('families') : 'name'} name, email, status from ${KINDS[kind].table} where id = ?`).bind(ch.subjectId).first();
   if (!who || who.status === 'stopped') fail('expiredLink', 'リンクの期限が切れているか、すでに使われています。もう一度やり直してください', 400);
-  return { name: who.name, email: who.email };
+  return { name: who.name, email: who.email, needEmail: kind === 'family' && !who.email };
 }
