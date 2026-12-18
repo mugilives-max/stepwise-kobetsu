@@ -1,3 +1,5 @@
+// 旧版。新しい書面には使わない。今の版は current-docs.mjs（受講計画書 → agreement-doc-20261026.mjs）。
+// 2026-10-26 より前に作った計画の行（本番に残っている）を、保存した当時の形のまま開くために残す。中身は変えない。
 // Frozen rendering of saved plan revisions. Future layout changes get a new module.
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const value = v => esc(v === null || v === undefined || v === '' ? '記録なし' : v);

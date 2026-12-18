@@ -1,3 +1,5 @@
+> 旧版・過去の記録。今の規約や書面の根拠にしない。今の版は [cf/v2/current-docs.mjs](../../../cf/v2/current-docs.mjs)。
+
 （2026-11-28 に [README.md](../../terms-restructure-2026-11/README.md) から移した過去の記録。今の仕組みは [README.md](../../terms-restructure-2026-11/README.md) を見る）
 
 # 受講規約・2026年11月版：r9 までの公開の記録
@@ -6,15 +8,15 @@
 
 <a id="special-rate-r9"></a>
 
-## 最新の公開資料（r9）
+## r9 の公開資料（当時の最新）
 
 - 正本：[TERMS.md](../../terms-restructure-2026-11/TERMS.md)。全8章33条151項・別表2つ、適用開始日2026年11月1日。
 - 共通の指導条件と通常の基準単価は「受講条件書」、準備負担による例外の単価は「特別単価合意書」、月ごとの実施範囲・適用単価は「受講合意書」で定める。「通常指導／特殊指導」の二分類から、共通条件と単価の例外として説明を整理した。
 - 原則は通常の基準単価。共通準備の生徒数への分配、継続学習の指導回数への分配、分配後も想定範囲を大きく超える場合に限る基準、事前説明と明示承認、月ごとの合意、準備時間の別途加算禁止を保持する。
 - [Web版](https://www.stepwise-education.jp/terms/2026-11-20261015-r9/)／[PDF](https://www.stepwise-education.jp/terms/2026-11-20261015-r9/stepwise-terms-2026-11-20261015-r9.pdf)／[関連書類・旧版一覧](https://www.stepwise-education.jp/terms/)。
 - 空欄様式：[受講条件書](../../terms-restructure-2026-11/TEACHING_CONDITIONS_REGULAR.md)・[特別単価合意書](../../terms-restructure-2026-11/TEACHING_CONDITIONS_SPECIAL.md)・[受講合意書](../../terms-restructure-2026-11/TUITION_AGREEMENT.md)。ファイル名は参照互換のため維持し、表題・記入欄・説明をそろえる。[免除申請案内](../../terms-restructure-2026-11/WAIVER_GUIDE.md)は版表示とリンクのみ更新する。
-- [変更対応](MAPPING.md#special-rate-r9)・[判断記録](DECISIONS.md#special-rate-r9)・[照合データ](../../terms-restructure-2026-11/RATE_DOCUMENT_CHECKS_20261015_R9.json)。変更対象20項（名称等19項・案内URL1項）と版表示・見出し以外は保持し、他131項・料金と接続不良の4表・計算例を照合する。旧版公開HTML・PDF42ファイルを保持する。
-- [PR #77](https://github.com/mugilives-max/stepwise-kobetsu/pull/77)・[生成検証38690613080](https://github.com/mugilives-max/stepwise-kobetsu/actions/runs/38690613080)成功。[検証記録](../../terms-restructure-2026-11/PUBLICATION_CHECKS_20261015_R9.json)：MarkdownとHTMLの全文一致、変更範囲20項と他131項の一致、196アンカー、料金等の4表と計算例・準備分配基準・保留A/Bの保持、旧版42ファイルのblob一致を確認。規約PDF13ページ・本文327か所、日本語フォント埋込み、390px・320px幅を検証した。空欄3様式各1ページ・免除案内2ページを含む全18ページとスマホ9点を画像で目視確認。受講合意書の連絡先だけが次ページに出た箇所は、文字サイズを変えず表の余白を調整して修正した。
+- [変更対応](MAPPING.md#special-rate-r9)・[判断記録](DECISIONS.md#special-rate-r9)・[照合データ](RATE_DOCUMENT_CHECKS_20261015_R9.json)。変更対象20項（名称等19項・案内URL1項）と版表示・見出し以外は保持し、他131項・料金と接続不良の4表・計算例を照合する。旧版公開HTML・PDF42ファイルを保持する。
+- [PR #77](https://github.com/mugilives-max/stepwise-kobetsu/pull/77)・[生成検証38690613080](https://github.com/mugilives-max/stepwise-kobetsu/actions/runs/38690613080)成功。[検証記録](PUBLICATION_CHECKS_20261015_R9.json)：MarkdownとHTMLの全文一致、変更範囲20項と他131項の一致、196アンカー、料金等の4表と計算例・準備分配基準・保留A/Bの保持、旧版42ファイルのblob一致を確認。規約PDF13ページ・本文327か所、日本語フォント埋込み、390px・320px幅を検証した。空欄3様式各1ページ・免除案内2ページを含む全18ページとスマホ9点を画像で目視確認。受講合意書の連絡先だけが次ページに出た箇所は、文字サイズを変えず表の余白を調整して修正した。
 - [保留A・B](DECISIONS.md#whole-flow-r8)は維持。既存契約・提案・保存済み書面・同意記録を変更しない。システムへのr9適用前には、表示名・今後発行する様式・参照番号を版に応じて整合させる。今回の公開だけでは規約適用設定や家庭への同意依頼を行わない。
 
 
@@ -25,7 +27,7 @@
 - 当時の正本：[r8固定版](https://github.com/mugilives-max/stepwise-kobetsu/blob/7724b56155864dbf0be1c3a995e528ae3143b4b5/docs/terms-restructure-2026-11/TERMS.md)。全8章33条151項・別表2つ、適用開始日2026年11月1日。
 - 全体像 → 指導条件・単価 → 月ごとの合意 → 日時の予約 → 欠席等の費用 → 請求・返金 → 契約終了・規約変更 → 安全・情報の順に整理。承認・連絡・記録の重複をまとめ、長い項を分割し、書類の役割と接続不良時の料金を表にした。
 - [Web版](https://www.stepwise-education.jp/terms/2026-11-20261015-r8/)／[PDF](https://www.stepwise-education.jp/terms/2026-11-20261015-r8/stepwise-terms-2026-11-20261015-r8.pdf)／[関連書類・旧版一覧](https://www.stepwise-education.jp/terms/)。通常・特殊の受講条件書、受講合意書、免除申請案内も新しい参照番号へそろえる。
-- [各項の対応表](MAPPING.md#whole-flow-r8)・[照合データ](../../terms-restructure-2026-11/FLOW_MOVE_CHECKS_20261015_R8.json)・[生成検証](../../terms-restructure-2026-11/PUBLICATION_CHECKS_20261015_R8.json)・[PR #76](https://github.com/mugilives-max/stepwise-kobetsu/pull/76)。旧版の公開HTML・PDF32ファイルを保持する。
+- [各項の対応表](MAPPING.md#whole-flow-r8)・[照合データ](FLOW_MOVE_CHECKS_20261015_R8.json)・[生成検証](PUBLICATION_CHECKS_20261015_R8.json)・[PR #76](https://github.com/mugilives-max/stepwise-kobetsu/pull/76)。旧版の公開HTML・PDF32ファイルを保持する。
 - [生成・検証38667870519](https://github.com/mugilives-max/stepwise-kobetsu/actions/runs/38667870519)成功。旧138項・章冒頭・別表3の140単位を対応付け、文283断片の一致と表への整理等28断片の同義性を照合。旧料金表3点・計算例・保留条文を維持し、MarkdownとHTMLの全文一致、196アンカー、PDF本文327か所、日本語フォント埋込み、390px・320px幅を確認した。規約13ページ、空欄3様式各1ページ、免除案内2ページの計18ページとスマホ9点を目視確認。冒頭の書類表は説明と同じページに配置した。旧版32ファイルはblob単位で不変。
 - [保留A・B](DECISIONS.md#whole-flow-r8)（予約未成立と通知不備／取消し等の回数算入）は変更しない。既存契約・同意記録、規約適用設定、システムの挙動は変えない。システムでr8を適用する前には、新規発行様式の条番号を別途整合する。
 
@@ -37,7 +39,7 @@
 - 当時の正本：[r7固定版](https://github.com/mugilives-max/stepwise-kobetsu/blob/3c02676f751b64c3018e7b9efce63ab9982566cc/docs/terms-restructure-2026-11/TERMS.md)。第2条第4項で、受講合意書に合意する対象期間・科目・回数・各回の時間・適用単価を具体的に示し、合意した範囲内で回数を上限として授業を実施できることを先に説明する。
 - 第9～11条は詳細として維持。他137項・3表・条番号・料金・合意や予約の条件は変えない。8章36条138項、適用開始日2026年11月1日。
 - [Web版](https://www.stepwise-education.jp/terms/2026-11-20261014-r7/)／[PDF](https://www.stepwise-education.jp/terms/2026-11-20261014-r7/stepwise-terms-2026-11-20261014-r7.pdf)／[新旧版一覧](https://www.stepwise-education.jp/terms/)。空欄3様式と免除申請案内は、条番号・条件が同じr6を引き続き使用する。
-- [変更前後](MAPPING.md#agreement-role-r7)・[検証記録](../../terms-restructure-2026-11/PUBLICATION_CHECKS_20261014_R7.json)。原稿・生成・検証はGitHub上で実施し、旧版HTML・PDF30ファイルを保持する。
+- [変更前後](MAPPING.md#agreement-role-r7)・[検証記録](PUBLICATION_CHECKS_20261014_R7.json)。原稿・生成・検証はGitHub上で実施し、旧版HTML・PDF30ファイルを保持する。
 - [生成・検証実行](https://github.com/mugilives-max/stepwise-kobetsu/actions/runs/38572163787)が成功。第2条第4項と版表示以外の原稿全文、他137項・3表の一致、MarkdownからHTMLへの全文一致、187アンカー、PDF本文298か所・日本語フォント埋込み、390px・320pxの幅を確認した。PDF全13ページとスマートフォン表示4点を画像で目視確認し、文字欠け・表の崩れ・余白のはみ出しは見つからなかった。旧版HTML・PDF30ファイルもblob単位で一致する。[PR #75](https://github.com/mugilives-max/stepwise-kobetsu/pull/75)。
 - システム設定・契約・提案・同意記録は変更しない。システムへの適用前の残件はr6の整理から変わらない。
 
@@ -49,7 +51,7 @@
 - 「下書き」の説明を規約から外し、調整中・確認待ち・確定を説明。第3章「受講内容の合意」と第4章「授業日時の調整と予約」を分離した。料金・承認・予約確定・取消し等の条件は変えていない。
 - [Web版](https://www.stepwise-education.jp/terms/2026-11-20261014-r6/)／[PDF](https://www.stepwise-education.jp/terms/2026-11-20261014-r6/stepwise-terms-2026-11-20261014-r6.pdf)／[空欄様式と旧版一覧](https://www.stepwise-education.jp/terms/)。
 - 条番号をそろえた3つの空欄様式と[免除申請案内](https://www.stepwise-education.jp/terms/2026-11-20261014-r6/waiver/)（[PDF](https://www.stepwise-education.jp/terms/2026-11-20261014-r6/waiver/waiver.pdf)）を同じ版に用意した。
-- [対応表](MAPPING.md#scheduling-chapter-r6)・[判断記録](DECISIONS.md)・[検証記録](../../terms-restructure-2026-11/PUBLICATION_CHECKS_20261014_R6.json)。旧第12条以外の125項、移動対象13断片、3表を全文照合した。旧版公開ファイル20点はblob単位で一致する。
+- [対応表](MAPPING.md#scheduling-chapter-r6)・[判断記録](DECISIONS.md)・[検証記録](PUBLICATION_CHECKS_20261014_R6.json)。旧第12条以外の125項、移動対象13断片、3表を全文照合した。旧版公開ファイル20点はblob単位で一致する。
 - [生成・検証実行](https://github.com/mugilives-max/stepwise-kobetsu/actions/runs/38568087236)が成功。本文はMarkdownとHTMLの全文一致、187アンカー、PDF本文298か所・日本語フォント埋込み、390px・320pxの幅を確認した。規約13ページ、空欄様式3点各1ページ、免除申請案内2ページの全18ページとスマートフォン表示8点を画像で目視確認し、文字欠けや表の崩れは見つからなかった。[PR #73](https://github.com/mugilives-max/stepwise-kobetsu/pull/73)。
 - 公開確認で見つかった本文中の免除申請案内リンク2点もr6へ統一。HTML・PDFのリンク先を検証し、リンク修正前の全26点のページ・スマホ画像と一致することを生成時に照合する。
 - システムの下書き機能・保存済み書面・適用版設定・同意記録は変更しない。r5等の旧書面はその版の番号を維持する。r6のシステム適用前に、新規発行様式の参照番号の対応と予定段階の残件を検証する。
@@ -72,7 +74,7 @@
 
 - 当時の正本：[r5固定版](https://github.com/mugilives-max/stepwise-kobetsu/blob/bd60046fc8a8ffab54b5ef2c02992659e67d8847/docs/terms-restructure-2026-11/TERMS.md)。7章32条135項・3表。適用開始日は2026年11月1日。
 - [Web版](https://www.stepwise-education.jp/terms/2026-11-20261014-r5/)／[PDF](https://www.stepwise-education.jp/terms/2026-11-20261014-r5/stepwise-terms-2026-11-20261014-r5.pdf)／[空欄様式と旧版一覧](https://www.stepwise-education.jp/terms/)。
-- [検証記録](../../terms-restructure-2026-11/PUBLICATION_CHECKS_20261014_R5.json)：名称等の所定置換を除いてr4の原稿全文が一致、全135項と3表を照合。旧5版と免除案内の12ファイルは不変。
+- [検証記録](PUBLICATION_CHECKS_20261014_R5.json)：名称等の所定置換を除いてr4の原稿全文が一致、全135項と3表を照合。旧5版と免除案内の12ファイルは不変。
 - [システムを含む変更・公開の確認記録](NAMING_RELEASE_20261014.md)／[PR #71](https://github.com/mugilives-max/stepwise-kobetsu/pull/71)。
 
 ## r4までの改訂経緯（履歴）
@@ -115,7 +117,7 @@
 ## 前回のWeb版・PDFの生成と確認（r4・履歴）
 
 - 公開識別子：`2026-11-20261014-r4`。改訂日2026年10月14日、適用開始日2026年11月1日。正本blobは`21125457601574d9d2a8abe04e7fac7d6a60fd4c`。
-- 生成・検証はGitHub上。正本の全文一致、7章32条135項・3表・179アンカー、項の連番・内部リンク、390px・320pxのスマートフォン幅、PDF本文289か所・日本語フォントの埋込み・余白を確認した。PDF全12ページとスマートフォン表示4点を画像で目視確認し、文字欠け・表の崩れ・余白のはみ出しは見つからなかった。[検証記録](../../terms-restructure-2026-11/PUBLICATION_CHECKS_20261014_R4.json)・[生成実行](https://github.com/mugilives-max/stepwise-kobetsu/actions/runs/38554469301)を参照。
+- 生成・検証はGitHub上。正本の全文一致、7章32条135項・3表・179アンカー、項の連番・内部リンク、390px・320pxのスマートフォン幅、PDF本文289か所・日本語フォントの埋込み・余白を確認した。PDF全12ページとスマートフォン表示4点を画像で目視確認し、文字欠け・表の崩れ・余白のはみ出しは見つからなかった。[検証記録](PUBLICATION_CHECKS_20261014_R4.json)・[生成実行](https://github.com/mugilives-max/stepwise-kobetsu/actions/runs/38554469301)を参照。
 - r3の133項に対し、対象10項を改稿・再配置し、第12条を8項から10項へ拡張。他123項と第13条以降・別表を維持。単価・負担率・取消期限・免除・返金を変更しない。
 - 旧4版の規約HTML・PDF8ファイルとr3の免除申請HTML・PDF2ファイルをblob単位で照合し、変更されていないことを確認した。旧プレビュー・旧検証記録も残す。免除申請案内は内容を変更せず、r3の固定URLを引き続き参照する。
 
@@ -137,7 +139,7 @@
 
 - 公開識別子：`2026-11-20261012-r3`。適用開始日は2026年11月1日。
 - 正式本文のblobは`c7c69a5bfdfb9aacf92d78188d279b40cc3347d0`、免除申請案内は`f3154d2f930bfcc30f29f86ca9ff954e8e2c5925`。原稿と成果物はGitHub上で作成し、GitHub Actionsで生成・照合した。
-- 検証結果：[PUBLICATION_CHECKS_20261012_R3.json](../../terms-restructure-2026-11/PUBLICATION_CHECKS_20261012_R3.json)、[PR #53](https://github.com/mugilives-max/stepwise-kobetsu/pull/53)。番号付きの3項を変更し、他130項は前回公開版と一致。7章32条133項・3表・内部参照・スマートフォン表示・日本語フォント・PDF本文を照合済み。規約12ページ・案内2ページの全ページを画像で確認した。規約283か所・案内46か所の本文がPDFに含まれることを確認した。初回生成で別表の注記だけのページが生じたため改ページを調整し、再生成後に確認した。
+- 検証結果：[PUBLICATION_CHECKS_20261012_R3.json](PUBLICATION_CHECKS_20261012_R3.json)、[PR #53](https://github.com/mugilives-max/stepwise-kobetsu/pull/53)。番号付きの3項を変更し、他130項は前回公開版と一致。7章32条133項・3表・内部参照・スマートフォン表示・日本語フォント・PDF本文を照合済み。規約12ページ・案内2ページの全ページを画像で確認した。規約283か所・案内46か所の本文がPDFに含まれることを確認した。初回生成で別表の注記だけのページが生じたため改ページを調整し、再生成後に確認した。
 - 旧3版のHTML・PDF計6ファイルをblob単位で保存。旧検証記録とプレビューも維持する。
 
 ## 前回のWeb版・PDFの生成と確認（r2・履歴）
@@ -145,14 +147,14 @@
 - 公開識別子：`2026-11-20261012-r2`。改訂日は2026年10月12日、適用開始日は11月1日。URLとPDF名、PDFの各ページの版表示で旧版と区別する。
 - 作成元は[PR #51までのTERMS.md](https://github.com/mugilives-max/stepwise-kobetsu/blob/23c72763c3f7f72f780bc398168ed78dc460faed/docs/terms-restructure-2026-11/TERMS.md)（blob `a684fd713ed2db846920d57ad2f02c2dff615656`）。今回、規約の本文・項番号・別表は変更していない。
 - [生成処理](../../../scripts/publish-terms.py)と[GitHub Actions](../../../.github/workflows/terms-publication.yml)は新しい作成元・公開先・確認記録に固定した。今後の本文改訂時は別の公開識別子を使い、既存版に上書きする形で再実行しない。
-- 原稿からHTMLへの全文一致、7章32条133項・3表・177アンカーと項番号・内部参照、390pxのスマートフォン幅、PDFの文字抽出・余白・日本語フォントを確認。PDFは12ページ、283か所の本文を照合し、全12ページとスマートフォン表示2点を目視で確認した。[今回の検証記録](../../terms-restructure-2026-11/PUBLICATION_CHECKS_20261012_R2.json)と[PR #52](https://github.com/mugilives-max/stepwise-kobetsu/pull/52)を参照。
+- 原稿からHTMLへの全文一致、7章32条133項・3表・177アンカーと項番号・内部参照、390pxのスマートフォン幅、PDFの文字抽出・余白・日本語フォントを確認。PDFは12ページ、283か所の本文を照合し、全12ページとスマートフォン表示2点を目視で確認した。[今回の検証記録](PUBLICATION_CHECKS_20261012_R2.json)と[PR #52](https://github.com/mugilives-max/stepwise-kobetsu/pull/52)を参照。
 - 旧32条版・旧25条版のHTML・PDF計4ファイルのGit blobが更新前と一致。旧確認記録と旧プレビューも保持し、新版への自動転送は設けない。
 
 ## 初回公開時のWeb版・PDFの生成と確認〔履歴〕
 
 - 公開識別子：`2026-11-20261012`。正式本文の確定日は2026年10月12日、適用日は11月1日。従来の `terms/2026-11/` の25条版と区別する。
 - 作成元は[公開時点のTERMS.md](https://github.com/mugilives-max/stepwise-kobetsu/blob/7c3c73e3ad3b7f8c42abf101f1a7fe0084eef97a/docs/terms-restructure-2026-11/TERMS.md)（blob `56172a3c3754d03ceab921d85f088dd710b45547`）。当時の生成処理は[固定コミット](https://github.com/mugilives-max/stepwise-kobetsu/blob/7c3c73e3ad3b7f8c42abf101f1a7fe0084eef97a/scripts/publish-terms.py)を参照。GitHub ActionsでHTMLとPDFを作成した。ローカルには原稿・出力ファイルを作らない。
-- 文字単位の原稿→HTML照合、32条129項・3表・項番号と内部リンク、スマートフォン幅、PDFの文字抽出・余白・日本語フォントを確認する。PDF全ページを画像化し目視確認した結果は [PUBLICATION_CHECKS.json](../../terms-restructure-2026-11/PUBLICATION_CHECKS.json) とPR #46に記録する。
+- 文字単位の原稿→HTML照合、32条129項・3表・項番号と内部リンク、スマートフォン幅、PDFの文字抽出・余白・日本語フォントを確認する。PDF全ページを画像化し目視確認した結果は [PUBLICATION_CHECKS.json](PUBLICATION_CHECKS.json) とPR #46に記録する。
 - 旧HTML・旧PDFのGit blobが元の値と一致することを確認し、本文・バイナリを変更しない。旧版URLから新版への自動転送は設けない。
 
 <a id="system-alignment-review"></a>

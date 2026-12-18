@@ -267,9 +267,7 @@ export const enrollmentRoutes = {
     const v = k => typeof b[k] === 'string' ? b[k].trim().slice(0, 40) : '';
     const guardianName = [v('guardianFamilyName'), v('guardianGivenName')].filter(Boolean).join(' ') || me.guardianName || '';
     const student = { ...s, familyName: v('familyName') || s.familyName, givenName: v('givenName') || s.givenName, grade: v('grade') || s.grade };
-    const staffId = String(cond.proposedBy || '').replace(/^staff:/, '');
-    const proposer = staffId ? await c.db.prepare('select name from staff where id = ?').bind(staffId).first() : null;
-    return { html: conditionDocHtml({ cond, student, family: { ...me, guardianName }, terms: await termsForVersion(c.db, cond.termsVersion), proposer: proposer ? proposer.name : '', now: iso(c.now) }) };
+    return { html: conditionDocHtml({ cond, student, family: { ...me, guardianName }, terms: await termsForVersion(c.db, cond.termsVersion) }) };
   },
   // ③ 申し込む（共通規約と個別受講条件書への同意を含む）→ ④ そのまま入塾
   'family/enrollment/apply': async (c, b) => {

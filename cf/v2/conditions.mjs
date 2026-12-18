@@ -11,7 +11,8 @@ import { requireFamily } from './family.mjs';
 import { familyNotice } from './schedule.mjs';
 import { currentTerms, termsForVersion, requestTermsWith } from './terms.mjs';
 import { putGenerated } from './files.mjs';
-import { conditionDocHtml } from './condition-doc.mjs';
+import { conditionDocHtml, conditionDocName } from './condition-doc.mjs';
+import { CURRENT_DOCS } from './current-docs.mjs';
 import { consentEvidence, evidenceView, consentLine, copyMail } from './consent-evidence.mjs';
 
 const MODES = { in_person: '教室', online: 'オンライン', both: '教室とオンライン' };
@@ -41,12 +42,10 @@ export async function storeDoc(c, condId) {
   const cond = await c.db.prepare('select * from conditions where id = ?').bind(condId).first();
   const student = await c.db.prepare('select * from students where id = ?').bind(cond.studentId).first();
   const family = await c.db.prepare('select * from families where id = ?').bind(student.familyId).first();
-  const staffId = String(cond.proposedBy || '').replace(/^staff:/, '');
-  const proposer = staffId ? await c.db.prepare('select name from staff where id = ?').bind(staffId).first() : null;
-  const html = conditionDocHtml({ cond, student, family, terms: await termsForVersion(c.db, cond.termsVersion), proposer: proposer ? proposer.name : '', now: iso(c.now) });
+  const html = conditionDocHtml({ cond, student, family, terms: await termsForVersion(c.db, cond.termsVersion) });
   const final = cond.status === 'agreed';
   return putGenerated(c, { category: 'contract', familyId: family.id, studentId: student.id, refType: 'condition', refId: cond.id,
-    name: `${cond.templateVersion === '20261019-r6' ? '個別受講条件書' : cond.templateVersion === '20261014-r5' ? '受講条件書（通常指導）' : cond.templateVersion === '20261012-r3' ? '基本指導条件書' : '個別指導条件書'}_第${cond.no}版${final ? '' : '_案'}_${fullName(student)}.html`, mime: 'text/html; charset=utf-8', bytes: new TextEncoder().encode(html), note: final ? '同意済み' : '案' });
+    name: `${conditionDocName(cond)}_第${cond.no}版${final ? '' : '_案'}_${fullName(student)}.html`, mime: 'text/html; charset=utf-8', bytes: new TextEncoder().encode(html), note: final ? '同意済み' : '案' });
 }
 // 家族: 子どもごとの条件。同意していない条件があれば needs
 export async function familyConditions(db, students) {
@@ -94,7 +93,7 @@ export async function proposeCondition(c, me, s, f) {
   await c.db.batch([
     c.db.prepare("update conditions set status = 'replaced', updatedAt = ? where studentId = ? and status = 'proposed'").bind(now, s.id),
     c.db.prepare('insert into conditions (id, studentId, no, minutes, fee, deliveryMode, groupSize, studentContact, subjects, note, fromMonth, termsVersion, status, proposedAt, proposedBy, createdAt, updatedAt, templateVersion) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, s.id, no, f.minutes, f.fee, f.deliveryMode, f.groupSize, f.studentContact, f.subjects, f.note, f.fromMonth, terms.version, 'proposed', now, 'staff:' + me.id, now, now, '20261019-r6'),
+      .bind(id, s.id, no, f.minutes, f.fee, f.deliveryMode, f.groupSize, f.studentContact, f.subjects, f.note, f.fromMonth, terms.version, 'proposed', now, 'staff:' + me.id, now, now, CURRENT_DOCS.condition.version),
     c.db.prepare('update students set baseRate30 = ?, baseFee90 = ?, deliveryMode = ?, subjects = ?, permissions = ?, updatedAt = ?, version = version + 1 where id = ?')
       .bind(Math.round(f.fee * 30 / f.minutes), Math.round(f.fee * 90 / f.minutes), f.deliveryMode === 'both' ? s.deliveryMode : f.deliveryMode, f.subjects || s.subjects || '', JSON.stringify(perms), now, s.id),
   ]);

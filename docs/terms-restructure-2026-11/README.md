@@ -9,15 +9,14 @@
 | [DRAFT_20261027.md](DRAFT_20261027.md) | 本文の正本。点検した下書き（r15 から r18 までここを直した） |
 | [TERMS.md](TERMS.md) | 公開する本文。下書きと見出し・適用日の文・版の番号だけが違う |
 | [NEXT_REVISION.md](NEXT_REVISION.md) | 次の版で直すことのメモ。気づいた時点でここにため、版を出すときに上から見る |
-| [TEACHING_CONDITIONS_REGULAR.md](TEACHING_CONDITIONS_REGULAR.md) | 空欄様式「個別受講条件書」 |
-| [TEACHING_CONDITIONS_SPECIAL.md](TEACHING_CONDITIONS_SPECIAL.md) | 空欄様式「特別単価合意書」 |
-| [TUITION_AGREEMENT.md](TUITION_AGREEMENT.md) | 空欄様式「受講計画書」 |
+| [TEACHING_CONDITIONS_REGULAR.md](TEACHING_CONDITIONS_REGULAR.md) | サイトに載せる空欄様式「個別受講条件書」。家庭に出す書式ではない |
+| [TEACHING_CONDITIONS_SPECIAL.md](TEACHING_CONDITIONS_SPECIAL.md) | サイトに載せる空欄様式「特別単価合意書」。家庭に出す書式ではない |
+| [TUITION_AGREEMENT.md](TUITION_AGREEMENT.md) | サイトに載せる空欄様式「受講計画書」。家庭に出す書式ではない |
 | [WAIVER_GUIDE.md](WAIVER_GUIDE.md) | キャンセル料金の免除申請のご案内 |
 | [PUBLICITY_CONSENT.md](PUBLICITY_CONSENT.md) | 口コミ・写真・実績等の広報利用承諾書（空欄。公開の生成には入らない。使い方は下） |
-| `PUBLICATION_CHECKS_*.json`・`publication-preview-*/` | 版ごとの生成・照合の記録とページの画像 |
-| `*_MOVE_CHECKS_*.json`・`RATE_DOCUMENT_CHECKS_*.json` | r6〜r9 の条の移動・名称変更の照合データ |
+| `PUBLICATION_CHECKS_*_R18.json`・`publication-preview-*-r18/` | 今の版の生成・照合の記録とページの画像（前の版の記録は archive、画像は git の履歴） |
 
-システムが家族ごとに出す書面（個別受講条件書・特別単価合意書・受講計画書・請求書など）はここではなく `cf/v2/` のひな形（`condition-doc*.mjs`・`special-doc*.mjs`・`agreement-doc-*.mjs`・`billing-doc.mjs`）が作る。
+**今の版は [cf/v2/current-docs.mjs](../../cf/v2/current-docs.mjs) が指す**（規約・免除の案内・個別受講条件書・特別単価合意書・受講計画書の版と正本のファイル）。家庭ごとに出す書面の書式は、そこにある `cf/v2/` のひな形で、上の空欄様式ではない。ずれは `test/v2-current-docs.test.cjs` が見つける。
 
 ## 公開のしかた
 
@@ -25,7 +24,8 @@
 2. `scripts/publish-terms.py` の `EDITION`（今は `2026-11-20261028-r18`）・`EXPECTED_SOURCE_BLOB`・`PRIOR_COMMIT` と、前の版との照合の条件（変えた項・表）を新しい版に合わせる。スクリプトは TERMS.md と下書きの一字一句、前の版から変えた項・料金の表、空欄様式 4 つと免除申請の案内の本文を確かめる。
 3. `claude/terms-publication-*` か `codex/terms-publication-*` のブランチに push すると、GitHub Actions（`.github/workflows/terms-publication.yml`）が `terms/<版>/` の HTML と PDF（空欄様式は `documents/`、案内は `waiver/`）、`terms/index.html`、`PUBLICATION_CHECKS_*.json`、`publication-preview-<日付>-<版>/` を作ってそのブランチにコミットする。ワークフローの版のパスも新しい版に直す。
 4. 画像と PDF を見て確かめ、main に入れる。`terms/versions.json` の先頭に版を足すと、スタッフの 設定 → 共通規約 の「この規約に決める」で選べる（`staff/extras.js`）。
-5. 使う規約に決めることと、家族に同意をお願いすることは別の操作（[2026-10-20 の節](#decide-and-request-20261020)）。公開しただけでは、どの家族の同意も変わらない。
+5. [current-docs.mjs](../../cf/v2/current-docs.mjs) の版を新しくし、AGENTS.md などの「今は rN」を直す。前の版にご家庭の同意があれば `agreedOlder` に足してサイトに残し、無ければ `terms/` と versions.json から外す。前の版の `PUBLICATION_CHECKS_*.json` は archive へ移し、画像は消す。`node --test test/v2-current-docs.test.cjs` が通れば終わり。
+6. 使う規約に決めることと、家族に同意をお願いすることは別の操作（[2026-10-20 の節](#decide-and-request-20261020)）。公開しただけでは、どの家族の同意も変わらない。
 
 <a id="r18-20261028"></a>
 
@@ -114,7 +114,7 @@
 
 - 本人「分量が多いし、パッと見て何が重要なのか分からない。細かい文章も意識して読まないと内容が入ってこない。文字の色も薄い」→ 作り直しの見本に「その形で入れてください」。
 - 条件・金額・約束の中身は r5 と同じ。並べ方と言い方だけを変えた：宛名（保護者の名前。まだなら「◯◯さんの保護者さま」）と「ステップワイズ個別指導（代表 麦倉 優輔）より」→ 提示日・同意日 → 太枠に大きく「1回の授業・1回の授業料（上限）・開始・科目・形式」→「そのほかの約束」（授業料・お支払い・お休みの連絡・教材・特別な指導・条件を変えるとき・特記事項）を短い文で → 「この条件は受講規約（版）に基づきます。ここにないことは規約のとおり」→ 保護者の同意。条文の番号・内部の番号（条件 ID）・担当者は書面に出さない。文字は本文と同じ濃さ。印刷で A4 の 1 枚。
-- 新しく出す受講条件書だけ r6（`conditions.templateVersion = 20261019-r6`、`cf/v2/condition-doc-r6.mjs`）。これまでに出した r3・r5 の書面はそのまま残し、作り直さない。題名は 2026-10-20 に r9 の名称「受講条件書」にした（上の節）。
+- 新しく出す受講条件書だけ r6（`conditions.templateVersion = 20261019-r6`、`cf/v2/condition-doc-r6.mjs`）。これまでに出した r3・r5 の書面はそのまま残し、作り直さない。r5 までのひな形は、使っている行が無いので 2026-12-18 に消した。題名は 2026-10-20 に r9 の名称「受講条件書」にした（上の節）。
 - 公開している空欄様式（[受講条件書](TEACHING_CONDITIONS_REGULAR.md)）は r5 の形のまま。システムの書面と見た目をそろえるかは、別に決める。
 
 <a id="site-versions-20261018"></a>
@@ -125,6 +125,7 @@
 - 2026-10-18 時点で、どの版にも同意した家庭はなく（本番の termsConsents 0 件、全家族の termsVersion が空）、受講条件書・特殊指導・計画の行も版を参照していなかった。そこで「2026-11」から r8 までの 9 版をサイトから外した
 - 外した版の控え：本人のドライブ Kura/塾/受講規約/旧版_サイトから外した版_20261018（ファイルの一致を確かめた）。GitHub のリポジトリの過去の記録にも残る（リポジトリは公開設定のまま。非公開にするかは別に決める）
 - 旧版の記録（[README_history.md](../archive/terms-restructure-2026-11/README_history.md)）の「Web版／PDF」のリンクは、サイトから外したので開けない。固定版（GitHub の過去の記録）のリンクは開ける
+- 2026-12-18 に r14〜r17 も外した。本番の台帳で、同意・申込み・お願い・条件書・計画のどの行もこの 4 版を指していないことを確かめた（指しているのは r18 だけ）。控えは git の履歴
 - 作成途中の版はサイトに載せない。確定した版だけを公開し、設定 → 受講規約 で出す版は terms/versions.json の先頭に足す
 
 
