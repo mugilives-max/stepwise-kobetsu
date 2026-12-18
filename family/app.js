@@ -3,7 +3,7 @@ import { safeFamilyTarget, targetParts, targetPurpose, familyTarget } from '/ass
 import { referral, referralBanner, referralRow, referralPage, referralClick, resetReferral } from '/assets/v2/referral.js?v=20261206-referral8';
 import { tickets, ticketsBlock, resetTickets } from '/assets/v2/tickets.js?v=20261209-tickets2';
 import { openAgreementDocument } from '/assets/v2/agreement-document.js?v=20261130-docicon';
-import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enrollClick, enrollInput, enrollChange, resetEnroll } from '/family/enroll.js?v=20261130-docicon';
+import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enrollClick, enrollInput, enrollChange, resetEnroll } from '/family/enroll.js?v=20261218-group';
 // 保護者の画面（作り直し v2）。入口は ホーム・予定・学習・お支払い（docs/UX_STRUCTURE.md 4）。子どもが2人以上なら上で切り替える。
 // 一覧は白い枠に 1 件 1 行、操作（連絡・承認・振込の連絡・申請）は押すと下から出る画面で（assets/v2/portal-ui.js）。
 // ログイン・招待・再設定、アカウント（右上）。切り替える前は「準備中」の案内を出す（health の cutover.live で決める）。

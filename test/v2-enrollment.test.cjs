@@ -126,7 +126,7 @@ test('enrollment: a new offer replaces the old one, withdraw closes it, resend r
 // 入塾に招待（2026-12-18 本人「今は保護者の氏名とかまで最初入力しないといけない…それをどうにかしたい」）
 test('enrollment start: surname and conditions only → link without mail → the parent enters the address and everything else', async () => {
   const h = await createV2(), auth = await h.owner();
-  const start = { auth, familyName: '【テスト】田中', grade: '中3', ...COND, note: '特記の見本' };
+  const start = { auth, familyName: '【テスト】田中', grade: '中3', ...COND, note: '特記の見本', groupSize: '講師1名につき生徒1名（1対1）' };
   assert.equal((await h.call('admin/enrollment/start', start)).error.code, 'needTerms');
   await h.ok('admin/terms/set', { auth, ...TERMS });
   assert.equal((await h.call('admin/enrollment/start', { ...start, minutes: 1 })).error.code, 'badMinutes');
@@ -152,6 +152,7 @@ test('enrollment start: surname and conditions only → link without mail → th
   assert.equal((await accept('second@example.invalid')).error.code, 'expiredLink', '1 回だけ');
   assert.equal((await h.call('admin/enrollment/resend', { auth, offerId: o.enrollment.id, link: true })).error.code, 'registered');
   const page = await h.ok('family/enrollment', { auth: acc.auth });
+  assert.equal(page.offers[0].condition.groupSize, '講師1名につき生徒1名（1対1）', '人数は保護者の画面まで届く');
   await h.ok('family/enrollment/apply', { auth: acc.auth, offerId: o.enrollment.id, termsVersion: TERMS.version, conditionId: page.offers[0].condition.id, ...APP, agree: true });
   assert.deepEqual([h.rows('select trial from students')[0].trial, h.rows('select consenterName from conditions')[0].consenterName], [0, '【テスト】田中 花子']);
   await h.ok('family/login', { email: 'start@example.invalid', password: 'family password 1' });
