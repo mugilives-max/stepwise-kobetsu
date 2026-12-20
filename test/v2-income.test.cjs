@@ -66,3 +66,19 @@ test('先月をまだ確定していないとき、先月の授業を今月の�
   h.db2._sqlite.prepare('update families set testOnly = 1 where id = ?').run(fam.id);
   assert.equal((await look('2026-11-30')).bills.length, 0);
 });
+
+test('授業と月が多くても、台帳への問い合わせを重ねない（1 回 40 ミリ秒の遠い台帳でも 8 秒に収まる）', async () => {
+  const { h, lesson, look } = await world();
+  h.clock = at('2026-10-20T12:00:00');
+  for (let d = 1; d <= 28; d++) await lesson(`2026-10-${String(d).padStart(2, '0')}`, d < 20 ? 'done' : d < 25 ? 'decided' : 'held');
+  for (let d = 1; d <= 16; d++) await lesson(`2026-11-${String(d).padStart(2, '0')}`, 'held');
+  const want = await look('2027-01-31'), real = h.db2, seen = []; let n = 0;
+  const slow = st => ({ bind: (...a) => slow(st.bind(...a)), all: async () => { n++; await new Promise(r => setTimeout(r, 40)); return st.all(); }, first: async () => { n++; await new Promise(r => setTimeout(r, 40)); return st.first(); } });
+  h.db2 = { prepare: sql => { seen.push(sql); return slow(real.prepare(sql)); } };
+  const t0 = performance.now(), got = await look('2027-01-31'), ms = performance.now() - t0;
+  h.db2 = real;
+  assert.deepEqual(got.bills, want.bills);
+  assert.deepEqual(got.bills.map(b => [b.month, b.amount]).slice(0, 2), [['2026-10', 28 * 4500], ['2026-11', 16 * 4500]]);
+  assert.ok(ms < 4000, `${Math.round(ms)}ms・${n} 回`);
+  console.log(`問い合わせ ${n} 回・${Math.round(ms)}ms`);
+});

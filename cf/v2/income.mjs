@@ -30,47 +30,69 @@ async function usualOf(db, studentId) {
   return rows.length ? Math.round(rows.reduce((n, r) => n + Number(r.total), 0) / rows.length) : 0;
 }
 
+// 1 回の呼び出しの間だけ、同じ問い合わせを 1 回にまとめる（読むだけなので、途中で変わる心配は無い）。
+// 請求の計算は授業 1 コマごとに条件書などを引くので、そのままだと月と家族の数だけ同じ問い合わせが並び、本番で 8 秒を超えた（2026-12-20）
+function onceDb(db) {
+  const seen = new Map();
+  const once = (how, sql, args) => {
+    const k = JSON.stringify([how, sql, args]);
+    if (!seen.has(k)) { const st = db.prepare(sql); seen.set(k, (args.length ? st.bind(...args) : st)[how]()); }
+    return seen.get(k);
+  };
+  const stmt = (sql, args) => ({ bind: (...a) => stmt(sql, a), all: () => once('all', sql, args), first: () => once('first', sql, args) });
+  return { prepare: sql => stmt(sql, []) };
+}
+
 /** until（YYYY-MM-DD）までに支払期限が来る月謝。c は { db, now } */
-export async function incomeOutlook(c, { until }) {
-  const today = todayJst(c.now), cur = today.slice(0, 7), bills = [];
-  const fiscalEnd = `${Number(cur.slice(0, 4)) + (Number(cur.slice(5)) >= 4 ? 1 : 0)}-03`;
+export async function incomeOutlook(ctx, { until }) {
+  const c = { ...ctx, db: onceDb(ctx.db) };
+  const today = todayJst(c.now), cur = today.slice(0, 7);
+  const months = [];
+  for (let m = shiftMonth(cur, -1); normalDueDate(m) <= until; m = shiftMonth(m, 1)) months.push(m);
   const families = (await c.db.prepare('select id from families where testOnly = 0 order by id').all()).results;
-  for (const f of families) {
-    const students = (await c.db.prepare('select * from students where familyId = ? order by createdAt').bind(f.id).all()).results;
-    if (!students.length) continue;
-    const base = { familyId: f.id, family: students[0].familyName };
-    const unpaid = (await c.db.prepare("select * from invoices where familyId = ? and status not in ('void', 'paid') order by month").bind(f.id).all()).results;
-    for (const v of unpaid) bills.push({ ...base, month: v.month, status: 'confirmed', due: v.dueDate || legacyDue(v.month), amount: Number(v.total), fixed: Number(v.total), tentative: 0, plan: 0, usual: 0, reported: !!v.reportedAt });
-    const work = [];
-    for (const s of students) work.push({ s, usual: null, lines: (await c.db.prepare("select * from planLines where studentId = ? and status <> 'declined'").bind(s.id).all()).results });
-    let earlierOpen = false;
-    for (let month = shiftMonth(cur, -1); normalDueDate(month) <= until; month = shiftMonth(month, 1)) {
-      if (await activeInvoice(c, f.id, month)) continue;
-      const p = await monthPreview(c, f.id, month, { planned: true });
-      // 前の月がまだ確定していなければ、その分はそちらで出している
-      const mine = x => !(earlierOpen && x.carried);
-      const sum = { fixed: 0, tentative: 0, plan: 0, usual: 0 };
-      for (const w of work) {
-        const { s, lines } = w, row = p.students.find(x => x.studentId === s.id);
-        const items = row ? row.items.filter(mine) : [], pending = row ? row.pending.filter(mine) : [];
-        const fixed = items.reduce((n, i) => n + i.amount, 0);
-        let tentative = pending.reduce((n, i) => n + Number(i.estimate || 0), 0);
-        const open = (await c.db.prepare("select * from lessons where studentId = ? and date between ? and ? and date >= ? and status in ('held', 'proposed') and kind <> '体験' and noCharge = 0").bind(s.id, month + '-01', monthEnd(month), today).all()).results;
-        for (const l of open) tentative += await tentativeFee(c.db, s, lines, l);
-        sum.fixed += fixed; sum.tentative += tentative;
-        if (month <= cur || items.length || pending.length || open.length || s.status !== 'enrolled' || s.trial) continue;
-        const plan = lines.filter(l => l.startDate >= month + '-01' && l.endDate <= monthEnd(month)).reduce((n, l) => n + lineCap(l) * Number(l.fee), 0);
-        if (plan) { sum.plan += plan; continue; }
-        if (month > fiscalEnd || (month === fiscalEnd && FINAL_GRADES.has(s.grade))) continue;
-        if (w.usual === null) w.usual = await usualOf(c.db, s.id);
-        sum.usual += w.usual;
-      }
-      const amount = sum.fixed + sum.tentative + sum.plan + sum.usual;
-      if (!amount) continue;
-      earlierOpen = true;
-      bills.push({ ...base, month, status: 'open', due: p.dueDate, amount, ...sum, reported: false });
-    }
-  }
+  const bills = (await Promise.all(families.map(f => familyBills(c, f.id, months, today)))).flat();
   bills.sort((a, b) => a.due.localeCompare(b.due) || a.familyId.localeCompare(b.familyId));
   return { asOf: new Date(c.now).toISOString(), today, until, bills };
+}
+
+async function familyBills(c, familyId, months, today) {
+  const cur = today.slice(0, 7), fiscalEnd = `${Number(cur.slice(0, 4)) + (Number(cur.slice(5)) >= 4 ? 1 : 0)}-03`;
+  const students = (await c.db.prepare('select * from students where familyId = ? order by createdAt').bind(familyId).all()).results;
+  if (!students.length) return [];
+  const base = { familyId, family: students[0].familyName }, bills = [];
+  const unpaid = (await c.db.prepare("select * from invoices where familyId = ? and status not in ('void', 'paid') order by month").bind(familyId).all()).results;
+  for (const v of unpaid) bills.push({ ...base, month: v.month, status: 'confirmed', due: v.dueDate || legacyDue(v.month), amount: Number(v.total), fixed: Number(v.total), tentative: 0, plan: 0, usual: 0, reported: !!v.reportedAt });
+  const work = await Promise.all(students.map(async s => ({ s, usual: await usualOf(c.db, s.id), lines: (await c.db.prepare("select * from planLines where studentId = ? and status <> 'declined'").bind(s.id).all()).results })));
+  const read = await Promise.all(months.map(async month => {
+    if (await activeInvoice(c, familyId, month)) return null;
+    const [p, open] = await Promise.all([monthPreview(c, familyId, month, { planned: true }), Promise.all(work.map(async ({ s, lines }) => {
+      const rows = (await c.db.prepare("select * from lessons where studentId = ? and date between ? and ? and date >= ? and status in ('held', 'proposed') and kind <> '体験' and noCharge = 0").bind(s.id, month + '-01', monthEnd(month), today).all()).results;
+      const fees = await Promise.all(rows.map(l => tentativeFee(c.db, s, lines, l)));
+      return { count: rows.length, total: fees.reduce((n, x) => n + x, 0) };
+    }))]);
+    return { month, p, open };
+  }));
+  let earlierOpen = false;
+  for (const r of read) {
+    if (!r) continue;
+    const { month, p } = r;
+    // 前の月がまだ確定していなければ、その分はそちらで出している
+    const mine = x => !(earlierOpen && x.carried);
+    const sum = { fixed: 0, tentative: 0, plan: 0, usual: 0 };
+    work.forEach(({ s, lines, usual }, i) => {
+      const row = p.students.find(x => x.studentId === s.id), open = r.open[i];
+      const items = row ? row.items.filter(mine) : [], pending = row ? row.pending.filter(mine) : [];
+      sum.fixed += items.reduce((n, x) => n + x.amount, 0);
+      sum.tentative += pending.reduce((n, x) => n + Number(x.estimate || 0), 0) + open.total;
+      if (month <= cur || items.length || pending.length || open.count || s.status !== 'enrolled' || s.trial) return;
+      const plan = lines.filter(l => l.startDate >= month + '-01' && l.endDate <= monthEnd(month)).reduce((n, l) => n + lineCap(l) * Number(l.fee), 0);
+      if (plan) sum.plan += plan;
+      else if (month < fiscalEnd || (month === fiscalEnd && !FINAL_GRADES.has(s.grade))) sum.usual += usual;
+    });
+    const amount = sum.fixed + sum.tentative + sum.plan + sum.usual;
+    if (!amount) continue;
+    earlierOpen = true;
+    bills.push({ ...base, month, status: 'open', due: p.dueDate, amount, ...sum, reported: false });
+  }
+  return bills;
 }
