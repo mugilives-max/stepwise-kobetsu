@@ -6,8 +6,10 @@
 //   GET    疎通確認。新しい画面（assets/v2/api.js）が cutover.live を読んで「準備中」の案内を出すかを決める
 //   ほか   前の画面・前のリンクから来た呼び出しには MOVED（新しいページの場所）を返す
 // 前の台帳（D1 stepwise）は 2026-11-27 に消した（本人「旧台帳はもう消していいでしょう」。控え：R2 stepwise-files の old-ledger/stepwise-20261127.sql）。
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { health } from "./health.mjs";
 import { handleV2, runV2Scheduled, runV2Nightly } from "../v2/index.mjs";
+import { incomeOutlook } from "../v2/income.mjs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
@@ -33,6 +35,16 @@ const MOVED = {
   error: '新しいページに切り替えました。このページは使えません。保護者の方は https://www.stepwise-education.jp/family/ 、生徒の方は今のリンクを開き直すと新しいページになります。',
   errorCode: 'movedToV2', moveTo: { family: '/family/', student: '/student/', staff: '/staff/' },
 };
+
+// Kura（代表の資金の見通し。Worker の kura と kura-mcp）だけが service binding で呼ぶ、読むだけの口（2026-12-20）。
+// 名前つきの入口は、同じ Cloudflare アカウントの binding からしか呼べない（インターネットには出ない）。返すものは cf/v2/income.mjs の頭に書いた
+export class KuraEntrypoint extends WorkerEntrypoint {
+  async incomeOutlook(until) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(until || ""))) throw new Error("until は YYYY-MM-DD");
+    const now = Date.now(), max = new Date(now + 400 * 86400e3).toISOString().slice(0, 10);
+    return incomeOutlook({ env: this.env, db: this.env.DB2, now }, { until: until < max ? until : max });
+  }
+}
 
 export default {
   // 毎日 8:10 JST（夜中に保護者へメールを送らない。2026-11-06 本人）: v2 の朝の処理（台帳の控え・実施済み・送り直しなど。cf/v2/index.mjs）
