@@ -70,6 +70,8 @@ MCP のサーバーは別の Worker `stepwise-mcp`（`https://stepwise-mcp.stepw
 | `/mcp` | 代表の ChatGPT・Codex・Claude | 読み取りは `V2_SERVICE_KEY`（`cf/v2/service.mjs` の `SERVICE_READS` だけ）。書き込みは別の鍵 `V2_SERVICE_WRITE_KEY` で `mcp/` の道だけ（`cf/v2/mcp-writes.mjs`）。範囲は vars の `V2_SERVICE_WRITE_SCOPE` |
 | `/clerk/mcp` | 定時の事務員 | `V2_CLERK_KEY`。読み取りと、事務員に許した書き込み（`cf/v2/clerk.mjs`） |
 
+MCP とは別に、代表の資金の見通し（Kura の Worker `kura`・`kura-mcp`）が、月謝の入金の見込みを読む口がある（2026-12-20）。`cf/worker/index.mjs` の `KuraEntrypoint.incomeOutlook` で、中身は `cf/v2/income.mjs`。同じ Cloudflare アカウントの service binding からしか呼べず、インターネットには出ない。鍵は無い。返すのは月・家族の名字と ID・額・支払期限・入金待ちかどうかだけで、何も書かない。この口の名前か返す形を変えるときは、Kura の `money/lib/tuition.ts` も直す。
+
 ツールの一覧・鍵の替え方・確かめ方は [MCP_OPERATIONS.md](MCP_OPERATIONS.md)、事務員の仕事と線引きは [CLERK.md](CLERK.md)。
 
 ## 5. 定時の処理

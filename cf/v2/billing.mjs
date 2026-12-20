@@ -220,7 +220,7 @@ async function familyEstimates(c, familyId, names) {
   }
   return out.reverse(); // 新しい月が上（請求の並びと同じ）
 }
-async function activeInvoice(c, familyId, month) {
+export async function activeInvoice(c, familyId, month) {
   return c.db.prepare("select * from invoices where familyId = ? and month = ? and status <> 'void'").bind(familyId, month).first();
 }
 export async function confirmInvoice(c, familyId, month, by, expectedTotal, due = {}) {
