@@ -1,4 +1,5 @@
 import { automaticDeadline } from '/assets/v2/notice-view.js?v=20261027-principles';
+import { spanMark, spanBar, spanName } from '/assets/v2/event-span.js?v=20261221-schoolev';
 import { safeFamilyTarget, targetParts, targetPurpose, familyTarget } from '/assets/v2/family-target.js?v=20261206-referral8';
 import { referral, referralBanner, referralRow, referralPage, referralClick, resetReferral } from '/assets/v2/referral.js?v=20261206-referral8';
 import { tickets, ticketsBlock, resetTickets } from '/assets/v2/tickets.js?v=20261209-tickets2';
@@ -14,7 +15,7 @@ import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261204-mee
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20261130-calign';
 import { EVENT_KIND, endOf, mdw } from '/assets/v2/schedule-view.js?v=20261130-latelabel';
-import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, meetingSheet, meetingChip, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261204-meetings';
+import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, meetingSheet, meetingChip, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261221-schoolev';
 
 // スタッフのプレビュー（#preview=pv2.…）: 本物のログイン（sw2_family）には触れず、このタブだけで使う。書き込みはサーバーが断る
 const PV_KEY = 'sw2_family_preview';
@@ -237,7 +238,7 @@ function schedulePage() {
   if (adjusting.length) h += `<p style="margin:0 0 6px"><span class="tag warn">調整中 ${adjusting.length}件</span></p>`;
   const cell = date => {
     const ls = lessons.filter(l => l.date === date && l.status in RANK);
-    const bars = events.filter(e => e.date <= date && date <= e.dateTo).map(e => `<span class="bar ${e.kind === 'unavailable' ? 'off' : e.kind}">${esc(e.kind === 'test' && e.title ? shortTestTitle(e.title) : e.title || EVENT_KIND[e.kind])}</span>`);
+    const bars = [...new Set(events.filter(e => e.date <= date && date <= e.dateTo && spanMark(e, date) !== 'mid').map(e => spanMark(e, date) ? spanBar(esc(spanName(e.title)), spanMark(e, date)) : `<span class="bar ${e.kind === 'unavailable' ? 'off' : e.kind}">${esc(e.kind === 'test' && e.title ? shortTestTitle(e.title) : e.title || EVENT_KIND[e.kind])}</span>`))]; // きょうだいで同じ行事は 1 本
     // 授業ごとに時刻と科目（全員を出すときは科目の代わりに名。狭い表で切れないように）。2026-10-27 本人「時間帯もカレンダー上の表記で分かるようにしたい」
     const ms = meetings.filter(m => m.date === date);
     const chips = ls.map(l => { const on = askOn.has(l.id) && l.status === 'proposed'; return [l.start, 0, `<span class="nm t2 r${RANK[l.status]}${on ? ' on' : ''}"><small class="tm">${on ? '✓ ' : ''}${l.start}<span class="te">〜${endOf(l.start, l.minutes)}</span></small><b>${multi ? esc(shortName(l.studentId)) + `<span class="sj"> ${esc(l.subject)}</span>` : esc(l.subject)}</b></span>`]; })
@@ -245,7 +246,7 @@ function schedulePage() {
     return { lines: bars.concat(chips), count: ls.length + ms.length };
   };
   const pick = { on: askOn, can: l => choosable.some(x => x.id === l.id) };
-  const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { names: multi ? nm : {}, canDelete: e => e.createdByKind === 'family', pick, meetings });
+  const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { names: multi ? nm : {}, canDelete: e => e.createdByKind === 'family', pick, meetings, chosen: date === cal.sel });
   h += cal.html(esc, { cell, day, listAll: true });
   if (picked.length) h += `<div class="ask-go"><button class="primary wide" data-action="ask-send"${dis()}>承認する（${picked.length}件）</button></div>`;
   return h;

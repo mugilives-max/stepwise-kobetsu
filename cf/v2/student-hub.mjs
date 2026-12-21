@@ -17,6 +17,7 @@ import { lineRecipients, lineLabel } from './line-send.mjs';
 import { startUpload } from './files.mjs';
 import { studentBilling, lineCap } from './plan-calc.mjs';
 import { studentProfile, meetingLog } from './profile.mjs';
+import { schoolEventsFor, breakOn } from './school-events.mjs';
 
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 const parse = (v, d) => { try { return JSON.parse(v); } catch { return d; } };
@@ -95,12 +96,13 @@ export const studentHubRoutes = {
     const requests = manager ? (await c.db.prepare("select r.*, l.date, l.start, l.subject from lessonRequests r join lessons l on l.id = r.lessonId where r.studentId = ? and r.status = 'open' order by r.receivedAt").bind(s.id).all()).results
       .map(r => ({ id: r.id, kind: r.kind, note: r.note, date: r.date, start: r.start, subject: r.subject, lessonId: r.lessonId })) : [];
     const grades = await gradesRoutes['grades/student'](c, { ...b, studentId: s.id });
-    const events = (await c.db.prepare("select * from sharedEvents where studentId = ? and dateTo >= ? order by date limit 10").bind(s.id, today).all()).results.map(e => ({ kind: e.kind, date: e.date, dateTo: e.dateTo, title: e.title }));
+    const events = (await c.db.prepare("select * from sharedEvents where studentId = ? and dateTo >= ? order by date limit 10").bind(s.id, today).all()).results
+      .concat(await schoolEventsFor(c.db, [s], today, addDays(today, 120))).sort((x, y) => x.date.localeCompare(y.date)).slice(0, 10).map(e => ({ kind: e.kind, date: e.date, dateTo: e.dateTo, title: e.title }));
     let lineTo = []; // 確認のお願いが LINE で届くか（docs/LINE.md 段 2）
     const out = {
       today, manager,
       student: { id: s.id, trial: !!s.trial, name: fullName(s), kana: [s.familyKana, s.givenKana].filter(Boolean).join(' '), grade: s.grade, school: s.school, status: s.status, leaveOn: s.status === 'left' ? '' : s.leaveOn || '', deliveryMode: s.deliveryMode, testOnly: !!s.testOnly, ...(manager && (lineTo = await lineRecipients(c, s.familyId)).length ? { notifyVia: lineLabel(lineTo) } : {}) },
-      upcoming, past, records: recs, pendingRecords, homework, handover, requests, events,
+      upcoming, past, records: recs, pendingRecords, homework, handover, requests, events, onBreak: await breakOn(c.db, s, today), // いま長期休みの間か（school-events.mjs）
       // 生徒のこと（志望校・部活など。2026-11-27 本人）。教室管理者と担当の講師に見せる
       profile: await studentProfile(c.db, s.id),
       grades: { exams: grades.exams, nextTest: grades.nextTest, pendingTests: grades.pendingTests, subjects: grades.subjects, files: grades.files },

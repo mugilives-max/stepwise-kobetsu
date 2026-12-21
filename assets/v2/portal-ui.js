@@ -9,6 +9,7 @@ import { agreementDocumentButtons } from '/assets/v2/agreement-document.js?v=202
 // - 受講計画書（月ごとに 1 枚。承認は月に 1 回）、請求、キャンセル料
 // - テスト・行事
 import { esc } from '/assets/v2/api.js';
+import { spanMark, spanUntil, SPAN_LABEL } from '/assets/v2/event-span.js?v=20261221-schoolev';
 import { mdw, endOf, STATUS, REQUEST, choiceOf, EVENT_KIND, eventForm, LATE_MINUTES, lateQuote } from '/assets/v2/schedule-view.js?v=20261130-latelabel';
 import { hwText, hwSubject } from '/assets/v2/learning-view.js?v=20261130-latelabel';
 import { partText } from '/assets/v2/cancel-rate.js?v=20261028-r16b';
@@ -78,11 +79,13 @@ export function lessonRows(lessons, { names = {}, today = '', emptyText = 'こ�
 }
 // 予定表の「選んだ日」の 1 日分: テスト・行事と授業を 1 つの白い枠に
 // meetings: 面談（授業と同じ並びに、時刻の順で）
-export function dayRows(date, lessons, events, { names = {}, canDelete = () => false, pick = null, meetings = [] } = {}) {
-  const ls = lessons.filter(l => l.date === date), ms = meetings.filter(m => m.date === date), evs = events.filter(e => e.date <= date && date <= e.dateTo);
+export function dayRows(date, lessons, events, { names = {}, canDelete = () => false, pick = null, meetings = [], chosen = false } = {}) {
+  const ls = lessons.filter(l => l.date === date), ms = meetings.filter(m => m.date === date), on = events.filter(e => e.date <= date && date <= e.dateTo), evs = on.filter(e => spanMark(e, date) !== 'mid');
+  // 長い期間の行事（冬休みなど）の間の日は、選んだ日にだけ薄い 1 行
+  const mids = chosen ? [...new Set(on.filter(e => spanMark(e, date) === 'mid').map(spanUntil))].map(t => `<p class="muted small" style="margin:4px 2px">${esc(t)}</p>`).join('') : '';
   const timed = ls.map(l => [l.start, 0, lessonRows([l], { names, bare: true, pick })]).concat(ms.map(m => [m.start, 1, meetingRow(m, { names })])).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2]).join('');
-  if (!ls.length && !ms.length && !evs.length) return '<p class="muted small" style="margin:4px 2px 10px">予定はありません。</p>';
-  return '<div class="group">' + evs.map(e => `<div class="evrow"><span class="t"><small>${e.start ? e.start + '〜' + e.end : '終日'}</small></span><span class="b"><span class="nm">${esc(e.title || EVENT_KIND[e.kind])}</span><small>${[names[e.studentId] ? esc(given(names[e.studentId])) : '', e.title ? EVENT_KIND[e.kind] : ''].filter(Boolean).join('・')}</small></span>${canDelete(e) ? `<button type="button" class="x" data-action="del-event" data-id="${esc(e.id)}" aria-label="消す">${picon('x')}</button>` : '<span></span>'}</div>`).join('') + timed + '</div>';
+  if (!ls.length && !ms.length && !evs.length) return mids + '<p class="muted small" style="margin:4px 2px 10px">予定はありません。</p>';
+  return mids + '<div class="group">' + evs.map(e => `<div class="evrow"><span class="t"><small>${e.start ? e.start + '〜' + e.end : '終日'}</small></span><span class="b"><span class="nm">${esc(e.title || EVENT_KIND[e.kind])}${spanMark(e, date) ? ' ' + SPAN_LABEL[spanMark(e, date)] : ''}</span><small>${[names[e.studentId] ? esc(given(names[e.studentId])) : '', e.title ? EVENT_KIND[e.kind] : ''].filter(Boolean).join('・')}</small></span>${canDelete(e) ? `<button type="button" class="x" data-action="del-event" data-id="${esc(e.id)}" aria-label="消す">${picon('x')}</button>` : '<span></span>'}</div>`).join('') + timed + '</div>';
 }
 // ---- 面談 ----
 // 保護者・生徒の予定に出す面談（2026-12-04 本人「保護者から見れるように」「加えて生徒からも見える必要がありますね」）。

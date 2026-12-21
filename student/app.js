@@ -2,6 +2,7 @@
 // ホーム（次の授業・今日やる宿題・次のテスト）、予定（授業を押すと下から出る画面で連絡）、学習（記録と宿題・成績）。
 // 一覧は白い枠に 1 件 1 行、宿題は左の丸を押して「できた」（assets/v2/portal-ui.js）。
 // 鍵は端末に保存して URL から消す。保護者が「保護者だけ」にした操作はできない。切り替える前は「準備中」の案内を出す（health の cutover.live で決める）。
+import { spanMark, spanBar, spanName } from '/assets/v2/event-span.js?v=20261221-schoolev';
 import { call, esc, liveState } from '/assets/v2/api.js';
 import { sideHead, wireSide } from '/assets/v2/side-nav.js?v=20261128-portalside';
 import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
@@ -11,7 +12,7 @@ import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/ca
 import { referral, referralBanner, referralRow, referralPage, referralClick } from '/assets/v2/referral.js?v=20261206-referral8';
 import { tickets, ticketsBlock } from '/assets/v2/tickets.js?v=20261209-tickets2';
 import { EVENT_KIND } from '/assets/v2/schedule-view.js?v=20261130-latelabel';
-import { lessonRows, dayRows, meetingSheet, meetingChip, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261204-meetings';
+import { lessonRows, dayRows, meetingSheet, meetingChip, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261221-schoolev';
 
 const app = document.getElementById('app'), nav = document.getElementById('nav');
 const KEY = 'sw2_student_k';
@@ -104,8 +105,8 @@ function render() {
       const kari = lessons.filter(l => l.status === 'proposed' && l.asked && l.date >= sched.today);
       if (kari.length) h += `<p class="notice small" style="margin:0 0 6px">保護者の承認待ち ${kari.length}件</p>`;
       const cell = date => { const ls = lessons.filter(l => l.date === date && l.status in RANK), ms = meetings.filter(m => m.date === date);
-        return { lines: events.filter(e => e.date <= date && date <= e.dateTo).map(e => `<span class="bar ${e.kind === 'unavailable' ? 'off' : e.kind}">${esc(e.kind === 'test' && e.title ? shortTestTitle(e.title) : e.title || EVENT_KIND[e.kind])}</span>`).concat(ls.map(l => [l.start, 0, `<span class="nm t2 r${RANK[l.status]}"><small class="tm">${l.start}</small><b>${esc(l.subject)}</b></span>`]).concat(ms.map(m => [m.start, 1, meetingChip(m)])).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2])) /* 開始時刻と科目（2026-11-03 本人「スマホ版だと開始時刻が表示されない」。保護者・スタッフの表と同じ形） */, count: ls.length + ms.length }; };
-      const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { canDelete: e => sched.permissions.events && e.createdByKind === 'student', meetings });
+        return { lines: events.filter(e => e.date <= date && date <= e.dateTo && spanMark(e, date) !== 'mid').map(e => spanMark(e, date) ? spanBar(esc(spanName(e.title)), spanMark(e, date)) : `<span class="bar ${e.kind === 'unavailable' ? 'off' : e.kind}">${esc(e.kind === 'test' && e.title ? shortTestTitle(e.title) : e.title || EVENT_KIND[e.kind])}</span>`).concat(ls.map(l => [l.start, 0, `<span class="nm t2 r${RANK[l.status]}"><small class="tm">${l.start}</small><b>${esc(l.subject)}</b></span>`]).concat(ms.map(m => [m.start, 1, meetingChip(m)])).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2])) /* 開始時刻と科目（2026-11-03 本人「スマホ版だと開始時刻が表示されない」。保護者・スタッフの表と同じ形） */, count: ls.length + ms.length }; };
+      const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { canDelete: e => sched.permissions.events && e.createdByKind === 'student', meetings, chosen: date === cal.sel });
       h += cal.html(esc, { cell, day });
     }
   } else if (page === 'learning') {

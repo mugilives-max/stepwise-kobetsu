@@ -96,6 +96,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `get_write_request` | `mcp/requests/get` | requestId の結果と、送ったメールの今の状態（sent / pending / failed） | 0 |
 | `add_student_event` | `mcp/events/add` | 生徒のテスト・行事・授業ができない日の登録。同じ期間に同じ種類があれば止める（別の予定なら `allow_overlap`）。直す・消すのは管理画面 | 0 |
 | `save_test_session` | `mcp/tests/sessions/save` | 何人もが受けるテスト（北辰テスト・英検など）を 1 回だけ登録・直す。受ける生徒それぞれの予定に入り、代表のカレンダーには 1 つの予定。`students` を渡すとその顔ぶれにそろえる（結果が入った生徒は外せない）。2026-11-27 | 0 |
+| `save_school_events` | `mcp/schools/events/save` | 学校の行事・長期休み（冬休み・終業式・公立入試など）を学校と学年に登録・直す。学校 × 行事をまとめて入れられ、もうあるものは飛ばす。当てはまる生徒の予定に自動で出る。消すのは管理画面（室長業務 → 学校の行事）。2026-12-21 | 0 |
 | `show_lessons` | `mcp/lessons/show` | 選んだ下書きを**調整中**にする。保護者・生徒のページに「調整中」で出るが、締め切りもメールもない。体験生は断る | 0 |
 | `unsend_lessons` | `mcp/lessons/unsend` | 選んだ調整中・確認待ちを**下書きに戻す** | 0 |
 | `rest_lesson` | `mcp/lessons/rest` | お休みにする。dry_run の confirm が要る。確定した授業はカレンダーから消す。前日 23 時を過ぎた確定の授業は断る（取消料の判断は管理画面） | 0 |
@@ -130,6 +131,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `answer_clerk_ask` | `mcp/clerk/notes/answer` | 本人が会話で答えた ask に、選んだ選択肢と本人の言葉を書く（`/mcp` だけ。事務員の鍵は Worker も断る。2026-11-29） | 0 |
 | `get_test_prep` | `mcp/tests/prep` | 3 週間以内に始まる生徒のテストと、その前 14 日の授業 | 0 |
 | `list_test_sessions` | `mcp/tests/sessions/list` | テストの日程（北辰テスト・英検など）と受ける生徒（読むだけ。登録は `save_test_session`） | 0 |
+| `list_school_events` | `mcp/schools/events/list` | 学校の行事・長期休みと、当てはまる生徒・学校名の一覧（読むだけ） | 0 |
 | `list_files` | `mcp/files/list` | 生徒の資料・成績票の一覧 | 0 |
 | `read_file` | `mcp/files/read` | 生徒のファイルの中身（4MB まで） | 0 |
 | `rename_file` | `mcp/files/rename` | 生徒のファイルの名前を直す（見える範囲は変わらない） | 0 |

@@ -6,6 +6,7 @@ import { automaticDeadline } from '/assets/v2/notice-view.js?v=20261027-principl
 // 教室管理者はすべて、講師は自分の担当の授業と自分の休みだけ。
 import { STATUS, REQUEST, EVENT_KIND, mdw, endOf, statusTag, requestTags, stageLabel } from '/assets/v2/schedule-view.js?v=20261205-site';
 import { nowLocal } from '/assets/v2/cancel-rate.js?v=20261028-r16b';
+import { spanMark, spanBar, spanName, spanUntil, SPAN_LABEL } from '/assets/v2/event-span.js?v=20261221-schoolev';
 import { RANK, startChips } from '/assets/v2/month-chips.js?v=20261120-mixpair';
 
 let month = null, data = null, sel = null, sheet = null, families = null, loadedFor = '';
@@ -111,7 +112,7 @@ function monthPage(ctx, me, r) {
     const whose = g => { if (only) return ''; const n = g.items.map(e => short[e.studentId] || '').filter(Boolean);
       if (g.kind === 'test') return g.items.length === 1 && n.length ? ' ' + esc(n[0]) : '';
       return n.length && n.length <= 2 ? ' ' + esc(n.join('・')) : g.items.length > 1 ? `<small>×${g.items.length}</small>` : ''; };
-    const bars = groupEvents(data.events.filter(e => e.date <= d && d <= e.dateTo && e.kind !== 'unavailable'), gradeOf).map(g => `<span class="bar ${g.kind}">${esc(bandLabel(g))}${whose(g)}</span>`)
+    const bars = groupEvents(data.events.filter(e => e.date <= d && d <= e.dateTo && e.kind !== 'unavailable'), gradeOf).filter(g => spanMark(g, d) !== 'mid').map(g => g.kind === 'event' ? (spanMark(g, d) ? spanBar(esc(spanName(g.title)), spanMark(g, d)) : spanBar(esc(bandLabel(g)) + whose(g), '')) : `<span class="bar ${g.kind}">${esc(bandLabel(g))}${whose(g)}</span>`)
       .concat(data.unavailability.filter(o => o.date === d).map(o => `<span class="bar off">${o.staffId ? '休み' : '休校'}</span>`))
       .concat(data.meetings.filter(m => m.date === d).map(m => `<span class="bar meeting">面談${m.withLabel ? ' ' + esc(String(m.withLabel).split(/[\s　]/)[0]) : ''}</span>`));
     // 開始時刻と名前だけ。同じ開始時刻は1行に「13:00 一郎・佐藤」。色は授業ごとの段階（assets/v2/month-chips.js）
@@ -252,14 +253,22 @@ function dayPanel(ctx, me, manager, nameOf, staffOf, agenda = false) {
 }
 function oneDay(ctx, me, manager, nameOf, staffOf, d, first) {
   const { esc } = ctx;
-  const ls = data.lessons.filter(l => l.date === d).sort((a, b) => a.start.localeCompare(b.start)), offs = data.unavailability.filter(o => o.date === d), evs = groupEvents(data.events.filter(e => e.date <= d && d <= e.dateTo), gradeOf), mts = data.meetings.filter(m => m.date === d);
+  const ls = data.lessons.filter(l => l.date === d).sort((a, b) => a.start.localeCompare(b.start)), offs = data.unavailability.filter(o => o.date === d), evs = groupEvents(data.events.filter(e => e.date <= d && d <= e.dateTo && spanMark(e, d) !== 'mid'), gradeOf), mts = data.meetings.filter(m => m.date === d);
   let h = first ? `<div class="day-title"><strong>${mdw(d)}</strong><span style="flex:1"></span>${manager ? `<button class="small-btn" data-action="sch-sheet" data-k="create" data-date="${d}">${d < data.today ? '＋ 実施した授業を登録' : '＋ この日に授業'}</button>` : ''}</div>`
     : `<button class="day-band" data-action="sch-day" data-date="${d}">${mdw(d)}</button>`;
+  // 長い期間（冬休みなど）の間の日は、選んだ日にだけ薄い 1 行で「冬休み（1/7 まで）4人」
+  if (d === sel) groupEvents(data.events.filter(e => spanMark(e, d) === 'mid' && e.date <= d && d <= e.dateTo)).forEach(g => { h += `<p class="muted small" style="margin:6px 2px">${esc(spanUntil(g))}${only ? '' : g.items.length > 1 ? ` ${g.items.length}人` : ' ' + esc(g.items[0].studentName || '')}</p>`; });
   if (!ls.length && !offs.length && !evs.length && !mts.length) return h + `<p class="muted small"${first ? '' : ' style="margin:4px 2px 8px"'}>予定はありません。</p>`;
   h += '<div class="rows">';
   // テストは「中3北辰　北辰テスト（3年6回）」だけ。押すと受ける生徒・期間の詳細（2026-11-20 本人「一覧の行に生徒名を全部並べない」）
   evs.filter(g => g.kind === 'test').forEach(g => { h += `<button class="ev test" data-action="sch-ev-open" data-ids="${esc(g.items.map(e => e.id).join(','))}"><span class="t">${g.start ? g.start + '〜' : '終日'}</span><span class="b">${esc(bandLabel(g))}　${esc(g.title)}</span><span class="go">›</span></button>`; });
-  evs.filter(g => g.kind !== 'test').forEach(g => { h += `<div class="ev ${g.kind}"><span class="t">${g.start ? g.start + '〜' : '終日'}</span><span class="b">${EVENT_KIND[g.kind]}：${esc(g.items.map(e => e.studentName).filter(Boolean).join('・'))} ${esc(g.title)}</span>${manager ? `<button class="x" data-action="sch-ev-del" data-ids="${esc(g.items.map(e => e.id).join(','))}" data-n="${g.items.length}" aria-label="消す"${ctx.dis()}>×</button>` : ''}</div>`; });
+  evs.filter(g => g.kind !== 'test').forEach(g => {
+    // 学校の行事（室長業務 → 学校の行事）は、押すとその画面へ。生徒ごとには消せない
+    const mark = spanMark(g, d), school = g.items.every(e => e.schoolEventId), names = g.items.map(e => e.studentName).filter(Boolean);
+    const body = `<span><strong>${esc(g.title)}</strong>${mark ? ' ' + SPAN_LABEL[mark] : ''}</span><small class="muted">${esc(names.join('・'))}</small>`;
+    if (school) { h += manager ? `<a class="ev event" href="#schools" style="text-decoration:none"><span class="t">終日</span><span class="b">${body}</span><span class="go">›</span></a>` : `<div class="ev event"><span class="t">終日</span><span class="b">${body}</span><span></span></div>`; return; }
+    if (g.kind === 'event') { h += `<div class="ev event"><span class="t">${g.start ? g.start + '〜' : '終日'}</span><span class="b">${body}</span>${manager ? `<button class="x" data-action="sch-ev-del" data-ids="${esc(g.items.map(e => e.id).join(','))}" data-n="${g.items.length}" aria-label="消す"${ctx.dis()}>×</button>` : ''}</div>`; return; }
+    h += `<div class="ev ${g.kind}"><span class="t">${g.start ? g.start + '〜' : '終日'}</span><span class="b">${EVENT_KIND[g.kind]}：${esc(names.join('・'))} ${esc(g.title)}</span>${manager ? `<button class="x" data-action="sch-ev-del" data-ids="${esc(g.items.map(e => e.id).join(','))}" data-n="${g.items.length}" aria-label="消す"${ctx.dis()}>×</button>` : ''}</div>`; });
   offs.forEach(o => { h += `<div class="ev off"><span class="t">${o.start ? o.start + '〜' + o.end : '終日'}</span><span class="b">休み：${esc(o.staffId ? staffOf[o.staffId] || '' : '教室全体')} ${esc(o.note)}</span>${manager || o.staffId === me.id ? `<button class="x" data-action="sch-off-del" data-id="${esc(o.id)}" aria-label="消す"${ctx.dis()}>×</button>` : ''}</div>`; });
   // 面談は授業の行と同じ形：時刻は 2 段、1 行目は相手と「面談」、2 行目に題名（2026-11-27 本人「見た目が整っていない」）
   mts.forEach(m => {
@@ -859,7 +868,7 @@ function groupEvents(events, grades = {}) {
   const by = new Map();
   for (const e of events) {
     const grade = e.kind === 'test' ? grades[e.studentId] || '' : '';
-    const k = [e.kind, e.title || '', e.date, e.dateTo, e.start || '', e.end || '', grade].join('|');
+    const k = [e.kind, e.title || '', e.date, e.dateTo, e.start || '', e.end || '', grade, e.schoolEventId ? 'school' : ''].join('|'); // 学校の行事は、同じ名前・期間なら学校が違っても 1 本
     if (!by.has(k)) by.set(k, { kind: e.kind, title: e.title, date: e.date, dateTo: e.dateTo, start: e.start, end: e.end, grade, items: [] });
     by.get(k).items.push(e);
   }
