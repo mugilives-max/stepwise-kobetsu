@@ -23,6 +23,7 @@ import { isPreviewToken, previewSubject } from './preview.mjs';
 import { extrasFor } from './plan-extra.mjs';
 import { openTickets, ticketUse, whyNot, pickTicket } from './ticket-calc.mjs';
 import { dropTentative } from './tentative-calendar.mjs';
+import { schoolEventsFor } from './school-events.mjs';
 import { LINE_TYPES, lineRecipients, lineLabel } from './line-send.mjs';
 
 const CAL_PREFIX = '【塾】';
@@ -99,7 +100,7 @@ export function noticeAt(c, b, fallback) {
 const hm = t => new Date(Date.parse(t) + 9 * 3600e3).toISOString().slice(11, 16);
 const feeText = (fee, what) => !fee ? '' : `\n${what}は ${fee.amount.toLocaleString('ja-JP')}円です（${fee.parts.map(p => p.receivedAt ? `${hm(p.receivedAt)} にご連絡、率 ${ratePct(p.rate)}%` : 'ご連絡がなかったため率 100%').join('・')}）。`;
 const requestView = r => ({ id: r.id, lessonId: r.lessonId, kind: r.kind, note: r.note, fromKind: r.fromKind, receivedAt: r.receivedAt, status: r.status });
-const eventView = e => ({ id: e.id, studentId: e.studentId, kind: e.kind, date: e.date, dateTo: e.dateTo, start: e.start, end: e.end, title: e.title, createdByKind: e.createdByKind, version: e.version });
+const eventView = e => ({ id: e.id, studentId: e.studentId, kind: e.kind, date: e.date, dateTo: e.dateTo, start: e.start, end: e.end, title: e.title, createdByKind: e.createdByKind, version: e.version, ...(e.schoolEventId ? { schoolEventId: e.schoolEventId, schoolBreak: e.schoolBreak } : {}) });
 
 // ---- カレンダー（切り替え前は held） ----
 // 予定の仮の目印（予定ができたら Apps Script が本物の ID「…@google.com」を書き戻す）。目印はそのまま Google の予定 ID に使うので、
@@ -456,7 +457,8 @@ async function familyScheduleOf(c, studentIds, from, to, familyId = '', onlyStud
   if (!studentIds.length) return { lessons: [], events: [], requests: [], meetings };
   const q = `(${studentIds.map(() => '?').join(', ')})`;
   const lessons = (await c.db.prepare(`select * from lessons where studentId in ${q} and date between ? and ? and status <> 'held' and voidedAt = '' order by date, start`).bind(...studentIds, from, to).all()).results;
-  const events = (await c.db.prepare(`select * from sharedEvents where studentId in ${q} and dateTo >= ? and date <= ? order by date`).bind(...studentIds, from, to).all()).results;
+  const events = (await c.db.prepare(`select * from sharedEvents where studentId in ${q} and dateTo >= ? and date <= ? order by date`).bind(...studentIds, from, to).all()).results
+    .concat(await schoolEventsFor(c.db, (await c.db.prepare(`select id, school, grade, status, testOnly from students where id in ${q}`).bind(...studentIds).all()).results, from, to)).sort((x, y) => x.date.localeCompare(y.date));
   const ids = lessons.map(l => l.id);
   // 授業の id を1つずつ渡さない（D1 は1回の問い合わせに渡せる値が100個まで。2026-10-27 授業が100件を超えて予定が開かなくなった）
   const requests = ids.length ? (await c.db.prepare(`select r.* from lessonRequests r join lessons l on l.id = r.lessonId where l.studentId in ${q} and l.date between ? and ? and l.status <> 'held' and l.voidedAt = '' and r.status <> 'withdrawn' order by r.receivedAt`).bind(...studentIds, from, to).all()).results : [];
@@ -772,7 +774,8 @@ export const scheduleRoutes = {
     // 確認のお願いが LINE で届く家族（代表の確認の一言に出す。docs/LINE.md 段 2）
     const lineBy = {};
     if (manager) for (const f of [...new Set(students.map(s => s.familyId))]) { const l = await lineRecipients(c, f); if (l.length) lineBy[f] = l; }
-    const events = (await c.db.prepare('select * from sharedEvents where dateTo >= ? and date <= ? order by date').bind(from, to).all()).results.filter(e => !allowed || allowed.includes(e.studentId));
+    const events = (await c.db.prepare('select * from sharedEvents where dateTo >= ? and date <= ? order by date').bind(from, to).all()).results.filter(e => !allowed || allowed.includes(e.studentId))
+      .concat(await schoolEventsFor(c.db, students, from, to)).sort((x, y) => x.date.localeCompare(y.date)); // 学校の行事・長期休み（school-events.mjs）
     const offs = (await c.db.prepare('select * from staffUnavailability where date between ? and ? order by date, start').bind(from, to).all()).results.filter(o => manager || !o.staffId || o.staffId === me.id);
     const meetings = manager ? (await c.db.prepare(`select m.*, ${CONTRACTOR('f')} familyName, f.guardianName, r.id recordId, r.body recordBody, r.version recordVersion from meetings m left join families f on f.id = m.familyId left join meetingRecords r on r.meetingId = m.id where m.date between ? and ? and m.status <> 'cancelled' order by m.date, m.start`).bind(from, to).all()).results : [];
     // 種類: 「通常」と、特別単価合意書の名称（2026-10-26 本人「このページってもはや不要」→ 種類は「通常」と特別単価合意書の名称だけ。授業料の上限は個別受講条件書・特別単価合意書で決まる）

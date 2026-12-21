@@ -123,6 +123,8 @@ button.small-btn.warn { background: var(--warn-soft); border-color: #f1d9ad; col
 .month2 .bar { color: var(--white); font-size: 10.5px; }
 .month2 .bar.test { background: #d9480f; font-weight: 700; } /* テストは大事な予定なので、灰色にせず目立つ色に（2026-10-27 本人「重要さが表示に反映されていません」） */
 .month2 .bar.event { background: #a23b3b; }
+.month2 .bar.edge { display: flex; gap: 3px; } .month2 .bar.edge > span { flex: 0 1 auto; min-width: 0; overflow: hidden; } .month2 .bar.edge > small { flex: none; font-size: inherit; font-weight: 700; } /* 長い期間の初日・最終日（assets/v2/event-span.js） */
+@media (max-width: 719px) { .month2 .bar.edge > small { display: none; } .month2 .bar.edge.end > span::before { content: '〜'; } } /* スマホのマスは狭いので、名前を優先し、最終日は「〜冬休み」 */
 .month2 .bar.off { background: #c3cad2; color: #3d4752; }
 .month2 .bar.meeting { background: #6a4fb3; }
 .month2 .nm.mt { background: #ece7f8; color: #4a3590; } /* 保護者・生徒の予定の面談（授業と同じ形、色は代表の画面の面談と同じ紫。2026-12-04） */

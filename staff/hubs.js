@@ -44,6 +44,8 @@ export function monthlyPage(ctx) {
     issues(y.check) + unassigned);
   // テストの日程（模試などを 1 回だけ登録して、受ける生徒を選ぶ。2026-11-27 本人）
   h += `<section class="job"><a class="job-head" href="#tests">${ibox('calendar', '#7a5bd6', 'テストの日程')}<span class="v"><span class="lbl">テストの日程</span><small>北辰・英検など</small></span><span></span><span class="go">›</span></a></section>`;
+  // 学校の行事・長期休み（学校に 1 回だけ登録して、当てはまる生徒の予定に出す。2026-12-21 本人）
+  h += `<section class="job"><a class="job-head" href="#schools">${ibox('calendar', '#a23b3b', '学校の行事')}<span class="v"><span class="lbl">学校の行事</span><small>長期休み・終業式・公立入試など</small></span><span></span><span class="go">›</span></a></section>`;
   return h;
 }
 
