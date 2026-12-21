@@ -107,11 +107,11 @@ function monthPage(ctx, me, r) {
     if (i === 35 && ymOf(d) !== month) break; // 6週目がまるごと次の月なら描かない
     const ls = data.lessons.filter(l => l.date === d && l.status in RANK);
     // テスト・行事の帯に誰のかを添える（2人まで。3人以上は人数。2026-10-31 本人「期末テスト（佐藤）が欲しい」）。
-    // 括弧は幅を食うので、面談と同じく空けて並べる（2026-11-01 本人「面談と同じような表示に」）
+    // 括弧は幅を食うので、面談と同じく空けて並べる（2026-11-01 本人「面談と同じような表示に」）。人数は「（4）」（2026-12-21 本人「×4 よりも（4）の方が分かりやすい」）
     // テストは学年ごとに 1 本の帯で「中3北辰」（2026-11-20 本人「北辰×3 ではなく学年とテスト名」）。1 人だけのテストは名前も添える（「中3期末 佐藤」）
     const whose = g => { if (only) return ''; const n = g.items.map(e => short[e.studentId] || '').filter(Boolean);
       if (g.kind === 'test') return g.items.length === 1 && n.length ? ' ' + esc(n[0]) : '';
-      return n.length && n.length <= 2 ? ' ' + esc(n.join('・')) : g.items.length > 1 ? `<small>×${g.items.length}</small>` : ''; };
+      return n.length && n.length <= 2 ? ' ' + esc(n.join('・')) : g.items.length > 1 ? `（${g.items.length}）` : ''; };
     const bars = groupEvents(data.events.filter(e => e.date <= d && d <= e.dateTo && e.kind !== 'unavailable'), gradeOf).filter(g => spanMark(g, d) !== 'mid').map(g => g.kind === 'event' ? (spanMark(g, d) ? spanBar(esc(spanName(g.title)), spanMark(g, d)) : spanBar(esc(bandLabel(g)) + whose(g), '')) : `<span class="bar ${g.kind}">${esc(bandLabel(g))}${whose(g)}</span>`)
       .concat(data.unavailability.filter(o => o.date === d).map(o => `<span class="bar off">${o.staffId ? '休み' : '休校'}</span>`))
       .concat(data.meetings.filter(m => m.date === d).map(m => `<span class="bar meeting">面談${m.withLabel ? ' ' + esc(String(m.withLabel).split(/[\s　]/)[0]) : ''}</span>`));
