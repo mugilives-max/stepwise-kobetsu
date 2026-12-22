@@ -106,13 +106,29 @@ test('search: robots, sitemap, noindex on inner pages, structured data without s
   assert.deepEqual(locs, ['https://www.stepwise-education.jp/']);
   const html = read('index.html');
   assert.ok(!/<meta name="robots"/.test(html));
-  const ld = JSON.parse(html.match(/<script type="application\/ld\+json">\n([\s\S]*?)\n<\/script>/)[1]);
+  const lds = [...html.matchAll(/<script type="application\/ld\+json">\r?\n([\s\S]*?)\r?\n<\/script>/g)].map(m => JSON.parse(m[1]));
+  const ld = lds.find(x => x['@type'].includes('LocalBusiness')), site = lds.find(x => x['@type'] === 'WebSite');
+  // 検索結果に出るサイト名（無いと「www.stepwise-e…」と URL で出る。2026-12-22）。og:site_name と同じ名前にする
+  assert.equal(site.name, 'ステップワイズ個別指導'); assert.equal(site.url, 'https://www.stepwise-education.jp/');
+  assert.ok(html.includes(`<meta property="og:site_name" content="${site.name}">`));
   assert.ok(ld['@type'].includes('LocalBusiness'));
   assert.equal(ld.address.streetAddress, '袋山');
   assert.equal(ld.telephone, undefined); assert.equal(ld.geo, undefined); assert.equal(ld.founder, undefined);
   assert.ok(!/1319|080-/.test(JSON.stringify(ld)));
   assert.ok(!ld.openingHoursSpecification.some(o => o.dayOfWeek.includes('Tuesday')));
   assert.ok(ld.sameAs.includes('https://line.me/R/ti/p/@500fulcf'));
+});
+
+// 検索結果のアイコン：48px 以上の PNG と /favicon.ico。前の favicon-32.png はほぼ透明の 179 バイトで、検索に白い丸で出ていた（2026-12-22）
+test('search icon: the files exist, are published, and are not blank', async () => {
+  const root = path.join(__dirname, '..'), html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const { SITE_FILES } = await import('../scripts/build-site.mjs');
+  for (const [f, size] of [['favicon-192.png', 192], ['favicon-32.png', 32]]) {
+    const png = fs.readFileSync(path.join(root, f));
+    assert.equal(png.readUInt32BE(16), size, f); assert.equal(png.readUInt32BE(20), size, f);
+    assert.ok(png.length > 800, f + ' が空に近い'); assert.ok(html.includes(f), f); assert.ok(SITE_FILES.includes(f), f);
+  }
+  assert.ok(fs.statSync(path.join(root, 'favicon.ico')).size > 1000); assert.ok(html.includes('href="/favicon.ico"')); assert.ok(SITE_FILES.includes('favicon.ico'));
 });
 
 // 計測（cf/v2/site-stats.mjs）：回数だけ。だれが見たかは残さない。機械の名乗りは数えない。代表のホームに 7 日の数

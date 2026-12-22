@@ -7,7 +7,7 @@ name: Site deploy
 on:
   push:
     branches: [main]
-    paths: ['index.html', 'robots.txt', 'sitemap.xml', 'og.png', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png', 'assets/**', 'family/**', 'staff/**', 'student/**', 'terms/**', 'media/**', 'hogosha/**', 'kanri/**', 'yoyaku/**', 'wise/**', 'cf/site/**', 'scripts/build-site.mjs', '.github/workflows/site-deploy.yml']
+    paths: ['index.html', 'robots.txt', 'sitemap.xml', 'og.png', 'favicon.ico', 'favicon-192.png', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png', 'assets/**', 'family/**', 'staff/**', 'student/**', 'terms/**', 'media/**', 'hogosha/**', 'kanri/**', 'yoyaku/**', 'wise/**', 'cf/site/**', 'scripts/build-site.mjs', '.github/workflows/site-deploy.yml']
   workflow_dispatch:
 permissions:
   contents: read
