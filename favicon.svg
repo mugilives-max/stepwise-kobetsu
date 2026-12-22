@@ -7,8 +7,8 @@
 <linearGradient id="wordD" gradientUnits="userSpaceOnUse" x1="299" y1="0" x2="912" y2="0"><stop offset="0" stop-color="#16233f"/><stop offset="0.6" stop-color="#1f2d4c"/><stop offset="1" stop-color="#3d4a68"/></linearGradient>
 <radialGradient id="bgG" gradientUnits="userSpaceOnUse" cx="472" cy="171" r="700"><stop offset="0" stop-color="#1d2c4e"/><stop offset="0.6" stop-color="#16233f"/><stop offset="1" stop-color="#101a31"/></radialGradient>
 <radialGradient id="bgI" cx="0.5" cy="0.42" r="0.75"><stop offset="0" stop-color="#1f2f53"/><stop offset="1" stop-color="#111b33"/></radialGradient></defs>
-<rect width="1024" height="1024" rx="224" fill="url(#bgI)"/>
-<g transform="translate(81.10 230.85) scale(3.1)">
+<rect width="1024" height="1024" rx="224" fill="#ffffff"/>
+<g transform="translate(-2.5 156.6) scale(3.7)">
 <g fill="#2e9fc0"><rect x="25" y="141.5" width="51" height="28.5" rx="6"/></g>
 <g fill="#6f90cf"><rect x="84" y="113" width="51" height="57" rx="6"/></g>
 <g fill="#ab78cf"><rect x="143" y="84.5" width="51" height="85.5" rx="6"/></g>
