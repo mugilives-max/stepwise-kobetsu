@@ -17,6 +17,8 @@ concurrency:
 jobs:
   deploy:
     if: github.repository == 'mugilives-max/stepwise-kobetsu' && (github.event_name == 'workflow_dispatch' || vars.SITE_AUTO_DEPLOY == 'true')
+    # Cloudflare の鍵は environment「cloudflare」（main だけが使える）から読む。作業用の枝の workflow からは読めない
+    environment: cloudflare
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
