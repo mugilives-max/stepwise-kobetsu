@@ -3,6 +3,7 @@ import { bankSummary } from './staff-bank.mjs';
 import { fail, newId, normEmail, validEmail, iso, audit, sha256Hex } from './util.mjs';
 import { requireStaff, requireOwner, staffView } from './staff.mjs';
 import { issueChallenge } from './accounts.mjs';
+import { staffLineGuide } from './line-staff-code.mjs';
 import { employmentSnapshot, employmentDocument, firstMonthEnd, templateDocHtml, contractMailText } from './employment-document.mjs';
 import { rulesReadAt } from './staff-rules.mjs';
 export const dateOK = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d||'')) && Number.isFinite(Date.parse(d+'T00:00:00Z')) && new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
@@ -141,7 +142,8 @@ export const employmentRoutes={
   if(b.email!==undefined&&normEmail(b.email)!==s.email)fail('conflict','招待先が変わっています。読み直して確認してください',409);
   const p=await c.db.prepare('select * from employmentProfiles where staffId=?').bind(s.id).first();if(!p)fail('needProfile','先に雇用情報を登録してください');
   if(b.confirm!==true)fail('needConfirm','宛先を確認してから招待してください');
-  const inviteUrl=await issueChallenge(c,'staff','staffInvite',s,{subject:'【ステップワイズ】雇用契約の確認・アカウント設定',body:url=>'入職の手続きを進めるアカウントをご用意しました。7日以内に、ご本人がリンクからパスワードを設定してください。\n\n'+url+'\n\n設定後は画面の案内に沿って、まず雇用契約の内容（契約書のひな形と講師マニュアル）をお読みください。この条件で働きたいときは、画面から申し込み、契約書に載せる情報と受け取り方を登録します。代表が確認したあと、契約書をお送りします。アカウントの設定だけでは契約への同意にはなりません。リンクを再送した場合、前のリンクは使えません。\n届かない・開けない場合は代表へご連絡ください。'});
+  const guide=await staffLineGuide(c,s); // 公式 LINE の友だち追加と合言葉
+  const inviteUrl=await issueChallenge(c,'staff','staffInvite',s,{subject:'【ステップワイズ】雇用契約の確認・アカウント設定',body:url=>'入職の手続きを進めるアカウントをご用意しました。7日以内に、ご本人がリンクからパスワードを設定してください。\n\n'+url+'\n\n設定後は画面の案内に沿って、まず雇用契約の内容（契約書のひな形と講師マニュアル）をお読みください。この条件で働きたいときは、画面から申し込み、契約書に載せる情報と受け取り方を登録します。代表が確認したあと、契約書をお送りします。アカウントの設定だけでは契約への同意にはなりません。リンクを再送した場合、前のリンクは使えません。'+(guide?'\n\n'+guide.text+'\n':'')+'\n届かない・開けない場合は代表へご連絡ください。'});
   await c.db.prepare('update employmentProfiles set invitedAt=?,updatedAt=?,version=version+1 where staffId=?').bind(iso(c.now),iso(c.now),s.id).run();
   await audit(c,'employmentInvite',s.id);return {inviteUrl,...await detail(c,s.id,me)};
  },

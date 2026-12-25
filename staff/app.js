@@ -6,16 +6,16 @@ import { openAgreementDocument } from '/assets/v2/agreement-document.js?v=202610
 // 2段目: 家族と生徒・移行の準備。3段目: 予定。4段目: 記録。5段目: 計画・請求（staff/billing.js）。6段目: 成績（staff/grades.js）。7段目: 給与（staff/payroll.js）。切り替えまでは今の管理画面（/kanri/）を使う。
 import { call, session, esc } from '/assets/v2/api.js';
 import { moveView, isMoving } from '/assets/v2/motion.js?v=20261128-onemotion';
-import { familiesPage, familyDetailPage, familyBar, familiesBar, familiesSubmit, familiesClick, familiesInput, resetFamilies, leaveFamilies } from '/staff/families.js?v=20261225-payremind';
+import { familiesPage, familyDetailPage, familyBar, familiesBar, familiesSubmit, familiesClick, familiesInput, resetFamilies, leaveFamilies } from '/staff/families.js?v=20261225-staffline';
 import { schedulePage, scheduleAskPage, scheduleRequestsPage, scheduleSubmit, scheduleClick, resetSchedule, schedulePick, scheduleCreateChange, scheduleMeetingChange, scheduleIgnores } from '/staff/schedule.js?v=20261221-paren';
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261205-site';
 import { plansPage, planFamilyPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261225-payremind';
-import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261225-payremind';
-import { todayPage, todayBar, todayClick, homeSubmit, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, payRemindPage, resetPayRemind, lineInboxPage, resetLineInbox, captureLineInputs, postSlot, postNavItem } from '/staff/home.js?v=20261225-payremind';
+import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261225-staffline';
+import { todayPage, todayBar, todayClick, homeSubmit, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, payRemindPage, resetPayRemind, lineInboxPage, resetLineInbox, captureLineInputs, postSlot, postNavItem } from '/staff/home.js?v=20261225-staffline';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { schoolsPage, schoolsSubmit, schoolsClick, resetSchools } from '/staff/schools.js?v=20261221-schoolev';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261221-schoolev';
-import { payrollPage, ratesPage, payrollSubmit, payrollClick, payrollPrint, resetPayroll, leavePayroll, sampleStatementHtml } from '/staff/payroll.js?v=20261124-noauto';
+import { payrollPage, ratesPage, payrollSubmit, payrollClick, payrollPrint, resetPayroll, leavePayroll, sampleStatementHtml } from '/staff/payroll.js?v=20261225-staffline';
 import { sheet, rowButton, sliderInput } from '/staff/ui.js?v=20261124-noauto';
 import { termsPage, docsPage, effectsPage, extrasSubmit, extrasClick, resetExtras, leaveExtras } from '/staff/extras.js?v=20261205-terms';
 import { gradesOverviewPage, gradesStudentPage, gradesBar, gradesSubmit, gradesClick, resetGrades, leaveGrades, openGradeFile } from '/staff/grades.js?v=20261124-noauto';
@@ -27,7 +27,7 @@ const ROLE_LABEL = { teacher: '講師', manager: '教室管理者', sysadmin: '�
 const STATUS_LABEL = { invited: '招待中', active: '利用中', stopped: '停止' };
 const app = document.getElementById('app'), nav = document.getElementById('nav');
 let lastPage = '';
-let me = null, busy = false, notice = null, staffList = null, shownLink = null, bootstrap = null, staffOpen = '';
+let me = null, busy = false, notice = null, staffList = null, shownLink = null, bootstrap = null, staffOpen = '', staffLine = null;
 
 // 上の帯に出す画面の名前（本文には大見出しを置かない）
 const PAGE_TITLE = { line: 'LINE の連絡', remind: '明日の知らせ', payremind: '期限を過ぎた授業料', prep: 'テスト前', tests: 'テストの日程', schools: '学校の行事', clerk: '事務員から', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '室長業務', settings: '設定', plans: '受講計画書', plansFamily: '受講計画書', scheduleAsk: '承認のお願い', scheduleRequests: '保護者からの連絡', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
@@ -225,16 +225,40 @@ function staffPage(stopped = false) {
       <form class="stack" data-form="roles" data-id="${esc(s.id)}" data-version="${s.version}"><div class="row"><label style="flex:1">姓<input name="familyName" maxlength="30" value="${esc(s.familyName || s.name)}"></label><label style="flex:1">名<input name="givenName" maxlength="30" value="${esc(s.givenName || '')}"></label></div>
       <div><div class="small muted">役割</div>${roleChecks('roles', s.roles)}</div><button class="primary"${dis()}>名前と役割を保存</button></form>
       <div class="row" style="margin-top:14px">${s.status === 'invited' ? `<button data-action="reinvite" data-id="${esc(s.id)}" data-name="${esc(s.name)}"${dis()}>招待をやり直す</button>` : ''}
-      ${s.status === 'stopped' ? `<button data-action="status" data-status="active" data-id="${esc(s.id)}" data-version="${s.version}"${dis()}>再開する</button>` : s.id === me.id ? '' : `<button class="danger" data-action="status" data-status="stopped" data-id="${esc(s.id)}" data-version="${s.version}"${dis()}>停止する</button>`}</div>`, 'st-close');
+      ${s.status === 'stopped' ? `<button data-action="status" data-status="active" data-id="${esc(s.id)}" data-version="${s.version}"${dis()}>再開する</button>` : s.id === me.id ? '' : `<button class="danger" data-action="status" data-status="stopped" data-id="${esc(s.id)}" data-version="${s.version}"${dis()}>停止する</button>`}</div>${staffLineBox(s)}`, 'st-close');
   }
   return h;
+}
+// 講師の公式 LINE（代表だけ。給与の知らせが届く。docs/LINE.md 13 章）
+const lineDay = v => { const d = new Date(Date.parse(v) + 9 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+function staffLineBox(s) {
+  if (me.contractType !== 'owner' || s.contractType !== 'employee' || s.status === 'stopped') return '';
+  if (!staffLine) { staffLine = { loading: true }; call('admin/line/staff', {}, store.get()).then(r => { staffLine = r.ok ? r : { error: r.error.message }; render(); }); }
+  let b;
+  if (staffLine.loading) b = '<p class="muted">読み込んでいます…</p>';
+  else if (staffLine.error) b = `<p class="notice error">${esc(staffLine.error)}</p>`;
+  else if (!staffLine.ready) return '';
+  else {
+    const mine = staffLine.contacts.find(c => c.staffId === s.id), free = staffLine.contacts.filter(c => c.status === 'pending');
+    if (mine) b = `<div class="row"><span style="flex:1">${esc(mine.displayName || '名前なし')}</span><button class="small-btn" data-action="sl-unlink" data-id="${esc(mine.id)}" data-name="${esc(s.name)}"${dis()}>外す</button></div><p class="small muted">給与のお知らせが、メールとこの LINE に届きます。</p>`;
+    else {
+      const sent = (staffLine.codes || []).find(k => k.staffId === s.id);
+      b = sent ? `<p class="small">${lineDay(sent.sentAt)} に、友だち追加のリンクと合言葉をメールで送りました（${lineDay(sent.expiresAt)} まで有効）。講師が合言葉を公式 LINE に送ると、つながります。</p>` : '<p class="small muted">つながっていません。</p>';
+      if (s.status === 'invited') b += sent ? '' : '<p class="small muted">招待をやり直すと、招待のメールに友だち追加のリンクと合言葉が入ります。</p>';
+      else {
+        b += `<p><button data-action="sl-invite" data-id="${esc(s.id)}" data-email="${esc(s.email)}"${dis()}>${sent ? 'LINE の案内を送り直す' : 'LINE の案内をメールで送る'}</button></p>`;
+        if (free.length) b += `<details><summary class="small">友だちの一覧から選んでつなぐ</summary><div class="row" style="margin-top:8px"><select id="sl-pick" aria-label="つなぐ LINE" style="flex:1">${free.length > 1 ? '<option value="">選んでください</option>' : ''}${free.map(c => `<option value="${esc(c.id)}">${esc(c.displayName || '名前なし')}（${lineDay(c.addedAt)} 追加）</option>`).join('')}</select><button class="small-btn" data-action="sl-link" data-id="${esc(s.id)}" data-name="${esc(s.name)}"${dis()}>つなぐ</button></div><p class="small muted">まだだれともつながっていない友だちです。体験・相談の方も入っています。</p></details>`;
+      }
+    }
+  }
+  return `<div style="margin-top:18px"><div class="small muted">公式 LINE</div>${b}</div>`;
 }
 async function loadStaff() {
   const r = await call('admin/staff/list', {}, store.get());
   if (!r.ok) { if (r.error.code === 'needLogin') return signedOut(); say(r.error.message, 'error'); staffList = []; } else staffList = r.staff;
   render();
 }
-function signedOut() { store.set(''); me = null; resetRules(); resetBank(); resetEmployment(); resetExtras(); resetFamilies(); resetSchedule(); resetRecords(); resetBilling(); resetGrades(); resetPayroll(); resetToday(); resetStudents(); say('ログインし直してください', 'error'); render(); }
+function signedOut() { store.set(''); me = null; staffLine = null; resetRules(); resetBank(); resetEmployment(); resetExtras(); resetFamilies(); resetSchedule(); resetRecords(); resetBilling(); resetGrades(); resetPayroll(); resetToday(); resetStudents(); say('ログインし直してください', 'error'); render(); }
 // 各ページ（families.js など）に渡す共通の道具
 const ctx = {
   call: (route, body = {}) => call(route, body, store.get()), esc, render: () => render(), dis: () => dis(), notice: () => noticeHtml(),
@@ -372,11 +396,12 @@ document.addEventListener('click', ev => {
   // 保護者ページ・生徒ページのプレビュー: 新しいタブを先に開いてから、プレビューの鍵をもらって移す
   if (a === 'pv-open') { const win = window.open('', '_blank'); run(async () => { const r = await call('admin/preview/start', { kind: b.dataset.kind, id: b.dataset.id }, store.get()); if (r.ok) { if (win && !win.closed) win.location.href = r.url; else location.href = r.url; } else { if (win) win.close(); say(r.error.message, 'error'); } }); return; }
   if (a === 'pr-print' || a === 'pr-print-mine') { if (!payrollPrint(ctx, a, b, me)) { say('印刷の窓を開けませんでした。ポップアップを許可してください', 'error'); render(); } return; }
-  if (a === 'st-open') { staffOpen = b.dataset.id; shownLink = null; say(''); render(); return; }
+  if (a === 'st-open') { staffOpen = b.dataset.id; staffLine = null; shownLink = null; say(''); render(); return; }
   if (a === 'st-close') { staffOpen = ''; render(); return; }
   if (a === 'gr-resolve') { const sel = document.querySelector(`[data-resolve-exam="${b.dataset.id}"]`); b.dataset.exam = sel ? sel.value : ''; }
   if (scheduleIgnores(a)) return; // 取っ手・スワイプの直後の押し（描き直さない）
   captureRecordInputs(); captureLineInputs(); // 書きかけ（記録・LINE の文）を、描き直す前に覚えておく
+  if (a === 'sl-link' || a === 'ln-link') b.dataset.pick = (document.getElementById(a === 'sl-link' ? 'sl-pick' : 'ln-pick') || {}).value || ''; // run は先に描き直して選んだ値を戻すので、その前に読む
   run(async () => {
     if (await testsClick(ctx, a, b) || await schoolsClick(ctx, a, b) || await bankClick(ctx,a,b) || await employmentClick(ctx,a,b) || await studentsClick(ctx, a, b) || await todayClick(ctx, a, b) || await extrasClick(ctx, a, b) || await familiesClick(ctx, a, b) || await scheduleClick(ctx, a, b) || await recordsClick(ctx, a, b) || await billingClick(ctx, a, b) || await gradesClick(ctx, a, b) || await payrollClick(ctx, a, b)) return;
     let r;
@@ -384,6 +409,20 @@ document.addEventListener('click', ev => {
       r = await call('staff/bootstrap', { legacyToken: legacyToken() });
       if (r.ok) { bootstrap = null; location.hash = '#invite=' + r.inviteUrl.split('#invite=')[1]; return; }
     } else if (a === 'logout') { await call('staff/logout', {}, store.get()); store.set(''); me = null; resetBank(); resetEmployment(); location.hash = ''; return say('ログアウトしました', 'ok'); }
+    else if (a === 'sl-link') {
+      const c = staffLine && staffLine.contacts ? staffLine.contacts.find(x => x.id === b.dataset.pick) : null; if (!c) return say('つなぐ LINE を選んでください', 'error');
+      if (!confirm(`LINE「${c.displayName || '名前なし'}」を、講師の${b.dataset.name}さんとつなぎますか？\n\nつなぐと、給与のお知らせ（差引支給額が入ります）がこの LINE にも届きます。本人の LINE か確かめてください。つながったことを知らせる 1 通をこの LINE に送ります。`)) return;
+      r = await call('admin/line/staff/link', { staffId: b.dataset.id, contactId: c.id }, store.get());
+      if (r.ok) { staffLine = null; return say(r.notified ? 'LINE とつなぎました。つながったことを LINE で知らせました' : 'LINE とつなぎました（切り替え前のため、知らせは送っていません）', 'ok'); }
+    } else if (a === 'sl-invite') {
+      if (!confirm(`${b.dataset.email} に、公式 LINE の友だち追加のリンクと合言葉をメールで送りますか？\n\n講師が合言葉を公式 LINE に送ると、給与のお知らせがその LINE にも届くようになります。前に送った合言葉は使えなくなります。`)) return;
+      r = await call('admin/line/staff/invite', { staffId: b.dataset.id, email: b.dataset.email }, store.get());
+      if (r.ok) { staffLine = null; return say('LINE の案内のメールを送りました', 'ok'); }
+    } else if (a === 'sl-unlink') {
+      if (!confirm(`${b.dataset.name}さんの LINE を外しますか？ 給与のお知らせはメールだけになります。`)) return;
+      r = await call('admin/line/staff/unlink', { id: b.dataset.id }, store.get());
+      if (r.ok) { staffLine = null; return say('LINE を外しました', 'ok'); }
+    }
     else if (a === 'reinvite') { if (!confirm(`${b.dataset.name}さんに招待のメールを送り直しますか？`)) return; r = await call('admin/staff/reinvite', { id: b.dataset.id }, store.get()); if (r.ok) { shownLink = { name: b.dataset.name, url: r.inviteUrl }; staffOpen = ''; return say(''); } }
     else if (a === 'status') {
       if (b.dataset.status === 'stopped' && !confirm('このスタッフを停止しますか？ ログイン中の端末もすぐに使えなくなります。')) return;

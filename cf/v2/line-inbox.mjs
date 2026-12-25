@@ -31,8 +31,8 @@ export async function storeMessage(c, contact, ev) {
     .bind(newId('lm'), contact.id, contact.lineId, contact.status === 'linked' ? contact.familyId : '', String(m.id || ''), String(m.type || 'text'), text, iso(ev.timestamp || c.now)).run();
 }
 
-const LIST_SQL = `select m.*, l.displayName, l.status contactStatus, l.familyId contactFamilyId, ${CONTRACTOR('f')} familyName from lineMessages m join lineContacts l on l.id = m.contactId left join families f on f.id = m.familyId`;
-const view = r => ({ id: r.id, contactId: r.contactId, from: r.displayName || '名前なし', family: r.familyId ? r.familyName || '' : '', who: r.familyId ? 'family' : 'inquiry', type: r.type, text: r.text, receivedAt: r.receivedAt, status: r.status,
+const LIST_SQL = `select m.*, l.displayName, l.status contactStatus, l.familyId contactFamilyId, l.staffId, t.name staffName, ${CONTRACTOR('f')} familyName from lineMessages m join lineContacts l on l.id = m.contactId left join families f on f.id = m.familyId left join staff t on t.id = l.staffId and l.staffId <> ''`;
+const view = r => ({ id: r.id, contactId: r.contactId, from: r.displayName || '名前なし', family: r.familyId ? r.familyName || '' : '', who: r.familyId ? 'family' : r.staffId ? 'staff' : 'inquiry', type: r.type, text: r.text, receivedAt: r.receivedAt, status: r.status,
   draft: r.draft, draftBy: r.draftBy, draftAt: r.draftAt, replyText: r.replyText, repliedAt: r.repliedAt, canReply: r.contactStatus !== 'left', version: r.version,
   confirm: sha256Hex(JSON.stringify([r.id, r.version, r.lineId])).slice(0, 24) });
 async function listMessages(c, b) {
@@ -54,7 +54,7 @@ async function threads(c, fams) {
   for (const f of fams) get(f.familyId, { who: 'family', name: f.family, students: f.students, to: f.to, fam: f });
   for (const m of msgs) {
     const fid = m.familyId || (m.contactStatus === 'linked' ? m.contactFamilyId : '');
-    const t = fid ? get(fid, { who: 'family', name: m.familyName || m.displayName || '名前なし' }) : get(m.contactId, { name: m.displayName || '名前なし' });
+    const t = fid ? get(fid, { who: 'family', name: m.familyName || m.displayName || '名前なし' }) : get(m.contactId, { who: m.staffId ? 'staff' : 'inquiry', name: m.staffName || m.displayName || '名前なし' });
     const open = ['new', 'drafted'].includes(m.status);
     t.items.push({ dir: 'in', text: m.text, at: m.receivedAt, from: m.displayName || '名前なし', ...(open ? { open: true } : {}) });
     if (m.replyText) t.items.push({ dir: 'out', text: m.replyText, at: m.repliedAt });
@@ -66,7 +66,7 @@ async function threads(c, fams) {
   const effects = (await c.db.prepare("select payload, sentAt from effects where kind = 'line' and status = 'sent' order by id desc limit 300").all()).results;
   for (const e of effects) {
     let p; try { p = JSON.parse(e.payload); } catch { continue; }
-    if (p.notice && OWN_TYPES.has(p.notice.type)) continue;
+    if (p.staffId || (p.notice && OWN_TYPES.has(p.notice.type))) continue; // 講師への知らせ（給与の額が入る）はトークに出さない
     const who = people.filter(x => (p.to || []).includes(x.lineId)); if (!who.length) continue;
     const t = by.get(p.familyId) || by.get(who[0].id); if (!t) continue;
     t.items.push({ dir: 'out', text: String(p.text || ''), at: e.sentAt });
