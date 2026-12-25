@@ -346,7 +346,7 @@ export async function familiesClick(ctx, a, b) {
     if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error'); return true;
   }
   if (a === 'ln-link') {
-    const sel = document.getElementById('ln-pick'), c = lineAll && lineAll.contacts ? lineAll.contacts.find(x => x.id === (sel && sel.value)) : null; if (!c) return true;
+    const c = lineAll && lineAll.contacts ? lineAll.contacts.find(x => x.id === b.dataset.pick) : null; if (!c) return true;
     if (!confirm(`${c.kind === 'group' ? 'グループ' : '個人'}の LINE「${c.displayName || '名前なし'}」を、${contractorOf(detail)}さんの家族とつなぎますか？\n\nつなぐと、この家族へのお知らせ（日程・前日のお知らせ・請求など）がこの LINE に届くようになります。つながったことを知らせる 1 通をこの LINE に送ります。`)) return true;
     r = await ctx.call('admin/line/link', { contactId: c.id, familyId: detail.id });
     if (r.ok) { lineAll = null; detail = null; ctx.say(r.notified ? 'LINE とつなぎました。つながったことを LINE で知らせました' : 'LINE とつなぎました（切り替え前のため、知らせは送っていません）'); return true; }

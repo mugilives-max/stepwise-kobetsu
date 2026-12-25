@@ -88,7 +88,7 @@ export function lineInboxPage(ctx, sel = '') {
   const list = lineInbox.threads || [];
   if (!list.length) return `${ctx.notice()}<div class="home-a"><p class="muted">公式 LINE の個別のトークは、まだありません。</p></div>`;
   const cur = list.find(t => t.id === sel) || null, shown = cur || list[0]; // 幅の広い画面では、選ぶ前からいちばん上の相手のトークを出す
-  const today = lnDay(new Date().toISOString()), sub = t => t.who === 'family' ? t.students.join('・') : t.who === 'web' ? 'ホームページ・' + t.grade : '体験・相談';
+  const today = lnDay(new Date().toISOString()), sub = t => t.who === 'family' ? t.students.join('・') : t.who === 'web' ? 'ホームページ・' + t.grade : t.who === 'staff' ? '講師' : '体験・相談';
   const item = t => { const last = t.items[t.items.length - 1];
     return `<a class="ln-item${t.id === shown.id ? ' on' : ''}" href="#line=${encodeURIComponent(t.id)}"${t.id === shown.id ? ' aria-current="true"' : ''}><span class="b"><span class="t">${esc(t.name)}<span class="ha-n">${esc(sub(t))}</span></span>`
       + `<span class="d">${t.ref ? '<b class="ln-tag">紹介</b>' : ''}${t.draft ? '<b class="ln-tag">下書き</b>' : ''}${last ? esc(last.text.replace(/\s+/g, ' ').slice(0, 60)) : ''}</span></span>`

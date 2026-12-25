@@ -38,7 +38,7 @@
 - 友だち追加には Stepwise は返事をしない。あいさつは公式アカウントのあいさつメッセージ 1 通で、在籍の保護者（番号を送る）と体験・相談の方（このトークで連絡）の両方に向ける（2026-11-29 本人）。グループに招かれたときだけ、Stepwise が番号の案内を返す。
 - 番号でない文には返事をしない。保護者からの連絡は、代表が LINE Official Account Manager のチャットで読む（応答設定でチャットを入れ、自動の応答メッセージは使わない。2026-11-29 本人「今のまま代表がチャットで読む」）。
 - ブロック・グループからの退出は `left`、保護者か代表が外すと `unlinked`。もう一度番号を送れば結びつけ直せる。
-- 表 `lineContacts`（kind user / group・lineId・familyId・displayName・status）、`lineLinkCodes`（番号・期限・使った日）。
+- 表 `lineContacts`（kind user / group・lineId・familyId・staffId（講師。13 章）・displayName・status）、`lineLinkCodes`（番号・期限・使った日）。
 - 道：`line/webhook`（署名 `X-Line-Signature` を `LINE_CHANNEL_SECRET` の HMAC-SHA256 で確かめる。違えば 401、鍵が無ければ 503）・`family/line`・`family/line/code`・`family/line/unlink`・`admin/line/list`・`admin/line/unlink`。
 - 画面：保護者ページの「アカウント」（`family/app.js` の `lineSection`）、代表の契約者の画面の「LINE」の行（`staff/families.js` の `lineRow`。鍵が入るまでは出ない）。
 
@@ -120,6 +120,15 @@
 - 送るのは送信の控え（effects、kind `line`、notice.type `lineMessage`）から。再送の鍵は控えの鍵から作るので二重に届かない。送る直前に、届け先がまだ同じ家族とつながっているかを確かめる（外れていれば送らず dismissed）。送ったものは、その家族のトークに全文が残り、設定の 送信履歴と控え の「メール・LINE」にも届け先と本文つきで残る。切り替え前（live でない）は送らない。
 - 台帳 `lineOutbox`（familyId・status draft / sent / dropped・draft・sentText・sentTo・effectId・version）。
 - 同じときに直したこと：`#line` の返事の欄で、代表が直した文が「送る」を押したときに下書きへ戻っていた（押すと画面を描き直すため）。押す前に書きかけを覚えるようにした（`staff/home.js` の `captureLineInputs`）。送信履歴で LINE がカレンダーのタブに入っていたのを「メール・LINE」に入れた。
+
+## 13. 講師の給与のお知らせ（2026-12-25 本人「福地さんへの給与のお知らせもLINEで届くようにして」。`cf/v2/line.mjs`・`payroll.mjs`・`0064_line_staff.sql`）
+
+- つなぎ方：講師が公式 LINE を友だち追加し、代表が「設定」→「スタッフ」→ その講師 → 公式 LINE で名前を選んで「つなぐ」（`admin/line/staff/link`）。つながると、その LINE に 1 通知らせる。友だち追加のあいさつには保護者用のリンクが入るが、講師は使わない。
+- つなぐ・外すのは代表だけ（`requireOwner`）。給与の額が届くため、教室管理者の役割だけでは変えられない。1 人の講師に LINE は 1 つ。`lineContacts` の 1 行は家族（`familyId`）か講師（`staffId`）のどちらか一方とだけつながる。
+- 届くもの：給与を確定したときの明細の知らせ（型 `payroll`）。**メールは止めず、LINE にも同じ文を送る**（メールは控え）。ほかの講師あての知らせ（招待・契約書・テストの結果のお願い）はメールのまま。
+- 送る直前に、明細が取り消されていないか・まだその講師とつながっているか・講師が利用中かを確かめる。
+- 外す・ブロックすると、給与の知らせはメールだけになる。外した LINE は、またつなげる。
+- 講師から届いた文は「LINE の連絡」に「講師」として出る。給与の知らせの文（額が入る）はこの画面に出さない。
 
 ## 4. 設定（Worker `stepwise-api`）
 

@@ -18,6 +18,17 @@ export async function lineRecipients(c, familyId) {
   if (!lineReady(c.env || {}) || !familyId) return [];
   return (await c.db.prepare("select lineId, displayName from lineContacts where familyId = ? and kind = 'user' and status = 'linked' order by linkedAt").bind(familyId).all()).results;
 }
+// 講師に届く LINE（代表がスタッフの画面でつないだもの。docs/LINE.md 13 章）。利用中でない講師には送らない
+const STAFF_SQL = "select l.lineId, l.displayName from lineContacts l join staff s on s.id = l.staffId where l.staffId = ? and l.kind = 'user' and l.status = 'linked' and s.status = 'active' order by l.linkedAt";
+export async function staffLineRecipients(c, staffId) {
+  if (!lineReady(c.env || {}) || !staffId) return [];
+  return (await c.db.prepare(STAFF_SQL).bind(staffId).all()).results;
+}
+export async function staffStillLinked(db, staffId, ids) {
+  if (!staffId || !Array.isArray(ids) || !ids.length) return false;
+  const now = (await db.prepare(STAFF_SQL).bind(staffId).all()).results.map(r => r.lineId);
+  return ids.every(id => now.includes(id));
+}
 // 前日の知らせの届け先：その家族のグループ LINE があればグループ（保護者に見えることに意味がある連絡。11/28 の決まり）、なければ保護者 1 人ずつ
 export async function remindRecipients(c, familyId) {
   if (!lineReady(c.env || {}) || !familyId) return { kind: '', list: [] };

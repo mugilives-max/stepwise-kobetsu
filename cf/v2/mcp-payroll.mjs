@@ -12,9 +12,10 @@ import { requireOwner } from './staff.mjs';
 import { employee } from './employment.mjs';
 import { beginRequest, finishRequest, repeatedRequest, maskEmail } from './mcp-writes.mjs';
 import { workRoutes, workSuggestion, day, unlocked, warnings, pastWork, minute, WORK_LABEL } from './workdays.mjs';
-import { payrollRoutes, payPreview, payrollMail, activePayroll, withItems, employees, rateFor, rateUnlocked, itemView } from './payroll.mjs';
+import { payrollRoutes, payPreview, payrollMail, payrollLineText, activePayroll, withItems, employees, rateFor, rateUnlocked, itemView } from './payroll.mjs';
 import { validMonth, shiftMonth } from './plan-calc.mjs';
 import { todayJst } from './schedule.mjs';
+import { staffLineRecipients, lineLabel } from './line-send.mjs';
 
 export const PAYROLL_WRITES = ['mcp/payroll/month', 'mcp/payroll/workday', 'mcp/payroll/meeting-rate', 'mcp/payroll/confirm', 'mcp/payroll/paid'];
 
@@ -124,12 +125,13 @@ export const mcpPayrollRoutes = {
     const had = await activePayroll(c, s.id, month);
     if (had) fail('already', 'この月の明細はもう確定しています（mcp/payroll/month で読めます）', 409);
     const v = await payPreview(c, s.id, month), mail = { to: maskEmail(s.email), ...payrollMail(month, v) };
-    const confirm = hash({ ...input, items: v.items, net: v.net, gross: v.gross, payOn: v.payOn, workBasis: v.workBasis, email: s.email });
-    if (b.dryRun === true) return { dryRun: true, staffId: s.id, name: nameOf(s), ...totals(v), mails: v.canConfirm ? 1 : 0, mail, ...(v.canConfirm ? { confirm } : {}), note: v.canConfirm ? '確定すると講師にこのメールが 1 通届きます（取り消せません）。直すときは管理画面で明細を取り消します' : '確かめること（issues）が残っているので、まだ確定できません' };
+    const list = await staffLineRecipients(c, s.id), line = list.length ? { to: lineLabel(list), text: payrollLineText(month, v) } : null; // つながっていれば LINE にも 1 通（docs/LINE.md 13 章）
+    const confirm = hash({ ...input, items: v.items, net: v.net, gross: v.gross, payOn: v.payOn, workBasis: v.workBasis, email: s.email, line: list.map(x => x.lineId) });
+    if (b.dryRun === true) return { dryRun: true, staffId: s.id, name: nameOf(s), ...totals(v), mails: v.canConfirm ? 1 : 0, mail, line, ...(v.canConfirm ? { confirm } : {}), note: v.canConfirm ? `確定すると講師にこのメールが 1 通${line ? `と、${line.to}に同じ知らせが 1 通` : ''}届きます（取り消せません）。直すときは管理画面で明細を取り消します` : '確かめること（issues）が残っているので、まだ確定できません' };
     needConfirm(b, confirm);
     await beginRequest(c, b.requestId, 'payrollConfirm', input);
     const { payroll } = await payrollRoutes['payroll/confirm'](c, { staffId: s.id, month, expectedNet: v.net });
-    const result = { requestId: b.requestId, name: nameOf(s), payroll, mails: 1, mail };
+    const result = { requestId: b.requestId, name: nameOf(s), payroll, mails: 1, mail, line };
     await finishRequest(c, b.requestId, 'done', result);
     return result;
   },

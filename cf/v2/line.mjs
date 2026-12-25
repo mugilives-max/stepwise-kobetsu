@@ -8,13 +8,14 @@
 //  admin/line/list・admin/line/unlink … 代表（契約者の画面）
 //  family/line/claim  … 専用リンク（#line-link=…）を開いてログインした保護者の家族と、その LINE をつなぐ。リンクは友だち追加のときに Stepwise が返事で送る
 //                         （LINE_FOLLOW_LINK = '1' のとき。公式アカウントのあいさつメッセージは止めて 1 通にする。2026-11-29 本人「作る」）。7 日・1 回だけ。「リンク」と送れば出し直す
+//  admin/line/staff・admin/line/staff/link・admin/line/staff/unlink … 代表だけ：講師と LINE をつなぐ・外す（給与の知らせが届く。docs/LINE.md 13 章）
 //  admin/line/link    … 代表が、友だち追加した人（まだ家族とつながっていない LINE）を家族とつなぐ。保護者は友だち追加するだけでよい
 //                         （2026-11-29 本人「保護者ページで番号を出すのは得策ではない…保護者の手間になりますし、それを説明するのも労力」）。番号での結びつけも残す
 // 秘密: LINE_CHANNEL_SECRET・LINE_CHANNEL_ACCESS_TOKEN（wrangler secret。本人が入れる）。LINE_OA_ID（@ で始まる ID）。
 // 保護者に見せるのは LINE_FAMILY_OPEN = '1' のときだけ（友だち追加のお願いは 12 月の規約の説明のあと。issues/stepwise-official-line）。テスト用の家族にはいつでも見せる
 import { fail, audit, newId, iso, CONTRACTOR } from './util.mjs';
 import { requireFamily } from './family.mjs';
-import { requireStaff } from './staff.mjs';
+import { requireStaff, requireOwner } from './staff.mjs';
 import { storeMessage } from './line-inbox.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
 import { recordEffects, deliverEffects } from './effects.mjs';
@@ -70,6 +71,7 @@ async function contactFor(c, kind, lineId) {
 const GREET_GROUP = 'ステップワイズです。ご招待ありがとうございます。塾でこのグループをご家族とおつなぎすると、塾からのお知らせ（授業がある日の朝のお知らせなど）がこのグループに届くようになります。';
 const LINKED_GROUP = 'このグループで、塾からのお知らせ（授業がある日の朝のお知らせなど）を受け取れるようになりました。金額のお知らせは保護者の方 1 人ずつにお送りします。';
 const LINKED_USER = 'この LINE で、塾からのお知らせ（授業の日程・前日のお知らせ・請求など）を受け取れるようになりました。';
+const LINKED_STAFF = 'この LINE で、塾からの給与のお知らせを受け取れるようになりました（メールにも同じお知らせが届きます）。';
 const CLAIM_DAYS = 7;
 const followLink = env => String(env.LINE_FOLLOW_LINK || '') === '1';
 const AGAIN = new Set(['リンク', 'りんく', 'つなぐ', 'ログイン']); // 専用リンクを出し直す言葉
@@ -86,6 +88,11 @@ const againText = url => `保護者ページにログインするリンクです
 // 友だち追加・グループへの招待・家族とつながった・ブロック（友だち解除）を、教室管理者にメールで 1 通ずつ知らせる
 const nameOf = r => (r && r.displayName) || '名前なし';
 async function familyLabel(c, familyId) { const f = await c.db.prepare(`select ${CONTRACTOR('f')} label from families f where f.id = ?`).bind(familyId).first(); return f ? String(f.label || '') : ''; }
+// その LINE がつながっている相手（家族か講師）
+async function partyLabel(c, r) {
+  if (r.staffId) { const s = await c.db.prepare('select name from staff where id = ?').bind(r.staffId).first(); return s ? `講師の${s.name}さん` : '講師'; }
+  const fam = r.familyId ? await familyLabel(c, r.familyId) : ''; return fam ? fam + 'さんの家族' : '家族';
+}
 // つながった家族に「LINE がつながってから」の請求の依頼が待っていれば、その一言（cf/v2/clerk.mjs の waitLine）
 async function waitingInvoices(c, familyId) {
   const rows = (await c.db.prepare("select title, action from clerkWork where status = 'open' and action <> ''").all()).results
@@ -109,20 +116,20 @@ async function onEvent(c, ev) {
     if (kind === 'group') await reply(c.env, ev.replyToken, GREET_GROUP); // グループに招かれたときだけ案内（あいさつメッセージはグループには出ない）
     else if (followLink(c.env)) { const cur = await c.db.prepare('select * from lineContacts where id = ?').bind(row.id).first(); if (cur.status !== 'linked') await reply(c.env, ev.replyToken, welcomeText(await claimUrl(c, cur))); } // 専用リンクつきのあいさつ（1 通。Reply は通数に数えない）
     const cur = await c.db.prepare('select * from lineContacts where id = ?').bind(row.id).first();
-    const fam = cur.familyId ? await familyLabel(c, cur.familyId) : '';
+    const party = await partyLabel(c, cur);
     await staffNotice(c, kind === 'group' ? `【LINE】グループに招かれました：${nameOf(cur)}` : `【LINE】友だち追加：${nameOf(cur)}さん`,
       (kind === 'group' ? `公式 LINE が、グループ「${nameOf(cur)}」に招かれました。` : `「${nameOf(cur)}」さんが公式 LINE を友だち追加しました。`)
-      + (cur.status === 'linked' ? `${fam ? fam + 'さんの家族' : '家族'}とつながっています。`
-        : cur.familyId ? `前に${fam ? fam + 'さんの家族' : '家族'}とつながっていた LINE です。管理画面の契約者の「LINE」でつなぎ直せます。`
-        : kind === 'user' && followLink(c.env) ? '保護者ページにログインするリンクを返事で送りました。保護者がログインすると家族とつながり、もう一度お知らせします。体験・相談の方なら、そのままトークでやり取りできます。急ぐときは、管理画面の契約者の「LINE」から、つなぐ家族を選べます。'
+      + (cur.status === 'linked' ? `${party}とつながっています。`
+        : cur.familyId ? `前に${party}とつながっていた LINE です。管理画面の契約者の「LINE」でつなぎ直せます。`
+        : kind === 'user' && followLink(c.env) ? '保護者ページにログインするリンクを返事で送りました。保護者がログインすると家族とつながり、もう一度お知らせします。体験・相談の方なら、そのままトークでやり取りできます。講師なら、管理画面の「設定」→「スタッフ」でその講師を開いてつなげます。急ぐときは、管理画面の契約者の「LINE」から、つなぐ家族を選べます。'
         : 'まだ家族とつながっていません。管理画面の契約者の「LINE」から、つなぐ家族を選べます。'));
     return ev.type;
   }
   if (ev.type === 'unfollow' || ev.type === 'leave') {
     const before = await c.db.prepare('select * from lineContacts where lineId = ?').bind(lineId).first();
-    await c.db.prepare("update lineContacts set status = 'left', updatedAt = ? where lineId = ?").bind(now, lineId).run();
+    await c.db.prepare("update lineContacts set status = 'left', staffId = '', updatedAt = ? where lineId = ?").bind(now, lineId).run();
     await audit(c, 'lineLeft', lineId.slice(0, 8), { kind });
-    if (before && before.status !== 'left') { const fam = before.familyId ? await familyLabel(c, before.familyId) : ''; await staffNotice(c, kind === 'group' ? `【LINE】グループから外れました：${nameOf(before)}` : `【LINE】ブロック・友だち解除：${nameOf(before)}さん`, `${kind === 'group' ? `公式 LINE がグループ「${nameOf(before)}」から外れました。` : `「${nameOf(before)}」さんが公式 LINE をブロックしたか、友だちから外しました。`}${before.status === 'linked' ? `${fam ? fam + 'さんの家族' : '家族'}へのお知らせは、この LINE には届かなくなります（ほかに LINE が無ければメールで届きます）。` : ''}`); }
+    if (before && before.status !== 'left') { const party = await partyLabel(c, before); await staffNotice(c, kind === 'group' ? `【LINE】グループから外れました：${nameOf(before)}` : `【LINE】ブロック・友だち解除：${nameOf(before)}さん`, `${kind === 'group' ? `公式 LINE がグループ「${nameOf(before)}」から外れました。` : `「${nameOf(before)}」さんが公式 LINE をブロックしたか、友だちから外しました。`}${before.status === 'linked' ? before.staffId ? `${party}への給与のお知らせは、この LINE には届かなくなります（メールは届きます）。友だち追加し直したら、スタッフの画面でつなぎ直してください。` : `${party}へのお知らせは、この LINE には届かなくなります（ほかに LINE が無ければメールで届きます）。` : ''}`); }
     return ev.type;
   }
   if (ev.type !== 'message' || !ev.message) return 'skip';
@@ -138,6 +145,7 @@ async function onEvent(c, ev) {
   }
   // グループでは、1 人の userId ではなくグループを家族と結びつける
   const row = await contactFor(c, kind, lineId);
+  if (row.staffId) { await reply(c.env, ev.replyToken, 'この LINE は講師の方としてつながっています。ご家族としてつなぐときは、教室へご連絡ください。'); return 'badCode'; }
   const hit = await c.db.prepare('select * from lineLinkCodes where code = ?').bind(code).first();
   if (!hit || hit.usedAt || hit.expiresAt < now) {
     await reply(c.env, ev.replyToken, '番号が見つからないか、期限（30 分）が切れています。保護者ページでもう一度番号を出して、送り直してください。');
@@ -212,7 +220,7 @@ export const lineRoutes = {
     if (!cl || cl.usedAt || cl.expiresAt < now) fail('badLink', 'このリンクは使えません（期限が切れたか、使用済みです）。公式 LINE のトークで「リンク」と送ると、新しいリンクが届きます');
     const row = await c.db.prepare('select * from lineContacts where id = ?').bind(cl.contactId).first();
     if (!row || row.status === 'left') fail('badLink', 'この LINE は、公式アカウントの友だちから外れています。友だち追加し直してください');
-    if (row.status === 'linked' && row.familyId !== me.id) fail('badLink', 'この LINE は、ほかのご家族とつながっています。教室へご連絡ください');
+    if (row.status === 'linked' && row.familyId !== me.id) fail('badLink', 'この LINE は、ほかのご家族か講師の方とつながっています。教室へご連絡ください');
     const fam = await c.db.prepare('select id, status from families where id = ?').bind(me.id).first();
     if (!fam || fam.status !== 'active') fail('badLink', 'このリンクは使えません。教室へご連絡ください');
     const name = row.displayName || await profileName(c.env, row.kind, row.lineId), fresh = row.status !== 'linked';
@@ -234,7 +242,7 @@ export const lineRoutes = {
   },
   'admin/line/list': async (c, b) => {
     await requireStaff(c, b, 'manager');
-    const rows = (await c.db.prepare(`select l.*, ${CONTRACTOR('f')} familyName from lineContacts l left join families f on f.id = l.familyId where l.status in ('linked', 'pending') order by l.status, familyName, l.linkedAt`).all()).results;
+    const rows = (await c.db.prepare(`select l.*, ${CONTRACTOR('f')} familyName from lineContacts l left join families f on f.id = l.familyId where l.status in ('linked', 'pending') and l.staffId = '' order by l.status, familyName, l.linkedAt`).all()).results;
     return { ready: lineReady(c.env), open: String(c.env.LINE_FAMILY_OPEN || '') === '1', openIds: openIds(c.env), oaId: String(c.env.LINE_OA_ID || ''), contacts: rows.map(r => ({ ...contactView(r), familyId: r.familyId, familyName: r.familyName || '' })) };
   },
   // 代表の確認の一言に出す届け先（家族・生徒・計画の行・キャンセル料・請求・授業のどれかから家族を引く）。LINE でつながっていなければ notifyVia は空（メール）
@@ -254,7 +262,7 @@ export const lineRoutes = {
     await requireStaff(c, b, 'manager');
     const row = await c.db.prepare('select * from lineContacts where id = ?').bind(String(b.contactId || '')).first();
     if (!row) fail('notFound', 'その LINE が見つかりません。画面を読み直してください', 404);
-    if (row.status !== 'pending') fail('badStatus', row.status === 'linked' ? 'この LINE はもうほかの家族とつながっています' : 'この LINE はブロックされたか、つなぎを外したものです', 409);
+    if (row.status !== 'pending') fail('badStatus', row.status === 'linked' ? 'この LINE はもうほかの家族か講師とつながっています' : 'この LINE はブロックされたか、つなぎを外したものです', 409);
     const fam = await c.db.prepare('select id, status from families where id = ?').bind(String(b.familyId || '')).first();
     if (!fam || fam.status !== 'active') fail('notFound', '家族が見つかりません', 404);
     const now = iso(c.now), name = row.displayName || await profileName(c.env, row.kind, row.lineId);
@@ -268,9 +276,40 @@ export const lineRoutes = {
   },
   'admin/line/unlink': async (c, b) => {
     await requireStaff(c, b, 'manager');
-    const r = await c.db.prepare("update lineContacts set status = 'unlinked', updatedAt = ? where id = ? and status = 'linked'").bind(iso(c.now), String(b.id || '')).run();
+    const r = await c.db.prepare("update lineContacts set status = 'unlinked', updatedAt = ? where id = ? and status = 'linked' and staffId = ''").bind(iso(c.now), String(b.id || '')).run();
     if (!r.meta || !r.meta.changes) fail('notFound', 'つながっている LINE が見つかりません');
     await audit(c, 'lineUnlinked', String(b.id || ''), { by: 'staff' });
+    return {};
+  },
+  // ---- 講師とのつなぎ（代表だけ。給与の額が届くので、教室管理者の役割だけでは変えられない） ----
+  'admin/line/staff': async (c, b) => {
+    await requireOwner(c, b);
+    const rows = (await c.db.prepare("select * from lineContacts where kind = 'user' and (status = 'pending' or (status = 'linked' and staffId <> '')) order by createdAt desc").all()).results;
+    return { ready: lineReady(c.env), contacts: rows.map(r => ({ ...contactView(r), staffId: r.staffId, addedAt: r.createdAt })) };
+  },
+  'admin/line/staff/link': async (c, b) => {
+    await requireOwner(c, b);
+    if (!lineReady(c.env)) fail('lineClosed', '公式 LINE がまだ使えません');
+    const who = await c.db.prepare('select id, name, status, contractType from staff where id = ?').bind(String(b.staffId || '')).first();
+    if (!who || who.status !== 'active' || who.contractType !== 'employee') fail('notFound', '利用中の講師だけ、LINE とつなげます', 404);
+    if (await c.db.prepare("select 1 from lineContacts where staffId = ? and status = 'linked'").bind(who.id).first()) fail('already', 'この講師はもう LINE とつながっています。替えるときは、先に外してください', 409);
+    const row = await c.db.prepare('select * from lineContacts where id = ?').bind(String(b.contactId || '')).first();
+    if (!row || row.kind !== 'user') fail('notFound', 'その LINE が見つかりません。画面を読み直してください', 404);
+    if (row.status !== 'pending') fail('badStatus', 'この LINE は、もうほかの方とつながっているか、つなぎを外したものです', 409);
+    const now = iso(c.now), name = row.displayName || await profileName(c.env, row.kind, row.lineId);
+    const r = await c.db.prepare("update lineContacts set staffId = ?, status = 'linked', linkedAt = ?, displayName = ?, updatedAt = ? where id = ? and status = 'pending' and not exists (select 1 from lineContacts x where x.staffId = ? and x.status = 'linked')").bind(who.id, now, name, now, row.id, who.id).run();
+    if (!r.meta || !r.meta.changes) fail('conflict', 'ほかの操作で変わりました。画面を読み直してください', 409);
+    await audit(c, 'lineLinked', who.id, { kind: 'staff', contact: row.id, by: 'staff' });
+    const queued = await recordEffects(c.db, [{ kind: 'line', to: [row.lineId], names: [name], familyId: '', staffId: who.id, text: LINKED_STAFF, notice: null, audience: 'staff', held: !(await isLive(c)) }], c.now);
+    c.queued = (c.queued || []).concat(queued);
+    return { displayName: name, notified: queued.length > 0 };
+  },
+  // 外すと、まだだれともつながっていない LINE に戻る（つなぎ間違いを直せるように）
+  'admin/line/staff/unlink': async (c, b) => {
+    await requireOwner(c, b);
+    const r = await c.db.prepare("update lineContacts set staffId = '', status = 'pending', linkedAt = '', updatedAt = ? where id = ? and status = 'linked' and staffId <> ''").bind(iso(c.now), String(b.id || '')).run();
+    if (!r.meta || !r.meta.changes) fail('notFound', 'つながっている LINE が見つかりません');
+    await audit(c, 'lineUnlinked', String(b.id || ''), { by: 'staff', kind: 'staff' });
     return {};
   },
 };

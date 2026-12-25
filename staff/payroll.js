@@ -155,7 +155,7 @@ function detailPart(ctx, name) {
   if (v.issues.length) h += `<ul class="small">${v.issues.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
   h += '<h3 style="margin-bottom:0">調整・立替</h3><div class="small muted">時間で働いた分は勤務実績で入れます。立替・交通費は源泉徴収の外です。</div>' + detail.adjusts.map(a => `<div class="row small">${a.kind === 'expense' ? '立替' : '調整'} ${esc(a.label)} ${yen(a.amount)} <button data-action="pr-adj-del" data-id="${esc(a.id)}"${ctx.dis()}>外す</button></div>`).join('')
     + `<form class="row" data-form="pr-adj"><select name="kind" aria-label="種類" style="width:auto"><option value="expense">立替・交通費</option><option value="wage">賃金の調整</option></select><input name="label" maxlength="60" placeholder="内容（例: 教材のコピー代）" style="flex:2" required><input type="number" name="amount" placeholder="金額" style="width:8em" required><button${ctx.dis()}>足す</button></form>`;
-  if (v.canConfirm && ended) h += `<p><button class="primary" data-action="pr-confirm" data-net="${v.net}"${ctx.dis()}>この内容で確定する（差引 ${yen(v.net)}）</button></p><p class="small muted">確定すると講師に明細のお知らせが届きます。</p>`;
+  if (v.canConfirm && ended) h += `<p><button class="primary" data-action="pr-confirm" data-net="${v.net}"${ctx.dis()}>この内容で確定する（差引 ${yen(v.net)}）</button></p><p class="small muted">確定すると講師に明細のお知らせが届きます。届け先：メール${detail.notifyLine ? 'と' + ctx.esc(detail.notifyLine) : ''}</p>`;
   else if (!ended) h += '<p class="small muted">月が終わってから確定できます。</p>';
   return h + '</div>';
 }
@@ -232,7 +232,8 @@ export async function payrollClick(ctx, a, b) {
   }
   if (a === 'pr-print' || a === 'pr-print-mine') return false; // app.js で（新しい窓を先に開くため）
   if (a === 'pr-confirm') {
-    if (!confirm('この内容で確定しますか？ 講師に明細のお知らせのメールが届きます。')) return true;
+    const line = detail && detail.notifyLine;
+    if (!confirm(`この内容で確定しますか？ 講師に明細のお知らせのメールが届きます。${line ? `\n${line}にも同じお知らせが届きます。` : ''}`)) return true;
     r = await ctx.call('payroll/confirm', { staffId: open, month, expectedNet: Number(b.dataset.net) }); msg = '確定しました'; if (r.ok) { detail = null; list = null; }
   } else if (a === 'pr-adj-del') { r = await ctx.call('payroll/adjust/delete', { id: b.dataset.id }); msg = '外しました'; if (r.ok) { detail = null; list = null; } }
   else return false;

@@ -1,6 +1,6 @@
 // Notification validity is checked again immediately before delivery/retry.
 import { iso } from './util.mjs';
-import { stillLinked } from './line-send.mjs';
+import { stillLinked, staffStillLinked } from './line-send.mjs';
 export async function currentNotice(db, item, now = Date.now()) {
   if (item.testOnly || item.held) return false;
   const n = item.notice;
@@ -17,6 +17,11 @@ export async function currentNotice(db, item, now = Date.now()) {
   }
   // 代表がこちらから送る連絡（line-inbox.mjs の admin/line/outbox/send）: 届け先がまだ同じ家族とつながっているときだけ送る
   if (n.type === 'lineMessage') return stillLinked(db, item.familyId, item.to);
+  // 講師への給与明細の知らせ（payroll.mjs）: 明細が取り消されておらず、まだその講師とつながっているときだけ
+  if (n.type === 'payroll') {
+    const p = await db.prepare("select staffId from payrollMonths where id = ? and status <> 'void'").bind(((n.targets || [])[0] || {}).id || '').first();
+    return !!p && p.staffId === item.staffId && staffStillLinked(db, item.staffId, item.to);
+  }
   const tables = {plan:'planLines',condition:'conditions',special:'specials',invoice:'invoices',fee:'cancellationFees',schedule:'lessons',lesson:'lessons',invoiceVoid:'invoices',remind:'lessons',receipt:'invoices',payRemind:'invoices',reportAck:'invoices',requestAck:'lessons',moveOffer:'lessonMoves'};
   const table = tables[n.type]; if (!table) return false;
   for (const t of n.targets || []) {

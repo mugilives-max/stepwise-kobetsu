@@ -18,6 +18,8 @@ import { todayJst } from './schedule.mjs';
 import { validMonth, monthEnd, shiftMonth } from './plan-calc.mjs';
 import { monthlyWithholding } from './tax-table.mjs';
 import { payeeAccount } from './staff-bank.mjs';
+import { staffLineRecipients, lineLabel } from './line-send.mjs';
+import { isLive } from './accounts.mjs';
 
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ') || s.name || '';
 const sameVersion = (row, b) => { if (Number(b.version) !== Number(row.version)) fail('conflict', 'ほかの操作で変わりました。画面を更新してください', 409); };
@@ -131,6 +133,9 @@ async function getPayroll(c, id) { const p = await c.db.prepare('select * from p
 // 確定したときに講師へ届くメール（MCP の試し実行でも同じ文を見せる）
 export const payrollMail = (month, v) => ({ subject: `[ステップワイズ] ${Number(month.slice(5))}月分の給与明細`, body: `${Number(month.slice(5))}月分の給与が確定しました。\n差引支給額 ${v.net.toLocaleString('ja-JP')}円（${v.payOn} にお支払いします）\n明細は「給与」の画面で見られます。\n\nhttps://www.stepwise-education.jp/staff/#payroll` });
 
+// 講師の LINE がつながっていれば、メールに加えて LINE にも同じ知らせを送る（2026-12-25 本人。docs/LINE.md 13 章）。メールは控えとして残す
+export const payrollLineText = (month, v) => { const m = payrollMail(month, v); return m.subject.replace('[ステップワイズ] ', '【ステップワイズ】') + '\n\n' + m.body; };
+
 // 時給を変えられるのは、まだ確定していない月から
 export async function rateUnlocked(c, staffId, startsOn) {
   const confirmedLater = await c.db.prepare("select month from payrollMonths where staffId = ? and month >= ? and status <> 'void' order by month limit 1").bind(staffId, startsOn).first();
@@ -194,7 +199,8 @@ export const payrollRoutes = {
     if (p) return { payroll: await withItems(c, p), ...(c.serviceStaff ? {} : { payee: await payeeAccount(c, p.staffId) }) };
     const v = await payPreview(c, String(b.staffId || ''), b.month);
     const adjusts = (await c.db.prepare("select * from payrollAdjustments where staffId = ? and month = ? and payrollId = '' order by createdAt").bind(v.staffId, b.month).all()).results.map(a => ({ id: a.id, kind: a.kind, label: a.label, amount: a.amount }));
-    return { preview: v, adjusts };
+    const line = await staffLineRecipients(c, v.staffId);
+    return { preview: v, adjusts, notifyLine: line.length ? lineLabel(line) : '' };
   },
   // 調整（確定の前）。理由と金額（マイナスもよい）。kind: wage 賃金の調整 / expense 立替・交通費（賃金でない。源泉徴収の外）
   'payroll/adjust/add': async (c, b) => {
@@ -246,6 +252,8 @@ export const payrollRoutes = {
     try{await db.batch(stmts);}catch(e){if(/work changed during payroll/.test(String(e)))fail('conflict','勤務の記録が更新されました。読み直してから給与を確定してください',409);throw e;}
     const s = await db.prepare('select email from staff where id = ?').bind(staffId).first();
     c.effects.push({ kind: 'mail', to: s.email, name: 'ステップワイズ', ...payrollMail(b.month, v), audience: 'staff' });
+    const line = await staffLineRecipients(c, staffId);
+    if (line.length) c.effects.push({ kind: 'line', to: line.map(x => x.lineId), names: line.map(x => x.displayName), familyId: '', staffId, text: payrollLineText(b.month, v), notice: { type: 'payroll', targets: [{ id }] }, audience: 'staff', held: !(await isLive(c)) });
     await audit(c, 'payrollConfirm', id, { staffId, month: b.month, gross: v.gross, net: v.net });
     return { payroll: await withItems(c, await getPayroll(c, id)) };
   },

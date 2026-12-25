@@ -13,7 +13,7 @@ const jstDate = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 
 // お知らせの種類（effects の payload.notice.type。cf/v2/notice-policy.mjs の表と同じ名前）
-const TYPE_LABEL = { plan: '受講計画書', condition: '個別受講条件書', special: '特別単価合意書', invoice: '請求', payRemind: '支払いの知らせ', invoiceVoid: '請求の取り消し', fee: 'キャンセル料', receipt: '入金の確認', reportAck: '振込の連絡の受け付け',
+const TYPE_LABEL = { payroll: '給与明細の知らせ', plan: '受講計画書', condition: '個別受講条件書', special: '特別単価合意書', invoice: '請求', payRemind: '支払いの知らせ', invoiceVoid: '請求の取り消し', fee: 'キャンセル料', receipt: '入金の確認', reportAck: '振込の連絡の受け付け',
   schedule: '授業の日程の確認のお願い', lesson: '授業のお知らせ', moveOffer: '授業の日時の変更の案', requestAck: '連絡の受け付け', remind: '授業の前のリマインド',
   challenge: 'ログイン・登録の案内', lineReply: 'LINE の返事', lineMessage: 'LINE の連絡', terms: '共通規約の同意のお願い', renewal: '契約の更新の案内', consentCopy: '承諾の控え', lineLinked: 'LINE の結びつけの知らせ', other: 'そのほか' };
 // notice が無い送信は、件名（LINE は 1 行目）から見分ける。見分けられないものは other で、件名をそのまま返す
@@ -90,6 +90,7 @@ export const serviceReadRoutes = {
     const fams = (await c.db.prepare(`select f.id, f.email, ${CONTRACTOR('f')} contractor from families f`).all()).results;
     const byId = Object.fromEntries(fams.map(f => [f.id, f])), byMail = Object.fromEntries(fams.filter(f => f.email).map(f => [String(f.email).toLowerCase(), f]));
     const staffByMail = includeStaff ? Object.fromEntries((await c.db.prepare("select name, email from staff where email <> ''").all()).results.map(s => [String(s.email).toLowerCase(), s.name])) : {};
+    const staffById = includeStaff ? Object.fromEntries((await c.db.prepare('select id, name from staff').all()).results.map(s => [s.id, s.name])) : {};
     const LIMIT = 500;
     const rows = (await c.db.prepare("select id, createdAt, kind, payload, status, attempts, error, sentAt, deliveryState from effects where kind in ('mail', 'line') and createdAt >= ? and createdAt < ? order by id desc limit 2000")
       .bind(new Date(start).toISOString(), new Date(end).toISOString()).all()).results;
@@ -104,7 +105,7 @@ export const serviceReadRoutes = {
       const subject = (r.kind === 'line' ? (head.startsWith('【ステップワイズ】') ? head : '') : String(p.subject || '')).slice(0, 120);
       const type = typeOf(r.kind, p, subject);
       notices.push({ id: r.id, createdAt: r.createdAt, sentAt: r.sentAt || '', channel: r.kind, type, typeLabel: TYPE_LABEL[type], subject, audience,
-        familyId: fam ? fam.id : '', toName: fam ? fam.contractor || '' : audience === 'owner' ? '代表' : staffByMail[String(p.to || '').toLowerCase()] || '',
+        familyId: fam ? fam.id : '', toName: fam ? fam.contractor || '' : audience === 'owner' ? '代表' : staffById[p.staffId] || staffByMail[String(p.to || '').toLowerCase()] || '',
         result: result(r), attempts: r.attempts, ...(r.status !== 'sent' && r.error ? { error: String(r.error).slice(0, 200) } : {}), ...(p.testOnly ? { testOnly: true } : {}), ...(p.held ? { held: true } : {}) });
     }
     const count = k => notices.filter(n => n.result === k).length;
