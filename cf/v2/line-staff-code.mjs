@@ -8,7 +8,7 @@ import { lineReady } from './line-send.mjs';
 const CODE_DAYS = 7; // 招待のリンクと同じ
 const CHARS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // 読み違えやすい 0・O・1・I・L は使わない
 const LETTERS = /[A-Z]/, DIGITS = /[2-9]/;
-function newCode() {
+export function newCode() {
   for (;;) {
     let s = '';
     while (s.length < 8) for (const n of crypto.getRandomValues(new Uint8Array(16))) if (n < 248 && s.length < 8) s += CHARS[n % 31];

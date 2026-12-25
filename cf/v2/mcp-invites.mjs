@@ -3,20 +3,38 @@
 //  mcp/enrollment/invite   … 作ってある入塾の案内を、保護者のメールアドレスへ送る（受講条件はそのまま。リンクは作り直す）
 // 決まりは画面と同じ（ここは入口だけ）。dryRun の confirm が合うときだけ送る。事務員の鍵では通らない。
 // 合言葉と招待のリンクは会話に返さない（ログイン・給与の知らせの鍵になるため）。控えの文では伏せる。
-import { fail, sha256Hex, normEmail, validEmail, iso } from './util.mjs';
+import { fail, sha256Hex, normEmail } from './util.mjs';
 import { requireStaff, requireOwner } from './staff.mjs';
 import { beginRequest, finishRequest, repeatedRequest, studentWithFamily, checkScope, maskEmail } from './mcp-writes.mjs';
 import { canGuideStaff, guideText, hideStaffCode } from './line-staff-code.mjs';
 import { STAFF_LINE_SUBJECT, staffLineMailBody, lineRoutes } from './line.mjs';
-import { enrollmentRoutes, enrollInviteMail } from './enrollment.mjs';
+import { enrollmentRoutes, enrollInviteMail, checkFamilyEmail, saveFamilyEmail } from './enrollment.mjs';
 
-export const INVITE_WRITES = ['mcp/staff/line-invite', 'mcp/enrollment/invite'];
+export const INVITE_WRITES = ['mcp/staff/line-invite', 'mcp/enrollment/invite', 'mcp/families/email'];
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 const hash = v => sha256Hex(JSON.stringify(v)).slice(0, 32);
 const notClerk = c => { if (c.clerk) fail('clerk', 'この操作は代表との会話からだけできます', 403); };
 const needConfirm = (b, confirm) => { if (b.confirm !== confirm) fail('needConfirm', '内容が見せたときと違うか、確認値がありません。dryRun で見せ直してから confirm を付けてください（何も送っていません）', 409); };
 
 export const mcpInviteRoutes = {
+  // 保護者のメールアドレスの登録だけ。メールは出ない（保護者ページに登録する前の家族だけ。登録後のアドレスはログインに使うので管理画面で）
+  'mcp/families/email': async (c, b) => {
+    notClerk(c); await requireStaff(c, b, 'manager');
+    const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
+    const again = await repeatedRequest(c, b, 'familyEmail'); if (again) return again;
+    const f = await c.db.prepare('select * from families where id = ?').bind(s.familyId).first(), email = await checkFamilyEmail(c, f, b.email);
+    if (email === f.email) fail('already', 'このアドレスはもう登録されています', 409);
+    const input = { familyId: f.id, email }, confirm = hash(['familyEmail', input, f.version]);
+    const shown = { student: fullName(s), email, replaces: maskEmail(f.email), mails: 0 };
+    if (b.dryRun === true) return { dryRun: true, ...shown, confirm, note: 'アドレスを登録するだけで、メールは届きません。' + (f.email ? '前のアドレスへ送った招待のリンクは使えなくなります。' : '前に渡した QR・リンクはそのまま使えます。') + '招待を送るのは send_enrollment_invite です' };
+    needConfirm(b, confirm);
+    await beginRequest(c, b.requestId, 'familyEmail', input);
+    await saveFamilyEmail(c, f, email);
+    const result = { requestId: b.requestId, ...shown, email: maskEmail(email) };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
   'mcp/staff/line-invite': async (c, b) => {
     notClerk(c); await requireOwner(c, b);
     const who = await c.db.prepare("select * from staff where id = ? and contractType = 'employee'").bind(String(b.staffId || '')).first();
@@ -44,9 +62,10 @@ export const mcpInviteRoutes = {
     const f = await c.db.prepare('select * from families where id = ?').bind(s.familyId).first();
     if (f.status === 'stopped') fail('stopped', '停止中の家族には案内できません', 409);
     if (f.passHash) fail('registered', 'この家族は保護者ページに登録済みです。申込みは保護者ページの「入塾のお申込み」からできます', 409);
-    const email = normEmail(b.email || f.email);
-    if (!validEmail(email)) fail('badEmail', '保護者のメールアドレスを確かめてください');
-    if (await c.db.prepare('select 1 from families where email = ? and id <> ?').bind(email, f.id).first()) fail('duplicate', 'このメールアドレスはほかの家族で使われています', 409);
+    // 送るのは登録済みのアドレスだけ。登録は mcp/families/email（送信とは別の操作）。b.email は宛先の照合用で、登録と違えば止める
+    const email = f.email;
+    if (!email) fail('needEmail', '保護者のメールアドレスがまだ登録されていません。先に登録してください（登録だけではメールは届きません）', 409);
+    if (b.email && normEmail(b.email) !== email) fail('emailMismatch', '登録済みのアドレスと違います。直すときは、先にアドレスを登録し直してください（何も送っていません）', 409);
     const cond = await c.db.prepare('select * from conditions where id = ?').bind(offer.conditionId).first();
     if (!cond || cond.status !== 'proposed') fail('staleCondition', '個別受講条件書が変わっています。管理画面で案内し直してください', 409);
     const input = { offerId: offer.id, email }, confirm = hash(['enrollInvite', input, offer.version, cond.id]);
@@ -56,7 +75,6 @@ export const mcpInviteRoutes = {
     if (b.dryRun === true) return { dryRun: true, ...shown, confirm, note: '保護者にこのメールが 1 通届きます（取り消せません）。リンクは 7 日有効で、前に作った QR・リンクは使えなくなります。受講条件（condition）は作ってある案内のまま。変えるときは管理画面の「条件を変えて案内し直す」' };
     needConfirm(b, confirm);
     await beginRequest(c, b.requestId, 'enrollInvite', input);
-    if (email !== f.email) await c.db.prepare('update families set email = ?, updatedAt = ?, version = version + 1 where id = ?').bind(email, iso(c.now), f.id).run();
     const sent = await enrollmentRoutes['admin/enrollment/resend'](c, { offerId: offer.id });
     const result = { requestId: b.requestId, ...shown, mailed: sent.mailed };
     await finishRequest(c, b.requestId, 'done', result);

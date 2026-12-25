@@ -8,7 +8,7 @@ import { currentTerms } from './terms.mjs';
 import { familyRenewals } from './enrollment.mjs';
 import { requireStaff } from './staff.mjs';
 import { requireFamily } from './family.mjs';
-import { issueChallenge, revokeSessions, SITE } from './accounts.mjs';
+import { issueChallenge, revokeSessions, SITE, keepOpenInvite } from './accounts.mjs';
 import { validGrade, GRADE_HINT } from '../../assets/v2/grade-options.js';
 
 // 生徒の専用リンクの鍵。推測できない長さにする（今の鍵もそのまま使える）
@@ -110,6 +110,7 @@ export const peopleRoutes = {
     }
     await c.db.prepare('update families set guardianName = ?, guardianFamilyName = ?, guardianGivenName = ?, guardianFamilyKana = ?, guardianGivenKana = ?, guardianKana = ?, email = ?, phone = ?, note = ?, status = ?, updatedAt = ?, version = version + 1 where id = ? and version = ?')
       .bind(next.guardianName, next.guardianFamilyName || '', next.guardianGivenName || '', next.guardianFamilyKana || '', next.guardianGivenKana || '', next.guardianKana || '', next.email, next.phone, next.note, status, iso(c.now), f.id, f.version).run();
+    if (!f.email) await keepOpenInvite(c, f.id, next.email);
     // 停止・ログインのメールの変更では、今のログインを切る
     if (status === 'stopped' || next.email !== f.email) await revokeSessions(c, 'family', f.id);
     await audit(c, 'familyUpdate', f.id, { status, emailChanged: next.email !== f.email });

@@ -27,7 +27,7 @@ ChatGPT / Codex / 事務員 → Worker stepwise-mcp（別リポジトリ）の /
 |---|---|---|
 | 画面 | `staff/`・`family/`・`student/`・`terms/`、共通部品 `assets/v2/` | main の内容を GitHub Pages が配る（`CNAME` は `www.stepwise-education.jp`）。API の住所は `assets/v2/api.js`（`https://stepwise-api.stepwise-edu.workers.dev/v2/`） |
 | API | `cf/worker/index.mjs`（入口）、`cf/v2/*.mjs`（操作） | `/v2/<操作>` は POST だけ（`files/put`・`files/get` を除く）。操作の一覧は `cf/v2/index.mjs` の `ROUTES`。`/v2/` 以外の GET は疎通確認（`cf/worker/health.mjs`）、前の画面からの呼び出しには「新しいページに切り替えました」（`MOVED`）を返す |
-| 台帳 | D1 `stepwise-v2` | 家族が根っこの表。表の形は `cf/migrations-v2/0001_foundation.sql`〜`0064_line_staff.sql`。設計は [REBUILD_DESIGN.md](REBUILD_DESIGN.md) |
+| 台帳 | D1 `stepwise-v2` | 家族が根っこの表。表の形は `cf/migrations-v2/0001_foundation.sql`〜`0065_line_students.sql`。設計は [REBUILD_DESIGN.md](REBUILD_DESIGN.md) |
 | ファイル | R2 `stepwise-files`（公開しない） | 成績票・請求書・支払明細など。鍵は `f/<id>`（`cf/v2/files.mjs`）。台帳の控えは `backup/` |
 | 付随処理 | Apps Script `stepwise-effects`（`gas-effects/Code.gs`） | メール送信、カレンダーの作成・変更・削除と Meet、週 1 回のドライブへの控え。2026-11-05 に旧シートの Apps Script から差し替えた（`fe7459a`）。反映は手で行う（[gas-effects/README.md](../gas-effects/README.md)） |
 | MCP | Worker `stepwise-mcp`（別リポジトリ `stepwise-mcp`） | 下の 4 章 |

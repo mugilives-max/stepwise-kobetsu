@@ -2,7 +2,7 @@
 import { newId } from './util.mjs';
 import { currentNotice, scheduleDelivery } from './notice-policy.mjs';
 import { mailAttachment } from './files.mjs';
-import { pushLine } from './line-send.mjs';
+import { pushLine, markStudentTold, QUOTA_OUT } from './line-send.mjs';
 const skipReason = e => e.testOnly ? 'テスト用のため送らない' : e.held ? 'まだ切り替え前のため送らない' : '';
 // カレンダーの送信で Apps Script が「ロックのタイムアウト」を返したとき（2026-10-27・10-29 の 2 件）。設定を読むところで止まり、予定は作っていない。
 // 結果不明のまま放っておかず、未送信として自動で送り直す（2026-10-29 本人「この送れなかったやつをそのまま放置されるシステムどうにかならないかな」）
@@ -37,7 +37,7 @@ async function claim(db,q,now){
   return (await db.prepare('select deliveryKey from effects where id = ?').bind(q.id).first()).deliveryKey;
 }
 async function deliverLine(env,db,queued,fetcher,now){
-  let sent=0,failed=0,unknown=0,dismissed=0,blocked=0,error='';
+  let sent=0,failed=0,unknown=0,dismissed=0,blocked=0,error=''; const mails=[];
   for(const q of queued){
     if(await scheduleHeld(db,q.item)){blocked++;continue;}
     if(!(await currentNotice(db,q.item,now))){
@@ -46,12 +46,20 @@ async function deliverLine(env,db,queued,fetcher,now){
     }
     const key=await claim(db,q,now); if(!key) continue;
     const {state,error:err}=await pushLine(env,q.item,key,fetcher), at=new Date(now).toISOString();
+    // 通数を使い切って断られた知らせは、同じ知らせをメールで送る（fallback は familyNotice が付ける。docs/LINE.md 14 章）。LINE の控えは止めて、あとから二重に届かないようにする
+    if(err===QUOTA_OUT&&(q.item.fallback||q.item.mailToo)){
+      await db.prepare("update effects set status = 'dismissed', deliveryState = 'failed', error = ? where id = ? and deliveryState = 'sending'").bind('LINE の通数を使い切ったため、メールで送ります',q.id).run();
+      if(q.item.fallback) mails.push(q.item.fallback);
+      dismissed++;continue;
+    }
     await db.prepare("update effects set status = ?, deliveryState = ?, error = ?, sentAt = ? where id = ? and deliveryState = 'sending'")
       .bind(state==='sent'?'sent':'failed',state,String(err||'').slice(0,300),state==='sent'?at:'',q.id).run();
     await scheduleDelivery(db,q.item,state,at);
+    if(state==='sent')await markStudentTold(db,q.item,at);
     if(state==='sent')sent++;else if(state==='unknown')unknown++;else failed++;
     if(err)error=err;
   }
+  if(mails.length){const m=await deliverRelay(env,db,await recordEffects(db,mails,now),fetcher,now);sent+=m.sent||0;failed+=m.failed||0;unknown+=m.unknown||0;error=error||m.error||'';}
   return {sent,failed,unknown,dismissed,blocked,error};
 }
 async function deliverRelay(env,db,queued,fetcher,now) {

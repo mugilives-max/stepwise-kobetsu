@@ -59,11 +59,13 @@ import { docsSampleRoutes } from './docs-sample.mjs';
 
 import { agreementDocumentRoutes } from './agreement-documents.mjs';
 import { contractRoutes } from './contracts.mjs';
+import { lineStudentRoutes, remindStudentsTomorrow } from './line-student.mjs';
+import { lineQuotaRoutes, watchLineQuota } from './line-quota.mjs';
 import { payRemindRoutes, autoPayRemind } from './pay-remind.mjs';
 import { tentativeCalendarRoutes, syncTentativeCalendar } from './tentative-calendar.mjs';
 
-const ROUTES = { ...payRemindRoutes, ...serviceReadRoutes, ...siteInquiryRoutes, ...referralRoutes, ...ticketRoutes, ...siteStatsRoutes, ...termsPassRoutes, ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...mcpPayrollRoutes, ...mcpBillingRoutes, ...mcpInviteRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...bankCreditRoutes, ...inboxRoutes, ...testSessionRoutes, ...schoolEventRoutes, ...testPrepRoutes, ...lineRoutes, ...lineRemindRoutes, ...lineInboxRoutes, ...lineRichMenuRoutes };
-const MCP_WRITES = new Set([...SERVICE_WRITES, ...PAYROLL_WRITES, ...INVITE_WRITES, 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/plans/edit', 'mcp/plans/send', 'mcp/bank/credits', 'mcp/billing/paid', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/clerk/notes/answer', 'mcp/inbox/list', 'mcp/inbox/upload', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save', 'mcp/schools/events/list', 'mcp/schools/events/save', 'mcp/tests/prep', 'mcp/line/messages/list', 'mcp/line/messages/draft', 'mcp/line/outbox/draft']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の実行記録も。本人が会話で呼んだとき）
+const ROUTES = { ...lineStudentRoutes, ...lineQuotaRoutes, ...payRemindRoutes, ...serviceReadRoutes, ...siteInquiryRoutes, ...referralRoutes, ...ticketRoutes, ...siteStatsRoutes, ...termsPassRoutes, ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...mcpPayrollRoutes, ...mcpBillingRoutes, ...mcpInviteRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...bankCreditRoutes, ...inboxRoutes, ...testSessionRoutes, ...schoolEventRoutes, ...testPrepRoutes, ...lineRoutes, ...lineRemindRoutes, ...lineInboxRoutes, ...lineRichMenuRoutes };
+const MCP_WRITES = new Set([...SERVICE_WRITES, ...PAYROLL_WRITES, ...INVITE_WRITES, 'mcp/line/students', 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/plans/edit', 'mcp/plans/send', 'mcp/bank/credits', 'mcp/billing/paid', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/clerk/notes/answer', 'mcp/inbox/list', 'mcp/inbox/upload', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save', 'mcp/schools/events/list', 'mcp/schools/events/save', 'mcp/tests/prep', 'mcp/line/messages/list', 'mcp/line/messages/draft', 'mcp/line/outbox/draft']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の実行記録も。本人が会話で呼んだとき）
 const MAX_BODY = 200000;
 // 授業を作る・動かす・段階を変える道（調整中の写しをその場で直す。下の handleV2）
 const LESSON_WRITES = /^(schedule\/lessons\/|mcp\/lessons\/|mcp\/notices\/send$|family\/lessons\/|student\/lessons\/|schedule\/events\/|mcp\/events\/|family\/events\/|student\/events\/|tests\/sessions\/|mcp\/tests\/)/; // 生徒のテストも写す（tentative-calendar.mjs）
@@ -73,6 +75,9 @@ const LESSON_WRITES = /^(schedule\/lessons\/|mcp\/lessons\/|mcp\/notices\/send$|
 // 毎晩 22 時: 調整中・確認待ちの授業を代表のカレンダーへ写す（cf/v2/tentative-calendar.mjs。2026-11-14）
 export async function runV2Nightly(env, now = Date.now()) {
   if (!env.DB2) return null;
+  const c = { env, db: env.DB2, now, effects: [], actor: null, userAgent: 'scheduled' };
+  try { await watchLineQuota(c); } catch (e) { console.error('line quota', String((e && e.message) || e).slice(0, 200)); } // LINE の通数の見張り（line-quota.mjs）。失敗しても続ける
+  try { await remindStudentsTomorrow(c); if (c.effects.length) await deliverEffects(env, c.db, await recordEffects(c.db, c.effects, now), fetch, now); } catch (e) { console.error('student remind', String((e && e.message) || e).slice(0, 200)); } // 生徒本人への前の日の知らせ（line-student.mjs）
   return await syncTentativeCalendar(env, env.DB2, now);
 }
 
@@ -87,6 +92,7 @@ export async function runV2Scheduled(env, now = Date.now()) {
   try { result.lineRemind = await autoRemindToday(c); } catch (e) { result.lineRemind = { error: String((e && e.message) || e).slice(0, 200) }; } // 当日の朝の知らせ（グループ LINE の家族。cf/v2/line-remind.mjs）
   try { result.payRemind = await autoPayRemind(c); } catch (e) { result.payRemind = { error: String((e && e.message) || e).slice(0, 200) }; } // 支払期限の 5 日前の知らせ（cf/v2/pay-remind.mjs）
   if (c.queued && c.queued.length) await deliverEffects(env, c.db, c.queued, fetch, c.now);
+  try { result.lineQuota = await watchLineQuota(c); } catch (e) { result.lineQuota = { error: String((e && e.message) || e).slice(0, 200) }; } // LINE の通数の見張り（朝の知らせを送ったあとの数。cf/v2/line-quota.mjs）
   result.files = await cleanupFiles(c);
   if (c.effects.length) await deliverEffects(env, c.db, await recordEffects(c.db, c.effects, c.now),fetch,c.now);
   result.effects = await retryFailedEffects(env, c.db, c.now); // 送れなかったメール・カレンダーを送り直す（3 回まで）

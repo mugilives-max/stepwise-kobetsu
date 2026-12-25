@@ -25,6 +25,7 @@ import { openTickets, ticketUse, whyNot, pickTicket } from './ticket-calc.mjs';
 import { dropTentative } from './tentative-calendar.mjs';
 import { schoolEventsFor } from './school-events.mjs';
 import { LINE_TYPES, lineRecipients, lineLabel } from './line-send.mjs';
+import { studentAck } from './line-student.mjs';
 
 const CAL_PREFIX = '【塾】';
 const ACTIVE = ['held', 'proposed', 'decided', 'done'];
@@ -139,15 +140,17 @@ export async function familyNotice(c, studentId, subject, text, page = 'money', 
   // lineOnly: LINE でつながっていなければ何も送らない（メールを増やさない知らせ。入金確認）
   const { alsoLine, lineOnly, ...mailExtra } = extra; extra = mailExtra;
   const line = (notice && LINE_TYPES.has(notice.type)) || alsoLine ? await lineRecipients(c, s.familyId) : [];
+  // メールの形。LINE で送る知らせにも付けておき、今月の通数を使い切っていたらこれで送る（effects.mjs の deliverLine）
+  const mail = s.email ? { kind: 'mail', to: s.email, name: 'ステップワイズ個別指導', subject: '【ステップワイズ】' + subject, body: text + (text.includes('保護者ページ') ? '' : '\n保護者ページでご確認ください。') + '\n\n確認する：\n' + FAMILY_URL + (page ? '#' + page : '') + '\n\nご不明な点・変更のご希望は、いつものLINEまたは mugilives@gmail.com へご連絡ください。', replyTo: 'mugilives@gmail.com', notice, testOnly: !!s.testOnly, audience: 'family', held: !(await isLive(c)) , ...extra} : null;
   if (line.length) {
     // 控えの「このメールに添付しています」は、LINE では「メールにも添付してお送りしています」に（2026-11-30。LINE の控えにメールと書いてあった）
     const lineBody = text.replace('書面の控えを、このメールに添付しています。', '書面の控えは、メールにも添付してお送りしています。');
-    c.effects.push({ kind: 'line', to: line.map(x => x.lineId), names: line.map(x => x.displayName), familyId: s.familyId, text: '【ステップワイズ】' + subject + '\n\n' + lineBody + '\n\n▼ 確認する\n' + FAMILY_URL + (page ? '#' + page : ''), notice: alsoLine ? null : notice, audience: 'family', held: !(await isLive(c)) });
+    c.effects.push({ kind: 'line', to: line.map(x => x.lineId), names: line.map(x => x.displayName), familyId: s.familyId, text: '【ステップワイズ】' + subject + '\n\n' + lineBody + '\n\n▼ 確認する\n' + FAMILY_URL + (page ? '#' + page : ''), notice: alsoLine ? null : notice, audience: 'family', held: !(await isLive(c)), ...(alsoLine ? { mailToo: true } : mail && !lineOnly ? { fallback: mail } : {}) });
     if (!alsoLine) return true;
   }
   if (lineOnly) return false;
-  if (!s.email) return line.length > 0;
-  c.effects.push({ kind: 'mail', to: s.email, name: 'ステップワイズ個別指導', subject: '【ステップワイズ】' + subject, body: text + (text.includes('保護者ページ') ? '' : '\n保護者ページでご確認ください。') + '\n\n確認する：\n' + FAMILY_URL + (page ? '#' + page : '') + '\n\nご不明な点・変更のご希望は、いつものLINEまたは mugilives@gmail.com へご連絡ください。', replyTo: 'mugilives@gmail.com', notice, testOnly: !!s.testOnly, audience: 'family', held: !(await isLive(c)) , ...extra});
+  if (!mail) return line.length > 0;
+  c.effects.push(mail);
   return true;
 }
 // Bind the exact notice to the lessons it covers (including the MCP sender).
@@ -335,6 +338,8 @@ async function lessonRequest(c, studentIds, who, b) {
     cancel: ['キャンセルの連絡を受け付けました', fee ? `キャンセル料 ${fee.amount.toLocaleString('ja-JP')}円 は、次の請求に入ります。` : '塾に伝わりました。'] }[kind];
   await familyNotice(c, s.id, ack[0], `${name}さんの授業${who.kind === 'student' ? '（生徒さん本人からの連絡）' : ''}\n${lessonLine(l)}${kind === 'late' ? `\n${lateMin}分遅れる${note ? '：' + note : ''}` : note ? '\n内容：' + note : ''}\n\n${ack[1]}`,
     familyTarget('schedule', { student: s.id, month: l.date.slice(0, 7), kind: 'lesson', refs: next.id + '.' + next.version }), { type: 'requestAck', targets: [{ id: l.id }] }, { lineOnly: true });
+  // 生徒本人が出した連絡なら、本人の LINE にも受け付けを返す（料金は書かない。line-student.mjs）
+  if (who.kind === 'student') await studentAck(c, l, kind, ack[0], kind === 'late' ? `${lateStart}〜${endText(l.start, l.minutes)} の授業になります（終わりの時刻は変わりません）。` : kind === 'cancel' ? '塾に伝わりました。' : ack[1]);
   await audit(c, 'lessonRequest:' + kind, l.id, { request: id });
   return { lesson: lessonView(next), request: { id, kind, status: ['rest', 'late'].includes(kind) ? 'done' : 'open' }, ...(kind === 'late' ? { late: { minutes: lateMin, start: lateStart, end: endText(l.start, l.minutes) } } : {}), ...(fee ? { fee: { amount: fee.amount } } : {}) };
 }

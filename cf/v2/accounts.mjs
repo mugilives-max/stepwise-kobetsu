@@ -85,6 +85,8 @@ export async function changePassword(c, kind, me, { current, next }) {
 }
 
 // 招待・再設定のリンクを作ってメールを積む。返すのはリンク（招待はコピーして渡せるように画面にも出す）
+// アドレスなしで作った招待（QR・リンク）を、あとからアドレスを登録しても使えるままにする（登録だけで、渡した QR が黙って無効にならないように。2026-12-25）
+export const keepOpenInvite = (c, familyId, email) => email ? c.db.prepare("update authChallenges set email = ? where purpose = 'familyInvite' and subjectId = ? and email = '' and usedAt = ''").bind(email, familyId).run() : null;
 export async function issueChallenge(c, kind, purpose, who, mail, returnTo = '') {
   // メールアドレスをまだ知らない家族への招待（2026-12-18 本人「招待はできればスムーズに」）。メールは出さずリンクだけ作り、アドレスは保護者が受け取るときに入れる
   const open = kind === 'family' && purpose === KINDS.family.invite && !who.email && !mail;

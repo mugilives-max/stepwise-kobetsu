@@ -7,6 +7,8 @@ import { gradesRoutes } from './grades.mjs';
 import { billingRoutes } from './billing.mjs';
 import { failedEffectsCount } from './effects-admin.mjs';
 import { lessonAlerts } from './alerts.mjs';
+import { studentNewsWaiting } from './line-student.mjs';
+import { quotaAlerts } from './line-quota.mjs';
 import { openClerkAsks } from './clerk.mjs';
 import { inboxWaiting } from './inbox.mjs';
 import { testPrep } from './test-prep.mjs';
@@ -38,7 +40,7 @@ export const homeRoutes = {
         or exists (select 1 from cancellationFees f join lessons l on l.id = f.lessonId where f.studentId = s.id and f.invoiceId = '' and f.amount > 0 and l.date <= ?))
       and not exists (select 1 from invoices v where v.familyId = s.familyId and v.month = ? and v.status <> 'void')`).bind(prevEnd, prevEnd, prevMonth).first()).n : 0;
     // アラート（未公開・重複。cf/v2/alerts.mjs）: 対応することより上に出す。教室管理者だけ
-    const alerts = manager ? await lessonAlerts(c) : [];
+    const alerts = manager ? [...await quotaAlerts(c), ...await lessonAlerts(c)] : []; // LINE の通数が少ないとき（line-quota.mjs）も同じ枠に
     // 事務員（AI）から代表への確認（docs/CLERK.md 5 章）。上限なし（2026-11-27 本人「上限なし」）
     const clerk = manager ? await openClerkAsks(c) : [];
     const prep = manager ? await testPrep(c) : []; // テスト前（3 週間以内に始まるテストと、14 日前からの対策の授業の数。cf/v2/test-prep.mjs）
@@ -66,6 +68,7 @@ export const homeRoutes = {
     if (manager) add('lineInbox', 'LINE の連絡', await lineInboxWaiting(c), '#line', '個別のトーク');
     if (manager) add('webInquiry', 'ホームページの問い合わせ', await webInquiryWaiting(c), '#line', 'フォームから'); // site-inquiry.mjs。LINE の連絡と同じ画面に並ぶ
     if (manager) add('remind', '明日の知らせ', await remindWaiting(c), '#remind', '公式 LINE で送る');
+    if (manager) add('studentLine', '生徒への知らせ', await studentNewsWaiting(c), '#studentline', '決まった・変わった授業を LINE で');
     if (manager) add('effects', '送信失敗', failedEffects, '#effects', 'メール・カレンダー。送り直せます');
     // 提出箱に入って 1 日以上振り分けられていないファイル（2026-11-28。事務員の振り分け漏れ・塾の資料でないものが入った、に気づくため。docs/MATERIALS.md）
     if (manager) add('inboxStale', '未振り分けのファイル', Number((await c.db.prepare("select count(*) n from inboxItems where status = 'new' and createdAt < ?").bind(new Date(c.now - 86400e3).toISOString()).first()).n || 0), '#clerk/inbox', '提出箱に 1 日以上');

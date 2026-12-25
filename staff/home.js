@@ -50,6 +50,20 @@ export function remindPage(ctx) {
   if (none.length) h += `<section class="ha-sec" aria-labelledby="rm-none">${head('rm-none', 'LINE なし', 0, `<span class="c">${none.length}家族</span>`)}<div class="ha-box">${none.map(f => `<div class="ha-row"><span class="b"><span class="t">${who(f)}</span><span class="d">公式 LINE がつながっていません</span></span></div>`).join('')}</div></section>`;
   return `<div class="home-a">${h}</div>`;
 }
+// 生徒への知らせ（#studentline。cf/v2/line-student.mjs）: LINE でつながった生徒に、決まった・変わった・なくなった授業を。文を見て、生徒ごとに「送る」
+let studentLines = null;
+export function resetStudentLines() { studentLines = null; }
+export function studentLinePage(ctx) {
+  const { esc } = ctx;
+  if (!studentLines) { studentLines = { loading: true }; ctx.call('line/students/list', {}).then(r => { studentLines = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
+  if (studentLines.loading) return ctx.notice() + '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
+  if (studentLines.error) return `${ctx.notice()}<p class="notice error">${esc(studentLines.error)}</p>`;
+  const list = studentLines.students;
+  if (!list.length) return `${ctx.notice()}<div class="home-a"><p class="muted">生徒に伝えていない授業はありません。</p></div>`;
+  const row = x => `<div class="ha-row rm-row"><span class="b"><span class="t">${esc(x.name)}${x.sending ? '<small class="ha-done">送っています</small>' : ''}</span><span class="d">${esc(x.to)}</span><pre class="rm-text">${esc(x.text)}</pre></span>`
+    + (x.sending ? '' : `<span class="row" style="flex:none"><button type="button" class="small-btn primary" data-action="studentline-send" data-id="${esc(x.studentId)}"${ctx.dis()}>送る</button></span>`) + '</div>';
+  return `${ctx.notice()}<div class="home-a"><section class="ha-sec" aria-labelledby="sl-list">${head('sl-list', '生徒への知らせ', 0, `<span class="c">${list.length}人</span>`)}<div class="ha-box">${list.map(row).join('')}</div></section></div>`;
+}
 // 期限を過ぎた授業料（#payremind。cf/v2/pay-remind.mjs）: 期限を過ぎて入金の分からない請求。届け先と本文を見て「送る」。期限の 5 日前の知らせは自動
 let payRemind = null;
 export function resetPayRemind() { payRemind = null; }
@@ -80,20 +94,26 @@ const keepTyped = () => document.querySelectorAll('textarea.ln-reply').forEach(t
 const draftSig = t => t.draft ? t.draft.kind + ' ' + t.draft.at : '';
 const typedFor = t => { const k = lineTyped[t.id], d = t.draft ? t.draft.text : ''; return k && k.sig === draftSig(t) && (k.text.trim() || !d) ? k.text : d; };
 export function captureLineInputs() { keepTyped(); }
+// 今月の通数（cf/v2/line-quota.mjs）。LINE が返す数。少ないときは朱の札を付ける
+const quotaLine = (ctx, q) => { const { esc } = ctx;
+  if (!q) return '<p id="ln-quota" hidden></p>';
+  const body = !q.known ? (q.error ? '確かめられません' : '確かめています…') : q.limit ? `${q.used} / ${q.limit} 通（残り ${q.left} 通）・月末の見込み ${q.forecast} 通` : `${q.used} 通（上限なし）`;
+  return `<p id="ln-quota" class="small muted" style="flex:none;margin:8px 0 0" title="${esc(q.byType.map(x => x.label + ' ' + x.count).join('、'))}">今月の LINE：${esc(body)}${q.level ? ` <span class="tag danger">${q.level === 3 ? '使い切り' : '少ない'}</span>` : ''}${q.known && q.error ? `（${lnDay(q.at)} ${lnTime(q.at)} の数）` : ''}</p>`; };
 export function lineInboxPage(ctx, sel = '') {
   const { esc } = ctx;
-  if (!lineInbox) { lineInbox = { loading: true }; ctx.call('admin/line/messages', {}).then(r => { lineInbox = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
+  if (!lineInbox) { lineInbox = { loading: true }; ctx.call('admin/line/messages', {}).then(r => { lineInbox = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); const box = lineInbox;
+    if (r.ok) ctx.call('admin/line/quota', {}).then(q => { if (!q.ok || lineInbox !== box) return; box.quota = q.quota; const el = document.getElementById('ln-quota'); if (el) el.outerHTML = quotaLine(ctx, q.quota); }); }); } // 通数だけ差し替える（書きかけの返事を描き直さない）
   if (lineInbox.loading) return ctx.notice() + '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
   if (lineInbox.error) return `<p class="notice error">${esc(lineInbox.error)}</p>`;
   const list = lineInbox.threads || [];
   if (!list.length) return `${ctx.notice()}<div class="home-a"><p class="muted">公式 LINE の個別のトークは、まだありません。</p></div>`;
   const cur = list.find(t => t.id === sel) || null, shown = cur || list[0]; // 幅の広い画面では、選ぶ前からいちばん上の相手のトークを出す
-  const today = lnDay(new Date().toISOString()), sub = t => t.who === 'family' ? t.students.join('・') : t.who === 'web' ? 'ホームページ・' + t.grade : t.who === 'staff' ? '講師' : '体験・相談';
+  const today = lnDay(new Date().toISOString()), sub = t => t.who === 'family' ? t.students.join('・') : t.who === 'web' ? 'ホームページ・' + t.grade : t.who === 'staff' ? '講師' : t.who === 'student' ? '生徒' : '体験・相談';
   const item = t => { const last = t.items[t.items.length - 1];
     return `<a class="ln-item${t.id === shown.id ? ' on' : ''}" href="#line=${encodeURIComponent(t.id)}"${t.id === shown.id ? ' aria-current="true"' : ''}><span class="b"><span class="t">${esc(t.name)}<span class="ha-n">${esc(sub(t))}</span></span>`
       + `<span class="d">${t.ref ? '<b class="ln-tag">紹介</b>' : ''}${t.draft ? '<b class="ln-tag">下書き</b>' : ''}${last ? esc(last.text.replace(/\s+/g, ' ').slice(0, 60)) : ''}</span></span>`
       + `<span class="ln-side"><small>${last ? (lnDay(last.at) === today ? lnTime(last.at) : lnDay(last.at)) : ''}</small>${t.unread ? `<span class="ln-badge" aria-label="まだ済んでいない連絡 ${t.unread}件">${t.unread}</span>` : ''}</span></a>`; };
-  return `<div class="ln-wrap">${ctx.notice()}<div class="ln-app${cur ? ' sel' : ''}"><div class="ln-list" role="navigation" aria-label="相手">${list.map(item).join('')}</div>${lineTalk(ctx, shown, sub(shown))}</div></div>`; // 送った・消した・止まった理由もこの画面に出す
+  return `<div class="ln-wrap">${ctx.notice()}${quotaLine(ctx, lineInbox.quota)}<div class="ln-app${cur ? ' sel' : ''}"><div class="ln-list" role="navigation" aria-label="相手">${list.map(item).join('')}</div>${lineTalk(ctx, shown, sub(shown))}</div></div>`; // 送った・消した・止まった理由もこの画面に出す
 }
 function lineTalk(ctx, t, sub) {
   const { esc } = ctx, id = esc(t.id), many = new Set(t.items.filter(m => m.dir === 'in').map(m => m.from)).size > 1; // 保護者が 2 人つながった家族は、だれの文かを出す
@@ -207,7 +227,7 @@ export function todayPage(ctx, me) {
   // アラート（未公開・重複。cf/v2/alerts.mjs）: 授業が保護者に見えていない・同時に持てない重なり。対応することより上に、朱で
   const alerts = t.alerts || [];
   if (alerts.length) L += `<section class="ha-sec" aria-labelledby="ha-alert">${head('ha-alert', 'アラート', alerts.length, '', true)}<div class="ha-box ha-alert">` + alerts.map(x =>
-    `<a class="ha-row" href="${esc(x.key === 'unpublished' && x.lessonIds && x.lessonIds.length ? '#schedule/publish=' + x.lessonIds.join(',') : x.link)}"><span class="ha-tag">${esc(x.label)}</span><span class="b"><span class="t">${mdw(x.date)} ${esc(x.start)}　${esc(x.studentNames.join('・'))}</span>${x.detail ? `<span class="d">${esc(x.detail)}</span>` : ''}</span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
+    `<a class="ha-row" href="${esc(x.key === 'unpublished' && x.lessonIds && x.lessonIds.length ? '#schedule/publish=' + x.lessonIds.join(',') : x.link)}"><span class="ha-tag">${esc(x.label)}</span><span class="b"><span class="t">${x.title ? esc(x.title) : `${mdw(x.date)} ${esc(x.start)}　${esc(x.studentNames.join('・'))}`}</span>${x.detail ? `<span class="d">${esc(x.detail)}</span>` : ''}</span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
   // 事務員から: ホームには出さない。上の帯のポストから（件数の丸つき）
   // 対応すること: 名前と件数のタイル。何もなければ枠ごと出さない
   const total = t.todo.reduce((n, x) => n + x.count, 0);
@@ -262,6 +282,13 @@ export async function todayClick(ctx, a, b) {
     if (!confirm(`${f.to} に、この知らせを送りますか？\n\n${f.text}`)) return true;
     const r = await ctx.call('line/remind/send', { date: remindData.date, familyId: f.familyId, confirm: f.confirm });
     if (r.ok) { ctx.say(`${f.to} に送りました`, 'ok'); remindData = null; today = null; } else if (!ctx.handleAuth(r)) { ctx.say(r.error.message, 'error'); remindData = null; }
+    ctx.render(); return true;
+  }
+  if (a === 'studentline-send') {
+    const x = studentLines && studentLines.students ? studentLines.students.find(s => s.studentId === b.dataset.id) : null; if (!x) return true;
+    if (!confirm(`生徒の${x.name}さんの ${x.to} に、この知らせを送りますか？\n\n${x.text}`)) return true;
+    const r = await ctx.call('line/students/send', { studentId: x.studentId, confirm: x.confirm });
+    if (r.ok) { ctx.say(`${x.name}さんに送りました`, 'ok'); studentLines.students = studentLines.students.filter(s => s !== x); today = null; } else if (!ctx.handleAuth(r)) { ctx.say(r.error.message, 'error'); studentLines = null; }
     ctx.render(); return true;
   }
   if (a === 'payremind-send') {
