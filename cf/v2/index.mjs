@@ -59,6 +59,8 @@ import { docsSampleRoutes } from './docs-sample.mjs';
 
 import { agreementDocumentRoutes } from './agreement-documents.mjs';
 import { contractRoutes } from './contracts.mjs';
+import { runBookings } from './invite-booking.mjs';
+import { sendInviteNow } from './enrollment.mjs';
 import { lineStudentRoutes, remindStudentsTomorrow } from './line-student.mjs';
 import { lineQuotaRoutes, watchLineQuota } from './line-quota.mjs';
 import { payRemindRoutes, autoPayRemind } from './pay-remind.mjs';
@@ -79,6 +81,13 @@ export async function runV2Nightly(env, now = Date.now()) {
   try { await watchLineQuota(c); } catch (e) { console.error('line quota', String((e && e.message) || e).slice(0, 200)); } // LINE の通数の見張り（line-quota.mjs）。失敗しても続ける
   try { await remindStudentsTomorrow(c); if (c.effects.length) await deliverEffects(env, c.db, await recordEffects(c.db, c.effects, now), fetch, now); } catch (e) { console.error('student remind', String((e && e.message) || e).slice(0, 200)); } // 生徒本人への前の日の知らせ（line-student.mjs）
   return await syncTentativeCalendar(env, env.DB2, now);
+}
+
+// 10 分ごと: 時刻になった招待の予約を送る（invite-booking.mjs）。ほかのことはしない
+export async function runV2Bookings(env, now = Date.now()) {
+  if (!env.DB2) return null;
+  const c = { env, db: env.DB2, now, effects: [], actor: null, userAgent: 'scheduled' };
+  return runBookings(c, sendInviteNow, async () => { const items = c.effects.splice(0); return items.length ? deliverEffects(env, c.db, await recordEffects(c.db, items, now), fetch, now) : null; });
 }
 
 export async function runV2Scheduled(env, now = Date.now()) {

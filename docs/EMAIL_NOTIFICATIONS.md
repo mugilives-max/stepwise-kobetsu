@@ -31,7 +31,7 @@
 |---|---|---|---|
 | 保護者ページの登録 | 家族の画面の招待 `admin/families/invite`（`people.mjs`） | ROUTES | 7 日のリンク。出し直すと前のリンクは使えない |
 | パスワードの再設定 | 保護者が再設定を申し込む `family/reset/request`（`accounts.mjs`） | 本人の操作 | 30 分のリンク。1 時間あたりの回数に上限 |
-| 入塾のお手続きのご案内 | 体験生の家族へ入塾の案内 `admin/enrollment/offer`・`admin/enrollment/resend`（`enrollment.mjs`）、会話から `mcp/enrollment/invite`（`mcp-invites.mjs`。dry_run の confirm が要る）。保護者ページ未登録の家族 | ROUTES | 登録済みの家族には次の行の文になる |
+| 入塾のお手続きのご案内 | 体験生の家族へ入塾の案内 `admin/enrollment/offer`・`admin/enrollment/resend`（`enrollment.mjs`）、会話から `mcp/enrollment/invite`（`mcp-invites.mjs`。dry_run の confirm が要る）。保護者ページ未登録の家族。日時を決めた予約 `admin/enrollment/book` は、10 分ごとの定期実行（`invite-booking.mjs`）が時刻に送る | ROUTES | 登録済みの家族には次の行の文になる |
 | 入塾のお手続きのお願い | 同じ操作で、保護者ページ登録済みの家族 | ROUTES | 家族が active でないと送らない |
 | 共通規約と個別受講条件書のご確認のお願い | 契約の更新の案内 `admin/renewal/offer`・`admin/enrollment/resend`。兄弟を 1 通にまとめる。未登録なら招待のリンクつき | ROUTES | 同上 |
 | 共通規約への同意のお願い | 共通規約の同意のお願い `admin/terms/request`（`terms.mjs`） | ROUTES | 画面で「メールでも知らせる」を選び、登録済み・active の家族だけ。同意済み・お願い中は送らない |
@@ -89,6 +89,7 @@
 | 台帳の控えが止まっています | 毎日 8:10 の定期実行（`backup.mjs` の `backupAlerts`）。宛先は `TEACHER` | 定期実行 | R2 への控えが止まったときだけ |
 | 今月の LINE の通数が少なくなっています・残りわずかです・使い切りました | 毎日 8:10 と 22:00 の定期実行（`line-quota.mjs` の `watchLineQuota`）。宛先は `TEACHER` | 定期実行 | 7 割か月末に足りない見込み・9 割・使い切りで、その月に 1 回ずつ（[LINE.md](LINE.md) 14 章） |
 | LINE の通数を確かめられていません | 同上 | 定期実行 | LINE から 3 日読めないとき 1 回 |
+| 予約した招待を送れませんでした | 10 分ごとの定期実行（`invite-booking.mjs`）。宛先は教室管理者 | 定期実行 | アドレス・受講条件が変わった、登録済みになった、時刻を 6 時間過ぎた、送信に失敗したとき。予約 1 つに 1 回 |
 | （LINE で送る家族あての知らせと同じ件名） | LINE の通数を使い切って断られたとき（`effects.mjs` の `deliverLine`） | もとの知らせと同じ | LINE の代わりに保護者へ 1 通。LINE だけの知らせ（入金の確認・受け付け）は送らない（[LINE.md](LINE.md) 14 章） |
 | 送信の確認 | 「設定 → 送信の記録と控え」の送信の確認 `admin/effects/test`（`effects-admin.mjs`）。宛先は `TEACHER` | 代表あてなので確認なし | 添付の確認ファイルつき。その場で送り、結果を返す |
 

@@ -8,9 +8,10 @@ import { requireStaff, requireOwner } from './staff.mjs';
 import { beginRequest, finishRequest, repeatedRequest, studentWithFamily, checkScope, maskEmail } from './mcp-writes.mjs';
 import { canGuideStaff, guideText, hideStaffCode } from './line-staff-code.mjs';
 import { STAFF_LINE_SUBJECT, staffLineMailBody, lineRoutes } from './line.mjs';
+import { bookInvite, bookingTime, bookingText, bookingOf } from './invite-booking.mjs';
 import { enrollmentRoutes, enrollInviteMail, checkFamilyEmail, saveFamilyEmail } from './enrollment.mjs';
 
-export const INVITE_WRITES = ['mcp/staff/line-invite', 'mcp/enrollment/invite', 'mcp/families/email'];
+export const INVITE_WRITES = ['mcp/staff/line-invite', 'mcp/enrollment/invite', 'mcp/families/email', 'mcp/enrollment/unbook'];
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 const hash = v => sha256Hex(JSON.stringify(v)).slice(0, 32);
 const notClerk = c => { if (c.clerk) fail('clerk', 'この操作は代表との会話からだけできます', 403); };
@@ -53,6 +54,18 @@ export const mcpInviteRoutes = {
     return result;
   },
 
+  // 招待の予約の取り消し。何も送らない
+  'mcp/enrollment/unbook': async (c, b) => {
+    notClerk(c); await requireStaff(c, b, 'manager');
+    const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
+    const o = await c.db.prepare("select o.id from enrollmentOffers o join inviteBookings k on k.offerId = o.id and k.status = 'waiting' where o.studentId = ? limit 1").bind(s.id).first();
+    if (!o) fail('noBooking', '取り消せる予約がありません（もう送ったか、取り消し済みです）', 409);
+    const k = await bookingOf(c.db, o.id);
+    if (b.dryRun === true) return { dryRun: true, student: fullName(s), sendAt: k.when, note: 'この予約を取り消します。メールは届きません' };
+    await enrollmentRoutes['admin/enrollment/unbook'](c, { offerId: o.id });
+    return { student: fullName(s), cancelled: k.when };
+  },
+
   'mcp/enrollment/invite': async (c, b) => {
     notClerk(c); await requireStaff(c, b, 'manager');
     const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
@@ -68,15 +81,18 @@ export const mcpInviteRoutes = {
     if (b.email && normEmail(b.email) !== email) fail('emailMismatch', '登録済みのアドレスと違います。直すときは、先にアドレスを登録し直してください（何も送っていません）', 409);
     const cond = await c.db.prepare('select * from conditions where id = ?').bind(offer.conditionId).first();
     if (!cond || cond.status !== 'proposed') fail('staleCondition', '個別受講条件書が変わっています。管理画面で案内し直してください', 409);
-    const input = { offerId: offer.id, email }, confirm = hash(['enrollInvite', input, offer.version, cond.id]);
+    const sendAt = b.sendAt ? bookingTime(b.sendAt, c.now) : '', booked = await bookingOf(c.db, offer.id);
+    const input = { offerId: offer.id, email, ...(sendAt ? { sendAt } : {}) }, confirm = hash(['enrollInvite', input, offer.version, cond.id, ...(sendAt ? [sendAt] : [])]);
     const mail = enrollInviteMail(s, cond);
     const shown = { student: fullName(s), mail: { to: maskEmail(email), subject: mail.subject, body: mail.body('（招待のリンク）') }, mails: 1,
       condition: { fromMonth: cond.fromMonth, minutes: cond.minutes, fee: cond.fee, deliveryMode: cond.deliveryMode, groupSize: cond.groupSize, subjects: cond.subjects, note: cond.note } };
-    if (b.dryRun === true) return { dryRun: true, ...shown, confirm, note: '保護者にこのメールが 1 通届きます（取り消せません）。リンクは 7 日有効で、前に作った QR・リンクは使えなくなります。受講条件（condition）は作ってある案内のまま。変えるときは管理画面の「条件を変えて案内し直す」' };
+    if (booked && booked.status === 'waiting') shown.replacesBooking = booked.when;
+    if (sendAt) shown.sendAt = bookingText(sendAt);
+    if (b.dryRun === true) return { dryRun: true, ...shown, confirm, note: (sendAt ? `${bookingText(sendAt)} に送る予約です（送る前なら取り消せます。アドレスか受講条件が変わったら送らず、代表に知らせます）。` : '') + '保護者にこのメールが 1 通届きます（届いたあとは取り消せません）。リンクは 7 日有効で、前に作った QR・リンクは使えなくなります。受講条件（condition）は作ってある案内のまま。変えるときは管理画面の「条件を変えて案内し直す」' };
     needConfirm(b, confirm);
     await beginRequest(c, b.requestId, 'enrollInvite', input);
-    const sent = await enrollmentRoutes['admin/enrollment/resend'](c, { offerId: offer.id });
-    const result = { requestId: b.requestId, ...shown, mailed: sent.mailed };
+    const sent = sendAt ? await bookInvite(c, offer.id, b.sendAt, email) : await enrollmentRoutes['admin/enrollment/resend'](c, { offerId: offer.id });
+    const result = sendAt ? { requestId: b.requestId, ...shown, mails: 0, booked: true, mailed: false } : { requestId: b.requestId, ...shown, mailed: sent.mailed };
     await finishRequest(c, b.requestId, 'done', result);
     return result;
   },
