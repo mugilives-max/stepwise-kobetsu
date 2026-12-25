@@ -18,6 +18,7 @@ import { conditionDocHtml } from './condition-doc.mjs';
 import { conditionFields, proposeCondition, studentConditions, storeDoc, MODE_LABEL } from './conditions.mjs';
 import { consentEvidence } from './consent-evidence.mjs';
 import { trialRoutes } from './trial.mjs';
+import { bookInvite, cancelBooking, cancelStudentBookings, cancelFamilyBookings, bookingOf } from './invite-booking.mjs';
 import { GRADES } from '../../assets/v2/grade-options.js';
 
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
@@ -59,6 +60,7 @@ export async function saveFamilyEmail(c, f, raw) {
   const r = await c.db.prepare('update families set email = ?, updatedAt = ?, version = version + 1 where id = ? and version = ?').bind(email, iso(c.now), f.id, f.version).run();
   if (!r.meta || !r.meta.changes) fail('conflict', 'ほかの操作で変わりました。画面を更新してください', 409);
   if (!f.email) await keepOpenInvite(c, f.id, email); // 前のアドレスへ送ったリンクは使えなくなる（accounts.mjs がアドレスの一致を見る）
+  await cancelFamilyBookings(c, f.id, 'アドレスを変えました');
   await audit(c, 'familyEmail', f.id, { had: !!f.email });
   return email;
 }
@@ -102,6 +104,13 @@ async function sendOffer(c, f, s, cond, link = false) {
   if (f.passHash && f.status === 'active') { const sent = await familyNotice(c, s.id, '入塾のお手続きのお願い', activeText(s, cond), 'enroll'); return { inviteUrl: '', mailed: sent }; }
   const inviteUrl = await issueChallenge(c, 'family', 'familyInvite', f, enrollInviteMail(s, cond), 'enroll');
   return { inviteUrl, mailed: !c.effects.some(e => e.audience === 'family' && e.held) };
+}
+
+// 予約の時刻に送る（invite-booking.mjs の runBookings。宛先と条件はそこで確かめてある）
+export async function sendInviteNow(c, offerId) {
+  const r = await getOffer(c, offerId);
+  await sendOffer(c, await getFamily(c, r.familyId), await getStudent(c, r.studentId), await c.db.prepare('select * from conditions where id = ?').bind(r.conditionId).first());
+  await audit(c, 'enrollmentResend', r.id, { by: 'booking' });
 }
 
 function text(v, max, label, required = false) {
@@ -212,6 +221,7 @@ export const enrollmentRoutes = {
       c.db.prepare("update enrollmentOffers set status = 'withdrawn', withdrawnAt = ?, version = version + 1 where studentId = ? and status = 'offered'").bind(now, s.id),
       c.db.prepare('update families set email = ?, updatedAt = ?, version = version + 1 where id = ?').bind(email, now, f.id),
     ]);
+    await cancelStudentBookings(c, s.id, '案内を作り直しました');
     const { id: conditionId } = await proposeCondition(c, me, s, cond);
     await c.db.prepare('insert into enrollmentOffers (id, familyId, studentId, conditionId, fromMonth, status, offeredAt, offeredBy, offeredByName) values (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(id, f.id, s.id, conditionId, cond.fromMonth, 'offered', now, 'staff:' + me.id, String(me.name || '')).run();
@@ -250,7 +260,6 @@ export const enrollmentRoutes = {
     await audit(c, 'renewalOffer', f.id, { offers: ids, fromMonth: picked[0].cond.fromMonth });
     return { renewals: await familyRenewals(c.db, f.id), ...sent };
   },
-  // 案内をもう一度送る（リンクの期限切れ・メールが届かない）。link = true なら、メールを出さずにリンクだけ作り直す
   // 保護者のメールアドレスを登録する（保存だけ。メールは出ない）
   'admin/enrollment/email': async (c, b) => {
     await requireStaff(c, b, 'manager');
@@ -258,6 +267,21 @@ export const enrollmentRoutes = {
     if (r.status !== 'offered') fail('closed', 'この案内はもう申し込まれたか、取り消されています', 409);
     return { email: await saveFamilyEmail(c, await getFamily(c, r.familyId), b.email) };
   },
+  // 招待のメールを日時を決めて送る予約・取り消し（invite-booking.mjs）。予約しただけではメールは出ない
+  'admin/enrollment/book': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const r = await getOffer(c, b.offerId);
+    if (!b.email) fail('needEmail', '先に保護者のメールアドレスを保存してください', 409);
+    return { booking: await bookInvite(c, r.id, b.sendAt, normEmail(b.email)) };
+  },
+  'admin/enrollment/unbook': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const r = await getOffer(c, b.offerId);
+    if (!await cancelBooking(c, r.id, '取り消しました')) fail('noBooking', '取り消せる予約がありません（もう送ったか、取り消し済みです）', 409);
+    await audit(c, 'inviteUnbooked', r.id);
+    return { booking: await bookingOf(c.db, r.id) };
+  },
+  // 案内をもう一度送る（リンクの期限切れ・メールが届かない）。link = true なら、メールを出さずにリンクだけ作り直す
   'admin/enrollment/resend': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const r = await getOffer(c, b.offerId);
@@ -269,7 +293,7 @@ export const enrollmentRoutes = {
       const open = (await c.db.prepare("select studentId from enrollmentOffers where familyId = ? and kind = 'renewal' and status = 'offered' order by offeredAt").bind(f.id).all()).results;
       const students = []; for (const o of open) students.push(await getStudent(c, o.studentId));
       sent = await sendRenewal(c, f, students, r.fromMonth);
-    } else sent = await sendOffer(c, f, s, cond, b.link === true);
+    } else { sent = await sendOffer(c, f, s, cond, b.link === true); await cancelBooking(c, r.id, b.link === true ? 'QR・リンクを作り直しました' : '手で送りました'); }
     await audit(c, 'enrollmentResend', r.id);
     return { enrollment: await studentEnrollment(c.db, s.id), ...sent };
   },
@@ -283,6 +307,7 @@ export const enrollmentRoutes = {
       c.db.prepare("update enrollmentOffers set status = 'withdrawn', withdrawnAt = ?, version = version + 1 where id = ? and status = 'offered'").bind(now, r.id),
       c.db.prepare("update conditions set status = 'replaced', updatedAt = ? where id = ? and status = 'proposed'").bind(now, r.conditionId),
     ]);
+    await cancelBooking(c, r.id, '案内を取り消しました');
     await audit(c, 'enrollmentWithdraw', r.id);
     return { enrollment: await studentEnrollment(c.db, r.studentId) };
   },

@@ -8,7 +8,7 @@
 // 前の台帳（D1 stepwise）は 2026-11-27 に消した（本人「旧台帳はもう消していいでしょう」。控え：R2 stepwise-files の old-ledger/stepwise-20261127.sql）。
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { health } from "./health.mjs";
-import { handleV2, runV2Scheduled, runV2Nightly } from "../v2/index.mjs";
+import { handleV2, runV2Scheduled, runV2Nightly, runV2Bookings } from "../v2/index.mjs";
 import { incomeOutlook } from "../v2/income.mjs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -30,6 +30,7 @@ function cors(env, request) {
 const reply = (data, status, extra) => new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
 
 const NIGHTLY_CRON = "0 13 * * *";
+const BOOKING_CRON = "*/10 * * * *"; // 招待の予約（cf/v2/invite-booking.mjs）。wrangler.jsonc の crons と同じ文字にする
 // 前の画面・前のリンクから来た呼び出しへの答え（2026-11-05 から同じ）
 const MOVED = {
   error: '新しいページに切り替えました。このページは使えません。保護者の方は https://www.stepwise-education.jp/family/ 、生徒の方は今のリンクを開き直すと新しいページになります。',
@@ -51,6 +52,7 @@ export default {
   async scheduled(event, env) {
     if (env.WRITE_MODE !== "worker") return;
     // 毎晩 22:00 JST: 調整中・確認待ちの授業を代表のカレンダーへ写すだけ（2026-11-14 本人。朝の処理とは別）
+    if (event && event.cron === BOOKING_CRON) { await runV2Bookings(env); return; }
     if (event && event.cron === NIGHTLY_CRON) { await runV2Nightly(env); return; }
     if (env.DB2) { try { await runV2Scheduled(env); } catch (e) { throw new Error("v2 scheduled failed"); } }
   },

@@ -16,6 +16,7 @@ function newLinkCode() {
   const b = crypto.getRandomValues(new Uint8Array(18));
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
+import { cancelFamilyBookings } from './invite-booking.mjs';
 export const studentLink = code => SITE + '/student/?k=' + encodeURIComponent(code);
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 
@@ -111,6 +112,7 @@ export const peopleRoutes = {
     await c.db.prepare('update families set guardianName = ?, guardianFamilyName = ?, guardianGivenName = ?, guardianFamilyKana = ?, guardianGivenKana = ?, guardianKana = ?, email = ?, phone = ?, note = ?, status = ?, updatedAt = ?, version = version + 1 where id = ? and version = ?')
       .bind(next.guardianName, next.guardianFamilyName || '', next.guardianGivenName || '', next.guardianFamilyKana || '', next.guardianGivenKana || '', next.guardianKana || '', next.email, next.phone, next.note, status, iso(c.now), f.id, f.version).run();
     if (!f.email) await keepOpenInvite(c, f.id, next.email);
+    if (next.email !== f.email) await cancelFamilyBookings(c, f.id, 'アドレスを変えました');
     // 停止・ログインのメールの変更では、今のログインを切る
     if (status === 'stopped' || next.email !== f.email) await revokeSessions(c, 'family', f.id);
     await audit(c, 'familyUpdate', f.id, { status, emailChanged: next.email !== f.email });
