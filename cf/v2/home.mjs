@@ -7,6 +7,7 @@ import { gradesRoutes } from './grades.mjs';
 import { billingRoutes } from './billing.mjs';
 import { failedEffectsCount } from './effects-admin.mjs';
 import { lessonAlerts } from './alerts.mjs';
+import { quotaAlerts } from './line-quota.mjs';
 import { openClerkAsks } from './clerk.mjs';
 import { inboxWaiting } from './inbox.mjs';
 import { testPrep } from './test-prep.mjs';
@@ -38,7 +39,7 @@ export const homeRoutes = {
         or exists (select 1 from cancellationFees f join lessons l on l.id = f.lessonId where f.studentId = s.id and f.invoiceId = '' and f.amount > 0 and l.date <= ?))
       and not exists (select 1 from invoices v where v.familyId = s.familyId and v.month = ? and v.status <> 'void')`).bind(prevEnd, prevEnd, prevMonth).first()).n : 0;
     // アラート（未公開・重複。cf/v2/alerts.mjs）: 対応することより上に出す。教室管理者だけ
-    const alerts = manager ? await lessonAlerts(c) : [];
+    const alerts = manager ? [...await quotaAlerts(c), ...await lessonAlerts(c)] : []; // LINE の通数が少ないとき（line-quota.mjs）も同じ枠に
     // 事務員（AI）から代表への確認（docs/CLERK.md 5 章）。上限なし（2026-11-27 本人「上限なし」）
     const clerk = manager ? await openClerkAsks(c) : [];
     const prep = manager ? await testPrep(c) : []; // テスト前（3 週間以内に始まるテストと、14 日前からの対策の授業の数。cf/v2/test-prep.mjs）

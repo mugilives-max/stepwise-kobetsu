@@ -18,6 +18,7 @@ import { requireStaff } from './staff.mjs';
 import { isLive } from './accounts.mjs';
 import { recordEffects } from './effects.mjs';
 import { lineReady, lineLabel } from './line-send.mjs';
+import { quotaView } from './line-quota.mjs';
 import { webThreads, openInquiries } from './site-inquiry.mjs';
 import { withReferrers } from './referral.mjs';
 
@@ -38,7 +39,7 @@ const view = r => ({ id: r.id, contactId: r.contactId, from: r.displayName || '�
 async function listMessages(c, b) {
   const open = (await c.db.prepare(LIST_SQL + " where m.status in ('new', 'drafted') order by m.receivedAt, m.rowid").all()).results;
   const recent = b.recent === false ? [] : (await c.db.prepare(LIST_SQL + " where m.status in ('replied', 'done') order by m.receivedAt desc, m.rowid desc limit 20").all()).results;
-  return { open: open.map(view), recent: recent.map(view), web: await openInquiries(c), ...(await outbox(c, b)) }; // web：ホームページのフォームから届いて、まだ済んでいない相談（site-inquiry.mjs）
+  return { open: open.map(view), recent: recent.map(view), web: await openInquiries(c), quota: await quotaView(c), ...(await outbox(c, b)) }; // web：ホームページのフォームから届いて、まだ済んでいない相談（site-inquiry.mjs）
 }
 
 // ---- 相手ごとのトーク（代表の画面 #line。docs/LINE.md 8 章。2026-12-04 本人「もっと使いやすい表示にならないかな。一般的なメッセージアプリみたいに」） ----

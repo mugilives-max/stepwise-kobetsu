@@ -80,9 +80,15 @@ const keepTyped = () => document.querySelectorAll('textarea.ln-reply').forEach(t
 const draftSig = t => t.draft ? t.draft.kind + ' ' + t.draft.at : '';
 const typedFor = t => { const k = lineTyped[t.id], d = t.draft ? t.draft.text : ''; return k && k.sig === draftSig(t) && (k.text.trim() || !d) ? k.text : d; };
 export function captureLineInputs() { keepTyped(); }
+// 今月の通数（cf/v2/line-quota.mjs）。LINE が返す数。少ないときは朱の札を付ける
+const quotaLine = (ctx, q) => { const { esc } = ctx;
+  if (!q) return '<p id="ln-quota" hidden></p>';
+  const body = !q.known ? (q.error ? '確かめられません' : '確かめています…') : q.limit ? `${q.used} / ${q.limit} 通（残り ${q.left} 通）・月末の見込み ${q.forecast} 通` : `${q.used} 通（上限なし）`;
+  return `<p id="ln-quota" class="small muted" style="flex:none;margin:8px 0 0" title="${esc(q.byType.map(x => x.label + ' ' + x.count).join('、'))}">今月の LINE：${esc(body)}${q.level ? ` <span class="tag danger">${q.level === 3 ? '使い切り' : '少ない'}</span>` : ''}${q.known && q.error ? `（${lnDay(q.at)} ${lnTime(q.at)} の数）` : ''}</p>`; };
 export function lineInboxPage(ctx, sel = '') {
   const { esc } = ctx;
-  if (!lineInbox) { lineInbox = { loading: true }; ctx.call('admin/line/messages', {}).then(r => { lineInbox = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
+  if (!lineInbox) { lineInbox = { loading: true }; ctx.call('admin/line/messages', {}).then(r => { lineInbox = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); const box = lineInbox;
+    if (r.ok) ctx.call('admin/line/quota', {}).then(q => { if (!q.ok || lineInbox !== box) return; box.quota = q.quota; const el = document.getElementById('ln-quota'); if (el) el.outerHTML = quotaLine(ctx, q.quota); }); }); } // 通数だけ差し替える（書きかけの返事を描き直さない）
   if (lineInbox.loading) return ctx.notice() + '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
   if (lineInbox.error) return `<p class="notice error">${esc(lineInbox.error)}</p>`;
   const list = lineInbox.threads || [];
@@ -93,7 +99,7 @@ export function lineInboxPage(ctx, sel = '') {
     return `<a class="ln-item${t.id === shown.id ? ' on' : ''}" href="#line=${encodeURIComponent(t.id)}"${t.id === shown.id ? ' aria-current="true"' : ''}><span class="b"><span class="t">${esc(t.name)}<span class="ha-n">${esc(sub(t))}</span></span>`
       + `<span class="d">${t.ref ? '<b class="ln-tag">紹介</b>' : ''}${t.draft ? '<b class="ln-tag">下書き</b>' : ''}${last ? esc(last.text.replace(/\s+/g, ' ').slice(0, 60)) : ''}</span></span>`
       + `<span class="ln-side"><small>${last ? (lnDay(last.at) === today ? lnTime(last.at) : lnDay(last.at)) : ''}</small>${t.unread ? `<span class="ln-badge" aria-label="まだ済んでいない連絡 ${t.unread}件">${t.unread}</span>` : ''}</span></a>`; };
-  return `<div class="ln-wrap">${ctx.notice()}<div class="ln-app${cur ? ' sel' : ''}"><div class="ln-list" role="navigation" aria-label="相手">${list.map(item).join('')}</div>${lineTalk(ctx, shown, sub(shown))}</div></div>`; // 送った・消した・止まった理由もこの画面に出す
+  return `<div class="ln-wrap">${ctx.notice()}${quotaLine(ctx, lineInbox.quota)}<div class="ln-app${cur ? ' sel' : ''}"><div class="ln-list" role="navigation" aria-label="相手">${list.map(item).join('')}</div>${lineTalk(ctx, shown, sub(shown))}</div></div>`; // 送った・消した・止まった理由もこの画面に出す
 }
 function lineTalk(ctx, t, sub) {
   const { esc } = ctx, id = esc(t.id), many = new Set(t.items.filter(m => m.dir === 'in').map(m => m.from)).size > 1; // 保護者が 2 人つながった家族は、だれの文かを出す
@@ -207,7 +213,7 @@ export function todayPage(ctx, me) {
   // アラート（未公開・重複。cf/v2/alerts.mjs）: 授業が保護者に見えていない・同時に持てない重なり。対応することより上に、朱で
   const alerts = t.alerts || [];
   if (alerts.length) L += `<section class="ha-sec" aria-labelledby="ha-alert">${head('ha-alert', 'アラート', alerts.length, '', true)}<div class="ha-box ha-alert">` + alerts.map(x =>
-    `<a class="ha-row" href="${esc(x.key === 'unpublished' && x.lessonIds && x.lessonIds.length ? '#schedule/publish=' + x.lessonIds.join(',') : x.link)}"><span class="ha-tag">${esc(x.label)}</span><span class="b"><span class="t">${mdw(x.date)} ${esc(x.start)}　${esc(x.studentNames.join('・'))}</span>${x.detail ? `<span class="d">${esc(x.detail)}</span>` : ''}</span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
+    `<a class="ha-row" href="${esc(x.key === 'unpublished' && x.lessonIds && x.lessonIds.length ? '#schedule/publish=' + x.lessonIds.join(',') : x.link)}"><span class="ha-tag">${esc(x.label)}</span><span class="b"><span class="t">${x.title ? esc(x.title) : `${mdw(x.date)} ${esc(x.start)}　${esc(x.studentNames.join('・'))}`}</span>${x.detail ? `<span class="d">${esc(x.detail)}</span>` : ''}</span><span class="go" aria-hidden="true">›</span></a>`).join('') + '</div></section>';
   // 事務員から: ホームには出さない。上の帯のポストから（件数の丸つき）
   // 対応すること: 名前と件数のタイル。何もなければ枠ごと出さない
   const total = t.todo.reduce((n, x) => n + x.count, 0);

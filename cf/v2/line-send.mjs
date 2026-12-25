@@ -60,7 +60,7 @@ export async function pushLine(env, item, key, fetcher = fetch) {
       body: JSON.stringify({ to: one ? ids[0] : ids, messages }) });
     if (r.ok || r.status === 409) return { state: 'sent', error: '' }; // 409 は同じ鍵で受け付け済み
     const p = await r.json().catch(() => null);
-    const msg = 'LINE: ' + (p && p.message ? p.message : 'HTTP ' + r.status);
+    const msg = r.status === 429 && /monthly limit/i.test(String(p && p.message)) ? '今月の LINE の通数を使い切ったため送れませんでした' : 'LINE: ' + (p && p.message ? p.message : 'HTTP ' + r.status);
     return { state: r.status >= 500 ? 'unknown' : 'failed', error: msg };
   } catch (e) { return { state: 'unknown', error: 'LINE: ' + String(e && e.message || e) }; }
 }
