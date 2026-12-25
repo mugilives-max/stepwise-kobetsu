@@ -232,7 +232,7 @@ function staffPage(stopped = false) {
 // 講師の公式 LINE（代表だけ。給与の知らせが届く。docs/LINE.md 13 章）
 const lineDay = v => { const d = new Date(Date.parse(v) + 9 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
 function staffLineBox(s) {
-  if (me.contractType !== 'owner' || s.contractType !== 'employee' || s.status !== 'active') return '';
+  if (me.contractType !== 'owner' || s.contractType !== 'employee' || s.status === 'stopped') return '';
   if (!staffLine) { staffLine = { loading: true }; call('admin/line/staff', {}, store.get()).then(r => { staffLine = r.ok ? r : { error: r.error.message }; render(); }); }
   let b;
   if (staffLine.loading) b = '<p class="muted">読み込んでいます…</p>';
@@ -241,8 +241,15 @@ function staffLineBox(s) {
   else {
     const mine = staffLine.contacts.find(c => c.staffId === s.id), free = staffLine.contacts.filter(c => c.status === 'pending');
     if (mine) b = `<div class="row"><span style="flex:1">${esc(mine.displayName || '名前なし')}</span><button class="small-btn" data-action="sl-unlink" data-id="${esc(mine.id)}" data-name="${esc(s.name)}"${dis()}>外す</button></div><p class="small muted">給与のお知らせが、メールとこの LINE に届きます。</p>`;
-    else if (free.length) b = `<div class="row"><select id="sl-pick" aria-label="つなぐ LINE" style="flex:1">${free.length > 1 ? '<option value="">選んでください</option>' : ''}${free.map(c => `<option value="${esc(c.id)}">${esc(c.displayName || '名前なし')}（${lineDay(c.addedAt)} 追加）</option>`).join('')}</select><button class="small-btn" data-action="sl-link" data-id="${esc(s.id)}" data-name="${esc(s.name)}"${dis()}>つなぐ</button></div><p class="small muted">まだだれともつながっていない友だちです。体験・相談の方も入っています。</p>`;
-    else b = '<p class="small muted">つながっていません。講師が塾の公式 LINE を友だち追加すると、ここで選べます。</p>';
+    else {
+      const sent = (staffLine.codes || []).find(k => k.staffId === s.id);
+      b = sent ? `<p class="small">${lineDay(sent.sentAt)} に、友だち追加のリンクと合言葉をメールで送りました（${lineDay(sent.expiresAt)} まで有効）。講師が合言葉を公式 LINE に送ると、つながります。</p>` : '<p class="small muted">つながっていません。</p>';
+      if (s.status === 'invited') b += sent ? '' : '<p class="small muted">招待をやり直すと、招待のメールに友だち追加のリンクと合言葉が入ります。</p>';
+      else {
+        b += `<p><button data-action="sl-invite" data-id="${esc(s.id)}" data-email="${esc(s.email)}"${dis()}>${sent ? 'LINE の案内を送り直す' : 'LINE の案内をメールで送る'}</button></p>`;
+        if (free.length) b += `<details><summary class="small">友だちの一覧から選んでつなぐ</summary><div class="row" style="margin-top:8px"><select id="sl-pick" aria-label="つなぐ LINE" style="flex:1">${free.length > 1 ? '<option value="">選んでください</option>' : ''}${free.map(c => `<option value="${esc(c.id)}">${esc(c.displayName || '名前なし')}（${lineDay(c.addedAt)} 追加）</option>`).join('')}</select><button class="small-btn" data-action="sl-link" data-id="${esc(s.id)}" data-name="${esc(s.name)}"${dis()}>つなぐ</button></div><p class="small muted">まだだれともつながっていない友だちです。体験・相談の方も入っています。</p></details>`;
+      }
+    }
   }
   return `<div style="margin-top:18px"><div class="small muted">公式 LINE</div>${b}</div>`;
 }
@@ -407,6 +414,10 @@ document.addEventListener('click', ev => {
       if (!confirm(`LINE「${c.displayName || '名前なし'}」を、講師の${b.dataset.name}さんとつなぎますか？\n\nつなぐと、給与のお知らせ（差引支給額が入ります）がこの LINE にも届きます。本人の LINE か確かめてください。つながったことを知らせる 1 通をこの LINE に送ります。`)) return;
       r = await call('admin/line/staff/link', { staffId: b.dataset.id, contactId: c.id }, store.get());
       if (r.ok) { staffLine = null; return say(r.notified ? 'LINE とつなぎました。つながったことを LINE で知らせました' : 'LINE とつなぎました（切り替え前のため、知らせは送っていません）', 'ok'); }
+    } else if (a === 'sl-invite') {
+      if (!confirm(`${b.dataset.email} に、公式 LINE の友だち追加のリンクと合言葉をメールで送りますか？\n\n講師が合言葉を公式 LINE に送ると、給与のお知らせがその LINE にも届くようになります。前に送った合言葉は使えなくなります。`)) return;
+      r = await call('admin/line/staff/invite', { staffId: b.dataset.id, email: b.dataset.email }, store.get());
+      if (r.ok) { staffLine = null; return say('LINE の案内のメールを送りました', 'ok'); }
     } else if (a === 'sl-unlink') {
       if (!confirm(`${b.dataset.name}さんの LINE を外しますか？ 給与のお知らせはメールだけになります。`)) return;
       r = await call('admin/line/staff/unlink', { id: b.dataset.id }, store.get());

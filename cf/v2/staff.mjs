@@ -1,6 +1,7 @@
 // スタッフ（講師・教室管理者・システム管理者）のログインと、スタッフの管理（システム管理者）。
 import { fail, newId, normEmail, validEmail, iso, audit, sameText } from './util.mjs';
 import { login, logout, changePassword, requestReset, confirmReset, acceptInvite, inviteInfo, issueChallenge, readSession, revokeSessions } from './accounts.mjs';
+import { staffLineGuide } from './line-staff-code.mjs';
 
 export const ROLES = ['teacher', 'manager', 'sysadmin'];
 export const ROLE_LABEL = { teacher: '講師', manager: '教室管理者', sysadmin: 'システム管理者' };
@@ -33,7 +34,8 @@ export async function requireOwner(c,b) {
  if(me.contractType!=='owner'||(c.serviceStaff&&!payrollTalk))fail('forbidden','代表だけが管理できます',403);
  return me;
 }
-const INVITE_MAIL = { subject: '【ステップワイズ】スタッフのアカウントの設定', body: url => 'ステップワイズのスタッフのアカウントが用意されました。7日以内に次のリンクを開き、パスワードを決めてください。\n\n' + url + '\n\n心当たりがない場合は、このメールを破棄してください。' };
+// 招待メール。公式 LINE の友だち追加と合言葉も入れる（line-staff-code.mjs）
+const inviteMail = guide => ({ subject: '【ステップワイズ】スタッフのアカウントの設定', body: url => 'ステップワイズのスタッフのアカウントが用意されました。7日以内に次のリンクを開き、パスワードを決めてください。\n\n' + url + (guide ? '\n\n' + guide.text : '') + '\n\n心当たりがない場合は、このメールを破棄してください。' });
 
 function cleanRoles(list) {
   if (!Array.isArray(list) || !list.length || list.some(r => !ROLES.includes(r))) fail('badRoles', '役割を1つ以上選んでください');
@@ -93,7 +95,7 @@ export const staffRoutes = {
     const who = { id: newId('st'), name, familyName, givenName, email, roles, status: 'invited', contractType: b.contractType === 'owner' ? 'owner' : 'employee', version: 1 };
     await c.db.prepare('insert into staff (id, name, familyName, givenName, email, roles, status, contractType, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(who.id, name, familyName, givenName, email, roles, 'invited', who.contractType, iso(c.now), iso(c.now)).run();
-    const inviteUrl = await issueChallenge(c, 'staff', 'staffInvite', who, INVITE_MAIL);
+    const inviteUrl = await issueChallenge(c, 'staff', 'staffInvite', who, inviteMail(await staffLineGuide(c, who)));
     await audit(c, 'staffInvite', who.id, { roles });
     return { staff: staffView(who), inviteUrl };
   },
@@ -101,7 +103,7 @@ export const staffRoutes = {
     await requireStaff(c, b, 'sysadmin');
     const who = await c.db.prepare('select * from staff where id = ?').bind(String(b.id || '')).first();
     if (!who || who.status !== 'invited') fail('notInvited', '招待中のスタッフだけ、招待をやり直せます');
-    const inviteUrl = await issueChallenge(c, 'staff', 'staffInvite', who, INVITE_MAIL);
+    const inviteUrl = await issueChallenge(c, 'staff', 'staffInvite', who, inviteMail(await staffLineGuide(c, who)));
     await audit(c, 'staffReinvite', who.id);
     return { inviteUrl };
   },

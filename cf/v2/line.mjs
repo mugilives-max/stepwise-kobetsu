@@ -8,6 +8,7 @@
 //  admin/line/list・admin/line/unlink … 代表（契約者の画面）
 //  family/line/claim  … 専用リンク（#line-link=…）を開いてログインした保護者の家族と、その LINE をつなぐ。リンクは友だち追加のときに Stepwise が返事で送る
 //                         （LINE_FOLLOW_LINK = '1' のとき。公式アカウントのあいさつメッセージは止めて 1 通にする。2026-11-29 本人「作る」）。7 日・1 回だけ。「リンク」と送れば出し直す
+//  admin/line/staff/invite … 代表だけ：登録済みの講師に、友だち追加のリンクと合言葉をメールで送る。講師が合言葉をトークに送るとつながる（line-staff-code.mjs。招待メールにも同じ案内が入る）
 //  admin/line/staff・admin/line/staff/link・admin/line/staff/unlink … 代表だけ：講師と LINE をつなぐ・外す（給与の知らせが届く。docs/LINE.md 13 章）
 //  admin/line/link    … 代表が、友だち追加した人（まだ家族とつながっていない LINE）を家族とつなぐ。保護者は友だち追加するだけでよい
 //                         （2026-11-29 本人「保護者ページで番号を出すのは得策ではない…保護者の手間になりますし、それを説明するのも労力」）。番号での結びつけも残す
@@ -18,6 +19,7 @@ import { requireFamily } from './family.mjs';
 import { requireStaff, requireOwner } from './staff.mjs';
 import { storeMessage } from './line-inbox.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
+import { staffCodeOf, staffLineGuide, closeStaffCodes, liveStaffCode, liveStaffCodes } from './line-staff-code.mjs';
 import { recordEffects, deliverEffects } from './effects.mjs';
 import { isLive } from './accounts.mjs';
 import { sha256Hex } from './util.mjs';
@@ -104,6 +106,24 @@ async function noticeLinked(c, row, familyId, how) {
   await staffNotice(c, `【LINE】${nameOf(row)}さんがつながりました`, `${row.kind === 'group' ? 'グループ' : '公式 LINE の友だち'}「${nameOf(row)}」が、${fam ? fam + 'さんの家族' : '家族'}とつながりました（${how}）。これから塾のお知らせがこの LINE に届きます。${await waitingInvoices(c, familyId)}`);
 }
 
+// 講師が合言葉を送ってきたとき（1 対 1 のトークだけ）
+async function linkByStaffCode(c, ev, lineId, code) {
+  const now = iso(c.now), say = text => reply(c.env, ev.replyToken, text);
+  const row = await contactFor(c, 'user', lineId), hit = await liveStaffCode(c.db, sha256Hex(code), now);
+  if (row.staffId && row.status === 'linked') { await say('この LINE は、もう講師の方としてつながっています。'); return 'alreadyStaff'; }
+  if (!hit) { await say('合言葉が見つからないか、期限（7 日）が切れています。メールの合言葉を確かめて、もう一度送ってください。うまくいかないときは、教室へご連絡ください。'); return 'badCode'; }
+  if (row.status === 'linked') { await say('この LINE は、ご家族としてつながっています。講師としてつなぐときは、教室へご連絡ください。'); return 'badCode'; }
+  const name = row.displayName || await profileName(c.env, 'user', lineId);
+  const r = await c.db.prepare("update lineContacts set staffId = ?, familyId = '', status = 'linked', linkedAt = ?, displayName = ?, updatedAt = ? where id = ? and status <> 'linked' and exists (select 1 from lineStaffCodes k where k.codeHash = ? and k.usedAt = '') and not exists (select 1 from lineContacts x where x.staffId = ? and x.status = 'linked')").bind(hit.staffId, now, name, now, row.id, hit.codeHash, hit.staffId).run();
+  if (!r.meta || !r.meta.changes) { await say('この合言葉は使えません。教室へご連絡ください。'); return 'badCode'; }
+  await closeStaffCodes(c, hit.staffId);
+  c.actor = { kind: 'line', id: row.id };
+  await audit(c, 'lineLinked', hit.staffId, { kind: 'staff', contact: row.id, by: 'code' });
+  await say(LINKED_STAFF);
+  await staffNotice(c, `【LINE】講師の${hit.name}さんがつながりました`, `公式 LINE の友だち「${name || '名前なし'}」が、メールの合言葉で講師の${hit.name}さんとつながりました。これから給与のお知らせが、メールとこの LINE に届きます。\n心当たりのない LINE なら、管理画面の「設定」→「スタッフ」で${hit.name}さんを開いて外してください。`);
+  return 'linkedStaff';
+}
+
 async function onEvent(c, ev) {
   const src = ev.source || {}, kind = src.type === 'group' ? 'group' : src.type === 'user' ? 'user' : '';
   const lineId = kind === 'group' ? src.groupId : src.userId;
@@ -137,6 +157,8 @@ async function onEvent(c, ev) {
   // 番号でない文には返事をしない。個別のトークの文だけ残し（段 4。line-inbox.mjs）、代表が Stepwise か公式アカウントのチャットで読む。グループの会話は残さない
   if (!code) {
     if (kind !== 'user') return 'skip';
+    const word = ev.message.type === 'text' ? staffCodeOf(ev.message.text) : '';
+    if (word) return linkByStaffCode(c, ev, lineId, word); // 合言葉は届いた文に残さない
     const who = await contactFor(c, kind, lineId);
     if (followLink(c.env) && who.status !== 'linked' && ev.message.type === 'text' && AGAIN.has(String(ev.message.text || '').trim())) { await reply(c.env, ev.replyToken, againText(await claimUrl(c, who))); return 'claimLink'; }
     if (!who.displayName) { const n = await profileName(c.env, kind, lineId); if (n) { await c.db.prepare('update lineContacts set displayName = ?, updatedAt = ? where id = ?').bind(n, now, who.id).run(); who.displayName = n; } } // 体験の相談の方も、誰からか分かるように
@@ -285,7 +307,7 @@ export const lineRoutes = {
   'admin/line/staff': async (c, b) => {
     await requireOwner(c, b);
     const rows = (await c.db.prepare("select * from lineContacts where kind = 'user' and (status = 'pending' or (status = 'linked' and staffId <> '')) order by createdAt desc").all()).results;
-    return { ready: lineReady(c.env), contacts: rows.map(r => ({ ...contactView(r), staffId: r.staffId, addedAt: r.createdAt })) };
+    return { ready: lineReady(c.env), codes: (await liveStaffCodes(c.db, iso(c.now))).map(k => ({ staffId: k.staffId, sentAt: k.createdAt, expiresAt: k.expiresAt })), contacts: rows.map(r => ({ ...contactView(r), staffId: r.staffId, addedAt: r.createdAt })) };
   },
   'admin/line/staff/link': async (c, b) => {
     await requireOwner(c, b);
@@ -299,10 +321,23 @@ export const lineRoutes = {
     const now = iso(c.now), name = row.displayName || await profileName(c.env, row.kind, row.lineId);
     const r = await c.db.prepare("update lineContacts set staffId = ?, status = 'linked', linkedAt = ?, displayName = ?, updatedAt = ? where id = ? and status = 'pending' and not exists (select 1 from lineContacts x where x.staffId = ? and x.status = 'linked')").bind(who.id, now, name, now, row.id, who.id).run();
     if (!r.meta || !r.meta.changes) fail('conflict', 'ほかの操作で変わりました。画面を読み直してください', 409);
+    await closeStaffCodes(c, who.id);
     await audit(c, 'lineLinked', who.id, { kind: 'staff', contact: row.id, by: 'staff' });
     const queued = await recordEffects(c.db, [{ kind: 'line', to: [row.lineId], names: [name], familyId: '', staffId: who.id, text: LINKED_STAFF, notice: null, audience: 'staff', held: !(await isLive(c)) }], c.now);
     c.queued = (c.queued || []).concat(queued);
     return { displayName: name, notified: queued.length > 0 };
+  },
+  // 登録済みの講師に、友だち追加のリンクと合言葉をメールで送る（招待中の講師には招待メールに入る）
+  'admin/line/staff/invite': async (c, b) => {
+    await requireOwner(c, b);
+    const who = await c.db.prepare("select * from staff where id = ? and contractType = 'employee'").bind(String(b.staffId || '')).first();
+    if (!who || who.status !== 'active') fail('notFound', '利用中の講師だけに送れます', 404);
+    if (String(b.email || '') !== who.email) fail('conflict', '送り先が変わっています。画面を読み直してください（何も送っていません）', 409);
+    const guide = await staffLineGuide(c, who);
+    if (!guide) fail('already', 'この講師はもう LINE とつながっているか、公式 LINE がまだ使えません（何も送っていません）', 409);
+    c.effects.push({ kind: 'mail', to: who.email, name: 'ステップワイズ個別指導', subject: '【ステップワイズ】公式 LINE の連携のご案内', body: guide.text + '\n\n心当たりがない場合は、このメールを破棄してください。', testOnly: !!who.testOnly, audience: 'staff', replyTo: 'mugilives@gmail.com', notice: { type: 'lineStaffCode', id: guide.codeHash } });
+    await audit(c, 'lineStaffInvite', who.id);
+    return {};
   },
   // 外すと、まだだれともつながっていない LINE に戻る（つなぎ間違いを直せるように）
   'admin/line/staff/unlink': async (c, b) => {

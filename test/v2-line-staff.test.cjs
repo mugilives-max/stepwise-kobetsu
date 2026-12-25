@@ -115,3 +115,72 @@ test('つなぐ相手は、描き直す前に選んだ値を使う', () => {
   assert.match(app, /x\.id === b\.dataset\.pick/);
   assert.match(read('staff/families.js'), /x\.id === b\.dataset\.pick/);
 });
+
+const codeIn = body => (String(body).match(/合言葉：([0-9A-Z]{4}-[0-9A-Z]{4})/) || [])[1];
+const msg = (userId, text, id) => ({ type: 'message', replyToken: 'rr' + id, source: { type: 'user', userId }, message: { type: 'text', id, text } });
+
+test('合言葉：案内のメール → トークに送るとつながる。代表だけが送れ、控えでは伏せ、2 回目・古い合言葉・期限切れは通らない', async () => {
+  const { h, auth, tAuth, t, fam, hook, contact } = await world();
+  const guide = async () => { await h.ok('admin/line/staff/invite', { auth, staffId: t.id, email: t.email }); return h.mails().filter(m => /連携のご案内/.test(m.subject)).at(-1); };
+  const mgr = await h.staffWith(auth, ['manager', 'sysadmin'], 'manager@example.invalid');
+  for (const a of [tAuth, mgr]) assert.equal((await h.call('admin/line/staff/invite', { auth: a, staffId: t.id, email: t.email })).ok, false);
+  assert.equal((await h.call('admin/line/staff/invite', { auth, staffId: t.id, email: 'old@example.invalid' })).error.code, 'conflict');
+  const old = codeIn((await guide()).body), mail = await guide(), code = codeIn(mail.body);
+  assert.equal(mail.to, 'teacher@example.invalid');
+  const { currentNotice } = await import('../cf/v2/notice-policy.mjs');
+  const guides = h.mails().filter(m => /連携のご案内/.test(m.subject));
+  assert.deepEqual([await currentNotice(h.db2, guides[0], h.clock), await currentNotice(h.db2, guides[1], h.clock)], [false, true], '古い合言葉のメールは、送り直しでも送らない');
+  assert.ok(code && code !== old); assert.match(mail.body, /line\.me\/R\/ti\/p\/%40000test/);
+  // 教室管理者が見る控え・台帳・AI の道に合言葉が出ない
+  h.db2._sqlite.prepare("update effects set status = 'sent' where kind = 'mail'").run();
+  const shown = JSON.stringify([await h.ok('admin/effects/list', { auth: mgr }), h.rows('select * from lineStaffCodes'), await h.ok('admin/line/staff', { auth })]);
+  for (const x of [old, code]) assert.ok(!shown.includes(x) && !shown.includes(x.replace('-', '')));
+  assert.match(shown, /合言葉：…/);
+  assert.deepEqual((await hook([msg('UT', old, 'a1')])).handled, ['badCode'], '出し直すと前の合言葉は使えない');
+  // グループでは受け付けない
+  assert.deepEqual((await hook([{ ...msg('UT', code, 'a2'), source: { type: 'group', groupId: 'G1', userId: 'UT' } }])).handled, ['skip']);
+  const wide = '合言葉：' + code.toLowerCase().replace(/[0-9a-z]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 0xFEE0));
+  assert.deepEqual((await hook([msg('UT', wide, 'a3')])).handled, ['linkedStaff'], '全角・小文字でも通る');
+  assert.deepEqual([contact().staffId, contact().familyId, contact().status], [t.id, '', 'linked']);
+  assert.match(h.mails().at(-1).subject, /【LINE】講師の.*つながりました/);
+  assert.deepEqual((await hook([msg('U9', code, 'a4')])).handled, ['badCode'], '1 回だけ');
+  assert.equal(h.rows('select count(*) n from lineMessages')[0].n, 0, '合言葉は届いた文に残さない');
+  assert.equal((await h.call('admin/line/staff/invite', { auth, staffId: t.id, email: t.email })).error.code, 'already');
+  // 期限切れ・停止した講師・家族とつながった LINE
+  await h.ok('admin/line/staff/unlink', { auth, id: contact().id });
+  let c2 = codeIn((await guide()).body); h.clock += 7 * 86400e3 + 1;
+  assert.deepEqual((await hook([msg('UT', c2, 'a5')])).handled, ['badCode']);
+  c2 = codeIn((await guide()).body);
+  h.db2._sqlite.prepare("update staff set status = 'stopped' where id = ?").run(t.id);
+  assert.deepEqual((await hook([msg('UT', c2, 'a6')])).handled, ['badCode']);
+  h.db2._sqlite.prepare("update staff set status = 'active' where id = ?").run(t.id);
+  h.db2._sqlite.prepare("update lineContacts set status = 'linked', familyId = ? where lineId = 'UT'").run(fam.id);
+  assert.deepEqual((await hook([msg('UT', c2, 'a7')])).handled, ['badCode']);
+  assert.equal(contact().familyId, fam.id);
+});
+
+test('合言葉：招待メールにも入り、パスワードを決める前でもつながる。公式 LINE が使えないときは入れない。ふつうの文は合言葉と見なさない', async () => {
+  const { h, auth, hook } = await world();
+  const { staff } = await h.ok('admin/staff/invite', { auth, familyName: '架空', givenName: '次郎', email: 'jiro@example.invalid', roles: ['teacher'] });
+  const mail = h.mails().at(-1), code = codeIn(mail.body);
+  assert.match(mail.body, /#invite=/); assert.ok(code);
+  assert.deepEqual((await hook([msg('U7', code, 'b1')])).handled, ['linkedStaff']);
+  assert.equal(h.rows("select staffId from lineContacts where lineId = 'U7'")[0].staffId, staff.id);
+  await h.ok('admin/staff/reinvite', { auth, id: staff.id });
+  assert.equal(codeIn(h.mails().at(-1).body), undefined, 'もうつながっていれば入れない');
+  await h.ok('staff/invite/accept', { token: h.linkFrom(h.mails().at(-1)), password: 'staff password 123' });
+  delete h.env.LINE_CHANNEL_SECRET;
+  await h.ok('admin/staff/invite', { auth, familyName: '架空', givenName: '三郎', email: 'saburo@example.invalid', roles: ['teacher'] });
+  assert.equal(codeIn(h.mails().at(-1).body), undefined);
+  const { staffCodeOf } = await import('../cf/v2/line-staff-code.mjs');
+  for (const s of ['よろしくお願いします', '123456', '23456789', 'THANKYXU', 'リンク', '合言葉', '090-1234-5678', '']) assert.equal(staffCodeOf(s), '', s);
+  assert.equal(staffCodeOf(' abcd 2345 '), 'ABCD2345');
+});
+
+test('合言葉：雇用の画面の招待メールにも入る', async () => {
+  const { employmentWorld } = require('./helpers/employment-fixture.cjs'), { h, auth, staff } = await employmentWorld();
+  Object.assign(h.env, { LINE_CHANNEL_SECRET: SECRET, LINE_CHANNEL_ACCESS_TOKEN: 't'.repeat(40), LINE_OA_ID: '@000test' });
+  await h.ok('employment/invite', { auth, staffId: staff.id, confirm: true });
+  const m = h.mails().at(-1);
+  assert.match(m.subject, /雇用契約の確認/); assert.match(m.body, /#invite=/); assert.ok(codeIn(m.body));
+});

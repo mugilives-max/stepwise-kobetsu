@@ -12,7 +12,7 @@ const ROUTES = {
   'staff/students.js': ['schedule/lessons/ask', 'admin/enrollment/offer', 'admin/enrollment/resend', 'admin/withdrawal/save'],
   'staff/billing.js': ['billing/plans/send', 'billing/plans/remind', 'billing/plans/consent', 'billing/confirm', 'billing/confirmMany', 'billing/void', 'billing/fees/decide', 'billing/fees/relief'],
   'staff/families.js': ['admin/families/invite', 'admin/renewal/offer', 'admin/enrollment/resend', 'admin/conditions/propose', 'admin/conditions/record', 'admin/specials/propose', 'admin/specials/record'],
-  'staff/app.js': ['admin/staff/invite', 'admin/staff/reinvite', 'admin/line/staff/link'],
+  'staff/app.js': ['admin/staff/invite', 'admin/staff/reinvite', 'admin/line/staff/link', 'admin/line/staff/invite'],
   'staff/extras.js': ['admin/terms/request', 'admin/effects/retry'],
   'staff/payroll.js': ['payroll/confirm'],
   'staff/home.js': ['admin/line/outbox/send', 'admin/line/messages/reply', 'line/remind/send', 'billing/reminds/send'], // 公式 LINE で保護者に届く道（メールと同じ扱い。docs/LINE.md）

@@ -65,6 +65,7 @@
 | 【ステップワイズ】スタッフのアカウントの設定 | `admin/staff/invite`・`admin/staff/reinvite`（`staff.mjs`） | ROUTES | 7 日のリンク。最初の代表の `staff/bootstrap` はメールなし |
 | 【ステップワイズ】雇用契約の確認・アカウント設定 | 雇用の画面の招待 `employment/invite`（`employment.mjs`） | 宛先を書いた必須のチェック | 7 日のリンク。出し直すと前のリンクは使えない |
 | 【ステップワイズ】雇用契約書（第 n 版）をお送りします | 代表が契約書を出す `employment/contract/issue` | テストの別の項目（「メール」と書いた confirm） | 電子交付で、本人がメールでの受け取りを希望して宛先があるときだけ。送れたら交付を記録する |
+| 【ステップワイズ】公式 LINE の連携のご案内 | スタッフの画面の「LINE の案内をメールで送る」 `admin/line/staff/invite`（`line.mjs`） | ROUTES | 登録済みでまだ LINE とつながっていない講師だけ。7 日の合言葉。同じ案内は招待の 2 つのメールにも入る（[LINE.md](LINE.md) 13 章） |
 | 【ステップワイズ】パスワードの再設定 | `staff/reset/request` | 本人の操作 | 30 分のリンク |
 | [ステップワイズ] （月）月分の給与明細 | 給与を確定する `payroll/confirm`（`payroll.mjs`） | ROUTES | 確定した講師に 1 通。公式 LINE がつながっていれば、同じ知らせを LINE にも 1 通（メールは止めない。[LINE.md](LINE.md) 13 章） |
 | [ステップワイズ] テストが終わりました（結果の入力のお願い） | 毎日 8:10 の定期実行（`grades.mjs` の `remindTestResults`）。前日に終わったテスト | 定期実行 | 教室管理者でない講師に、担当の生徒の分だけ。`live` でないあいだは送らない |
