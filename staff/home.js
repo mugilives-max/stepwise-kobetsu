@@ -50,6 +50,21 @@ export function remindPage(ctx) {
   if (none.length) h += `<section class="ha-sec" aria-labelledby="rm-none">${head('rm-none', 'LINE なし', 0, `<span class="c">${none.length}家族</span>`)}<div class="ha-box">${none.map(f => `<div class="ha-row"><span class="b"><span class="t">${who(f)}</span><span class="d">公式 LINE がつながっていません</span></span></div>`).join('')}</div></section>`;
   return `<div class="home-a">${h}</div>`;
 }
+// 期限を過ぎた授業料（#payremind。cf/v2/pay-remind.mjs）: 期限を過ぎて入金の分からない請求。届け先と本文を見て「送る」。期限の 5 日前の知らせは自動
+let payRemind = null;
+export function resetPayRemind() { payRemind = null; }
+export function payRemindPage(ctx) {
+  const { esc } = ctx;
+  if (!payRemind) { payRemind = { loading: true }; ctx.call('billing/reminds/list', {}).then(r => { payRemind = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); }); }
+  if (payRemind.loading) return ctx.notice() + '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
+  if (payRemind.error) return `${ctx.notice()}<p class="notice error">${esc(payRemind.error)}</p>`;
+  const list = payRemind.invoices || [], md2 = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
+  if (!list.length) return `${ctx.notice()}<div class="home-a"><p class="muted">期限を過ぎた授業料はありません。</p></div>`;
+  const row = v => `<div class="ha-row rm-row"><span class="b"><span class="t">${esc(v.familyLabel)}<span class="ha-n">${Number(v.month.slice(5))}月分 ${Number(v.total).toLocaleString('ja-JP')}円・期限 ${md2(v.dueDate)}</span>${v.lastDay ? `<small class="ha-done">${md2(v.lastDay)} に送りました</small>` : ''}</span>`
+    + (v.credit ? '<span class="d">通帳に入金の候補があります</span></span><a class="small-btn" href="#billing">入金を確かめる</a>'
+      : `<span class="d">${v.to ? esc(v.to) : '届け先がありません'}</span><pre class="rm-text">${esc(v.text)}</pre></span>${v.to && !v.sentToday ? `<span class="row" style="flex:none"><button type="button" class="small-btn primary" data-action="payremind-send" data-id="${esc(v.id)}"${ctx.dis()}>送る</button></span>` : ''}`) + '</div>';
+  return `${ctx.notice()}<div class="home-a"><section class="ha-sec" aria-labelledby="pr-over">${head('pr-over', '入金を確認できていない請求', 0, `<span class="c">${list.length}件</span>`)}<div class="ha-box">${list.map(row).join('')}</div></section></div>`;
+}
 // LINE の連絡（#line。公式 LINE の個別のトーク。docs/LINE.md 8・12 章、cf/v2/line-inbox.mjs）: 相手ごとの一覧と、選んだ相手との 1 本のトーク
 // （2026-12-04 本人「もっと使いやすい表示にならないかな。一般的なメッセージアプリみたいに」）。届いた文は左、こちらが送った文は右。書く欄はトークの下に 1 つで、AI・事務員の下書きがあれば入って出る
 // 幅の広い画面は左右に並べ、スマホは一覧 → トーク（#line=相手）の 2 段（assets/v2/base.css の .ln-）
@@ -247,6 +262,13 @@ export async function todayClick(ctx, a, b) {
     if (!confirm(`${f.to} に、この知らせを送りますか？\n\n${f.text}`)) return true;
     const r = await ctx.call('line/remind/send', { date: remindData.date, familyId: f.familyId, confirm: f.confirm });
     if (r.ok) { ctx.say(`${f.to} に送りました`, 'ok'); remindData = null; today = null; } else if (!ctx.handleAuth(r)) { ctx.say(r.error.message, 'error'); remindData = null; }
+    ctx.render(); return true;
+  }
+  if (a === 'payremind-send') {
+    const v = payRemind && payRemind.invoices ? payRemind.invoices.find(x => x.id === b.dataset.id) : null; if (!v) return true;
+    if (!confirm(`通帳に入金がないことを確かめましたか？\n${v.to} に、この知らせを送ります。\n\n${v.subject}\n\n${v.text}`)) return true;
+    const r = await ctx.call('billing/reminds/send', { id: v.id, confirm: v.confirm });
+    if (r.ok) { ctx.say(`${r.to} に送りました`, 'ok'); payRemind = null; today = null; } else if (!ctx.handleAuth(r)) { ctx.say(r.error.message, 'error'); payRemind = null; }
     ctx.render(); return true;
   }
   if (a === 'inbox-dismiss') {

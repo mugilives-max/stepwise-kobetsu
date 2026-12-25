@@ -17,7 +17,7 @@ export async function currentNotice(db, item, now = Date.now()) {
   }
   // 代表がこちらから送る連絡（line-inbox.mjs の admin/line/outbox/send）: 届け先がまだ同じ家族とつながっているときだけ送る
   if (n.type === 'lineMessage') return stillLinked(db, item.familyId, item.to);
-  const tables = {plan:'planLines',condition:'conditions',special:'specials',invoice:'invoices',fee:'cancellationFees',schedule:'lessons',lesson:'lessons',invoiceVoid:'invoices',remind:'lessons',receipt:'invoices',reportAck:'invoices',requestAck:'lessons',moveOffer:'lessonMoves'};
+  const tables = {plan:'planLines',condition:'conditions',special:'specials',invoice:'invoices',fee:'cancellationFees',schedule:'lessons',lesson:'lessons',invoiceVoid:'invoices',remind:'lessons',receipt:'invoices',payRemind:'invoices',reportAck:'invoices',requestAck:'lessons',moveOffer:'lessonMoves'};
   const table = tables[n.type]; if (!table) return false;
   for (const t of n.targets || []) {
     const r = await db.prepare('select * from '+(n.type === 'remind' && t.meeting ? 'meetings' : table)+' where id = ?').bind(t.id).first(); // 前日の知らせには面談も入る
@@ -37,6 +37,10 @@ export async function currentNotice(db, item, now = Date.now()) {
     else if (n.type === 'invoiceVoid' && r.status !== 'void') return false;
     else if (n.type === 'remind' && (r.status !== (t.meeting ? 'scheduled' : 'decided') || Date.parse(r.date+'T'+r.start+':00+09:00') <= now)) return false; // 前日の知らせ（line-remind.mjs）
     else if (n.type === 'receipt' && r.status !== 'paid') return false; // 入金確認（billing/paid）
+    else if (n.type === 'payRemind') { // 支払いの知らせ（pay-remind.mjs）: まだ支払いの分からない請求だけ。期限前の知らせは期限の日まで
+      if (r.status !== 'confirmed' || (t.until && new Date(now + 9 * 3600e3).toISOString().slice(0, 10) > t.until)) return false;
+      if (await db.prepare("select 1 from bankCredits where invoiceId = ? and status = 'open'").bind(r.id).first()) return false;
+    }
     else if (n.type === 'moveOffer') { // 日時の変更の案: 返事待ちのまま、授業が案を出したときのまま（cf/v2/schedule.mjs offerLive）
       const l = await db.prepare('select * from lessons where id = ?').bind(r.lessonId).first();
       if (r.status !== 'open' || !l || l.status !== 'decided' || Number(l.version) !== Number(r.lessonVersion) || Date.parse(r.date+'T'+r.start+':00+09:00') <= now) return false;

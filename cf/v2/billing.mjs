@@ -23,6 +23,7 @@ import { partsOf } from '../../assets/v2/plan-view.js';
 import { agreedByLesson, feeOutsidePlan } from './lesson-plan.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
 import { PAYNO_FROM, ensurePayNo, payNoLine, payNoExample } from './pay-no.mjs';
+import { payRemindDays } from './pay-remind.mjs';
 import { rewardsFor, rewardStmts, rewardVoidStmt } from './referral.mjs';
 
 const validDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !isNaN(Date.parse(d + 'T00:00:00Z'));
@@ -625,7 +626,7 @@ export const billingRoutes = {
     const names = Object.fromEntries((await c.db.prepare('select * from students where familyId = ?').bind(f.id).all()).results.map(s => [s.id, fullName(s)]));
     if (inv) {
       const items = (await c.db.prepare('select * from invoiceItems where invoiceId = ? order by sortOrder').bind(inv.id).all()).results;
-      return { family: { id: f.id, name: f.contractor }, invoice: { ...invoiceView(inv), ...(await billingDocIds(c.db, inv.id)) }, items: items.map(i => ({ ...itemView(i), studentName: names[i.studentId] || '' })) };
+      return { family: { id: f.id, name: f.contractor }, invoice: { ...invoiceView(inv), ...(await billingDocIds(c.db, inv.id)), reminds: await payRemindDays(c.db, inv.id) }, items: items.map(i => ({ ...itemView(i), studentName: names[i.studentId] || '' })) };
     }
     return { family: { id: f.id, name: f.contractor }, preview: await monthPreview(c, f.id, b.month) };
   },
