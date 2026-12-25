@@ -29,8 +29,9 @@ export async function requireStaff(c, body, ...roles) {
 
 export async function requireOwner(c,b) {
  const me=await requireStaff(c,b);
- // 外のサービスの鍵では通さない。例外は代表との会話の給与（mcp/payroll/。書き込みの鍵だけ、事務員の鍵は不可。2026-12-25 本人）
- const payrollTalk=c.serviceWrite===true&&!c.clerk&&String(c.route||'').startsWith('mcp/payroll/');
+ // 外のサービスの鍵では通さない。例外は代表との会話の給与（mcp/payroll/）と、給与の知らせを受け取る LINE の案内（mcp/staff/line-invite。その中で画面と同じ道を呼ぶ）。
+ // どちらも書き込みの鍵だけ、事務員の鍵は不可（2026-12-25 本人）
+ const payrollTalk=c.serviceWrite===true&&!c.clerk&&(String(c.route||'').startsWith('mcp/payroll/')||c.route==='mcp/staff/line-invite');
  if(me.contractType!=='owner'||(c.serviceStaff&&!payrollTalk))fail('forbidden','代表だけが管理できます',403);
  return me;
 }
