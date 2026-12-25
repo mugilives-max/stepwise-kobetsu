@@ -47,7 +47,7 @@ async function getStudent(c, id) { const s = await c.db.prepare('select * from s
 async function getFamily(c, id) { const f = await c.db.prepare('select * from families where id = ?').bind(String(id || '')).first(); if (!f) fail('notFound', '家族が見つかりません', 404); return f; }
 async function getOffer(c, id) { const r = await c.db.prepare('select * from enrollmentOffers where id = ?').bind(String(id || '')).first(); if (!r) fail('notFound', '入塾の案内が見つかりません', 404); return r; }
 
-const inviteMail = (s, cond) => ({ subject: '【ステップワイズ】入塾のお手続きのご案内', body: url => `${fullName(s)}さんの保護者さま\n\nステップワイズ個別指導です。入塾のお手続きをご案内します。\n7日以内に次のリンクを開き、保護者ページのパスワードを決めてください。続けて、保護者さまの情報のご登録と、共通規約・個別受講条件書のご確認をお願いします。\n\n${url}\n\n保護者ページで「同意して入塾を申し込む」を押すと、お申込みが完了します。\nリンクの期限が切れた場合は、いつものLINEまたは mugilives@gmail.com へご連絡ください。\n心当たりがない場合は、このメールを破棄してください。` });
+export const enrollInviteMail = (s, cond) => ({ subject: '【ステップワイズ】入塾のお手続きのご案内', body: url => `${fullName(s)}さんの保護者さま\n\nステップワイズ個別指導です。入塾のお手続きをご案内します。\n7日以内に次のリンクを開き、保護者ページのパスワードを決めてください。続けて、保護者さまの情報のご登録と、共通規約・個別受講条件書のご確認をお願いします。\n\n${url}\n\n保護者ページで「同意して入塾を申し込む」を押すと、お申込みが完了します。\nリンクの期限が切れた場合は、いつものLINEまたは mugilives@gmail.com へご連絡ください。\n心当たりがない場合は、このメールを破棄してください。` });
 const activeText = (s, cond) => `${fullName(s)}さんの入塾のお手続きをご案内します。保護者ページの「入塾のお申込み」で、保護者さまの情報と共通規約・個別受講条件書をご確認のうえ、お申し込みください。`; // 料金などは申込みの画面で（2026-10-26 本人「料金とかはこの段階では見せなくていい」）
 
 // 契約更新の手続きの案内（家族に 1 通。生徒が何人でも）
@@ -75,7 +75,7 @@ async function sendOffer(c, f, s, cond, link = false) {
     return { inviteUrl: await issueChallenge(c, 'family', 'familyInvite', f, null, 'enroll'), mailed: null };
   }
   if (f.passHash && f.status === 'active') { const sent = await familyNotice(c, s.id, '入塾のお手続きのお願い', activeText(s, cond), 'enroll'); return { inviteUrl: '', mailed: sent }; }
-  const inviteUrl = await issueChallenge(c, 'family', 'familyInvite', f, inviteMail(s, cond), 'enroll');
+  const inviteUrl = await issueChallenge(c, 'family', 'familyInvite', f, enrollInviteMail(s, cond), 'enroll');
   return { inviteUrl, mailed: !c.effects.some(e => e.audience === 'family' && e.held) };
 }
 

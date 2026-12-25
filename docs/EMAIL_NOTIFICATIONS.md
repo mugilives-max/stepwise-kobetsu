@@ -31,7 +31,7 @@
 |---|---|---|---|
 | 保護者ページの登録 | 家族の画面の招待 `admin/families/invite`（`people.mjs`） | ROUTES | 7 日のリンク。出し直すと前のリンクは使えない |
 | パスワードの再設定 | 保護者が再設定を申し込む `family/reset/request`（`accounts.mjs`） | 本人の操作 | 30 分のリンク。1 時間あたりの回数に上限 |
-| 入塾のお手続きのご案内 | 体験生の家族へ入塾の案内 `admin/enrollment/offer`・`admin/enrollment/resend`（`enrollment.mjs`）。保護者ページ未登録の家族 | ROUTES | 登録済みの家族には次の行の文になる |
+| 入塾のお手続きのご案内 | 体験生の家族へ入塾の案内 `admin/enrollment/offer`・`admin/enrollment/resend`（`enrollment.mjs`）、会話から `mcp/enrollment/invite`（`mcp-invites.mjs`。dry_run の confirm が要る）。保護者ページ未登録の家族 | ROUTES | 登録済みの家族には次の行の文になる |
 | 入塾のお手続きのお願い | 同じ操作で、保護者ページ登録済みの家族 | ROUTES | 家族が active でないと送らない |
 | 共通規約と個別受講条件書のご確認のお願い | 契約の更新の案内 `admin/renewal/offer`・`admin/enrollment/resend`。兄弟を 1 通にまとめる。未登録なら招待のリンクつき | ROUTES | 同上 |
 | 共通規約への同意のお願い | 共通規約の同意のお願い `admin/terms/request`（`terms.mjs`） | ROUTES | 画面で「メールでも知らせる」を選び、登録済み・active の家族だけ。同意済み・お願い中は送らない |
@@ -65,7 +65,7 @@
 | 【ステップワイズ】スタッフのアカウントの設定 | `admin/staff/invite`・`admin/staff/reinvite`（`staff.mjs`） | ROUTES | 7 日のリンク。最初の代表の `staff/bootstrap` はメールなし |
 | 【ステップワイズ】雇用契約の確認・アカウント設定 | 雇用の画面の招待 `employment/invite`（`employment.mjs`） | 宛先を書いた必須のチェック | 7 日のリンク。出し直すと前のリンクは使えない |
 | 【ステップワイズ】雇用契約書（第 n 版）をお送りします | 代表が契約書を出す `employment/contract/issue` | テストの別の項目（「メール」と書いた confirm） | 電子交付で、本人がメールでの受け取りを希望して宛先があるときだけ。送れたら交付を記録する |
-| 【ステップワイズ】公式 LINE の連携のご案内 | スタッフの画面の「LINE の案内をメールで送る」 `admin/line/staff/invite`（`line.mjs`） | ROUTES | 登録済みでまだ LINE とつながっていない講師だけ。7 日の合言葉。同じ案内は招待の 2 つのメールにも入る（[LINE.md](LINE.md) 13 章） |
+| 【ステップワイズ】公式 LINE の連携のご案内 | スタッフの画面の「LINE の案内をメールで送る」 `admin/line/staff/invite`（`line.mjs`）、会話から `mcp/staff/line-invite`（`mcp-invites.mjs`。dry_run の confirm が要る） | ROUTES | 登録済みでまだ LINE とつながっていない講師だけ。7 日の合言葉。同じ案内は招待の 2 つのメールにも入る（[LINE.md](LINE.md) 13 章） |
 | 【ステップワイズ】パスワードの再設定 | `staff/reset/request` | 本人の操作 | 30 分のリンク |
 | [ステップワイズ] （月）月分の給与明細 | 給与を確定する `payroll/confirm`（`payroll.mjs`） | ROUTES | 確定した講師に 1 通。公式 LINE がつながっていれば、同じ知らせを LINE にも 1 通（メールは止めない。[LINE.md](LINE.md) 13 章） |
 | [ステップワイズ] テストが終わりました（結果の入力のお願い） | 毎日 8:10 の定期実行（`grades.mjs` の `remindTestResults`）。前日に終わったテスト | 定期実行 | 教室管理者でない講師に、担当の生徒の分だけ。`live` でないあいだは送らない |

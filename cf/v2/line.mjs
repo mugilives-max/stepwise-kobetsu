@@ -106,6 +106,9 @@ async function noticeLinked(c, row, familyId, how) {
   await staffNotice(c, `【LINE】${nameOf(row)}さんがつながりました`, `${row.kind === 'group' ? 'グループ' : '公式 LINE の友だち'}「${nameOf(row)}」が、${fam ? fam + 'さんの家族' : '家族'}とつながりました（${how}）。これから塾のお知らせがこの LINE に届きます。${await waitingInvoices(c, familyId)}`);
 }
 
+// 登録済みの講師への案内のメール（会話の下見でも同じ文を見せる。mcp-invites.mjs）
+export const STAFF_LINE_SUBJECT = '【ステップワイズ】公式 LINE の連携のご案内';
+export const staffLineMailBody = text => text + '\n\n心当たりがない場合は、このメールを破棄してください。';
 // 講師が合言葉を送ってきたとき（1 対 1 のトークだけ）
 async function linkByStaffCode(c, ev, lineId, code) {
   const now = iso(c.now), say = text => reply(c.env, ev.replyToken, text);
@@ -335,7 +338,7 @@ export const lineRoutes = {
     if (String(b.email || '') !== who.email) fail('conflict', '送り先が変わっています。画面を読み直してください（何も送っていません）', 409);
     const guide = await staffLineGuide(c, who);
     if (!guide) fail('already', 'この講師はもう LINE とつながっているか、公式 LINE がまだ使えません（何も送っていません）', 409);
-    c.effects.push({ kind: 'mail', to: who.email, name: 'ステップワイズ個別指導', subject: '【ステップワイズ】公式 LINE の連携のご案内', body: guide.text + '\n\n心当たりがない場合は、このメールを破棄してください。', testOnly: !!who.testOnly, audience: 'staff', replyTo: 'mugilives@gmail.com', notice: { type: 'lineStaffCode', id: guide.codeHash } });
+    c.effects.push({ kind: 'mail', to: who.email, name: 'ステップワイズ個別指導', subject: STAFF_LINE_SUBJECT, body: staffLineMailBody(guide.text), testOnly: !!who.testOnly, audience: 'staff', replyTo: 'mugilives@gmail.com', notice: { type: 'lineStaffCode', id: guide.codeHash } });
     await audit(c, 'lineStaffInvite', who.id);
     return {};
   },

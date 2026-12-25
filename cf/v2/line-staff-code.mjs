@@ -22,15 +22,19 @@ export function staffCodeOf(text) {
 }
 export const addFriendUrl = env => env.LINE_OA_ID ? 'https://line.me/R/ti/p/' + encodeURIComponent(String(env.LINE_OA_ID)) : '';
 
+// 案内を送れるか: 公式 LINE が使えて、宛先があり、まだつながっていない
+export async function canGuideStaff(c, who) {
+  if (!lineReady(c.env || {}) || !addFriendUrl(c.env || {}) || !who.email) return false;
+  return !await c.db.prepare("select 1 from lineContacts where staffId = ? and status = 'linked'").bind(who.id).first();
+}
+export const guideText = (env, code) => `【公式 LINE の連携】\n給与のお知らせを LINE でも受け取れます。\n1. 塾の公式 LINE を友だち追加する\n${addFriendUrl(env)}\n2. トークに、次の合言葉をそのまま送る\n合言葉：${code.slice(0, 4)}-${code.slice(4)}\n\n合言葉はあなた専用で、${CODE_DAYS}日以内に1回だけ使えます。ほかの人に教えないでください。\n友だち追加のあと、保護者向けのあいさつとリンクが届きますが、そのリンクは使いません。`;
 // 合言葉を作り（前の合言葉は使えなくなる）、メールに入れる文を返す。もうつながっている・公式 LINE が使えないときは null
 export async function staffLineGuide(c, who) {
-  const url = addFriendUrl(c.env || {});
-  if (!lineReady(c.env || {}) || !url || !who.email) return null;
-  if (await c.db.prepare("select 1 from lineContacts where staffId = ? and status = 'linked'").bind(who.id).first()) return null;
+  if (!await canGuideStaff(c, who)) return null;
   const code = newCode(), codeHash = sha256Hex(code), now = iso(c.now);
   await closeStaffCodes(c, who.id);
   await c.db.prepare('insert into lineStaffCodes (codeHash, staffId, email, expiresAt, createdAt) values (?, ?, ?, ?, ?)').bind(codeHash, who.id, who.email, iso(c.now + CODE_DAYS * 86400e3), now).run();
-  return { codeHash, text: `【公式 LINE の連携】\n給与のお知らせを LINE でも受け取れます。\n1. 塾の公式 LINE を友だち追加する\n${url}\n2. トークに、次の合言葉をそのまま送る\n合言葉：${code.slice(0, 4)}-${code.slice(4)}\n\n合言葉はあなた専用で、${CODE_DAYS}日以内に1回だけ使えます。ほかの人に教えないでください。\n友だち追加のあと、保護者向けのあいさつとリンクが届きますが、そのリンクは使いません。` };
+  return { codeHash, text: guideText(c.env, code) };
 }
 export const closeStaffCodes = (c, staffId) => c.db.prepare("update lineStaffCodes set usedAt = ? where staffId = ? and usedAt = ''").bind(iso(c.now), staffId).run();
 const LIVE = "select k.*, s.name, s.status staffStatus from lineStaffCodes k join staff s on s.id = k.staffId where k.usedAt = '' and k.expiresAt > ? and s.status in ('invited', 'active') and s.contractType = 'employee' and s.email = k.email";
