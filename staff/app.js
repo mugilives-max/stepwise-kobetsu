@@ -6,12 +6,12 @@ import { openAgreementDocument } from '/assets/v2/agreement-document.js?v=202610
 // 2段目: 家族と生徒・移行の準備。3段目: 予定。4段目: 記録。5段目: 計画・請求（staff/billing.js）。6段目: 成績（staff/grades.js）。7段目: 給与（staff/payroll.js）。切り替えまでは今の管理画面（/kanri/）を使う。
 import { call, session, esc } from '/assets/v2/api.js';
 import { moveView, isMoving } from '/assets/v2/motion.js?v=20261128-onemotion';
-import { familiesPage, familyDetailPage, familyBar, familiesBar, familiesSubmit, familiesClick, familiesInput, resetFamilies, leaveFamilies } from '/staff/families.js?v=20261206-referral';
+import { familiesPage, familyDetailPage, familyBar, familiesBar, familiesSubmit, familiesClick, familiesInput, resetFamilies, leaveFamilies } from '/staff/families.js?v=20261225-payremind';
 import { schedulePage, scheduleAskPage, scheduleRequestsPage, scheduleSubmit, scheduleClick, resetSchedule, schedulePick, scheduleCreateChange, scheduleMeetingChange, scheduleIgnores } from '/staff/schedule.js?v=20261221-paren';
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261205-site';
-import { plansPage, planFamilyPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261206-referral';
-import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261221-paren';
-import { todayPage, todayBar, todayClick, homeSubmit, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, lineInboxPage, resetLineInbox, captureLineInputs, postSlot, postNavItem } from '/staff/home.js?v=20261206-referral';
+import { plansPage, planFamilyPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261225-payremind';
+import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261225-payremind';
+import { todayPage, todayBar, todayClick, homeSubmit, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, payRemindPage, resetPayRemind, lineInboxPage, resetLineInbox, captureLineInputs, postSlot, postNavItem } from '/staff/home.js?v=20261225-payremind';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { schoolsPage, schoolsSubmit, schoolsClick, resetSchools } from '/staff/schools.js?v=20261221-schoolev';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261221-schoolev';
@@ -20,7 +20,7 @@ import { sheet, rowButton, sliderInput } from '/staff/ui.js?v=20261124-noauto';
 import { termsPage, docsPage, effectsPage, extrasSubmit, extrasClick, resetExtras, leaveExtras } from '/staff/extras.js?v=20261205-terms';
 import { gradesOverviewPage, gradesStudentPage, gradesBar, gradesSubmit, gradesClick, resetGrades, leaveGrades, openGradeFile } from '/staff/grades.js?v=20261124-noauto';
 import { gradesClickShared } from '/assets/v2/grades-view.js?v=20261105-glatest';
-import { billingPick } from '/staff/billing.js?v=20261206-referral';
+import { billingPick } from '/staff/billing.js?v=20261225-payremind';
 
 const store = session('sw2_staff');
 const ROLE_LABEL = { teacher: '講師', manager: '教室管理者', sysadmin: 'システム管理者' };
@@ -30,7 +30,7 @@ let lastPage = '';
 let me = null, busy = false, notice = null, staffList = null, shownLink = null, bootstrap = null, staffOpen = '';
 
 // 上の帯に出す画面の名前（本文には大見出しを置かない）
-const PAGE_TITLE = { line: 'LINE の連絡', remind: '明日の知らせ', prep: 'テスト前', tests: 'テストの日程', schools: '学校の行事', clerk: '事務員から', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '室長業務', settings: '設定', plans: '受講計画書', plansFamily: '受講計画書', scheduleAsk: '承認のお願い', scheduleRequests: '保護者からの連絡', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
+const PAGE_TITLE = { line: 'LINE の連絡', remind: '明日の知らせ', payremind: '期限を過ぎた授業料', prep: 'テスト前', tests: 'テストの日程', schools: '学校の行事', clerk: '事務員から', rules:'講師マニュアル', bank:'給与の振込先', employment:'雇用・勤務',work:'勤務の確認', monthly: '室長業務', settings: '設定', plans: '受講計画書', plansFamily: '受講計画書', scheduleAsk: '承認のお願い', scheduleRequests: '保護者からの連絡', billing: '請求', payroll: '給与', grades: '成績', families: '契約', rates: '時給と源泉徴収', kinds: '授業の種類と標準料金', staff: 'スタッフ', account: 'アカウント', records: '記録', terms: '共通規約', 'staff-stopped': '停止中のアカウント', 'employment-stopped': '停止中の講師', 'employment-new': '新しい講師を登録', docs: '書類のひな形', effects: '送信履歴と控え' };
 const legacyToken = () => { try { return localStorage.getItem('sw_admt') || ''; } catch { return ''; } };
 function route() {
   const h = location.hash;
@@ -88,7 +88,7 @@ function tabOf(page) {
   const m = me && me.roles.includes('manager');
   if (['family', 'families'].includes(page)) return m ? 'families' : 'students';
   if (['student', 'gradesOf', 'grades'].includes(page)) return 'students';
-  if (['records', 'record', 'clerk', 'prep', 'remind', 'line'].includes(page)) return 'home';
+  if (['records', 'record', 'clerk', 'prep', 'remind', 'payremind', 'line'].includes(page)) return 'home';
   if (['plans', 'plansFamily', 'billing', 'tests', 'schools'].includes(page)) return 'monthly';
   if (page === 'scheduleAsk' || page === 'scheduleRequests') return 'schedule';
   if (page === 'payroll') return m ? 'monthly' : 'payroll';
@@ -284,6 +284,7 @@ function render() {
   else if (r.page === 'schools' && me.roles.includes('manager')) h = schoolsPage(ctx, r.id || '');
   else if (r.page === 'tests' && me.roles.includes('manager')) h = testsPage(ctx, r.id || '');
   else if (r.page === 'line' && me.roles.includes('manager')) h = lineInboxPage(ctx, r.id || ''); // LINE の連絡（公式 LINE の個別のトーク）
+  else if (r.page === 'payremind' && me.roles.includes('manager')) h = payRemindPage(ctx); // 期限を過ぎた授業料（ホームの「対応すること」から）
   else if (r.page === 'remind' && me.roles.includes('manager')) h = remindPage(ctx); // 明日の知らせ（ホームの「明日の知らせ」から。公式 LINE）
   else if (r.page === 'prep' && me.roles.includes('manager')) h = prepPage(ctx); // テスト前の生徒（ホームの「テスト前」から）
   else if (r.page === 'settings') h = settingsPage(ctx, me);
@@ -410,7 +411,7 @@ window.addEventListener('hashchange', () => {
   }
   lastHash = hash; staffOpen = '';
   if (pg === 'home') resetToday();
-  if (pg === 'clerk') resetClerk(); if (pg === 'tests') resetTests(); if (pg === 'schools') resetSchools(); if (pg === 'prep') resetPrep(); if (pg === 'remind') resetRemind(); if (pg === 'line' && lastPage !== 'line') resetLineInbox(); // 相手を切り替えるだけのときは読み直さない（書きかけも残す）
+  if (pg === 'clerk') resetClerk(); if (pg === 'tests') resetTests(); if (pg === 'schools') resetSchools(); if (pg === 'prep') resetPrep(); if (pg === 'remind') resetRemind(); if (pg === 'payremind') resetPayRemind(); if (pg === 'line' && lastPage !== 'line') resetLineInbox(); // 相手を切り替えるだけのときは読み直さない（書きかけも残す）
   if (pg === 'monthly') resetMonthly();
   if ((pg === 'student' && lastPage !== 'student') || pg === 'students') resetStudents();
   lastPage = pg;

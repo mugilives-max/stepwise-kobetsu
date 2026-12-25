@@ -15,7 +15,7 @@ const ROUTES = {
   'staff/app.js': ['admin/staff/invite', 'admin/staff/reinvite'],
   'staff/extras.js': ['admin/terms/request', 'admin/effects/retry'],
   'staff/payroll.js': ['payroll/confirm'],
-  'staff/home.js': ['admin/line/outbox/send', 'admin/line/messages/reply', 'line/remind/send'], // 公式 LINE で保護者に届く道（メールと同じ扱い。docs/LINE.md）
+  'staff/home.js': ['admin/line/outbox/send', 'admin/line/messages/reply', 'line/remind/send', 'billing/reminds/send'], // 公式 LINE で保護者に届く道（メールと同じ扱い。docs/LINE.md）
 };
 const WINDOW = 1500; // 呼び出しの前のこの文字数の中に確認があること（確定の前の計算が長い画面がある）
 
