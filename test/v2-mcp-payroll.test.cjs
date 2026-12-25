@@ -32,7 +32,7 @@ const long = { date: '2026-09-27', reason: '面談に同席', intervals: [{ star
 
 test('通るのは代表との会話の鍵だけ。読み取り・事務員の鍵と、給与の一般の道は断る', async () => {
   const { h, t, w } = await world();
-  for (const r of ['month', 'workday', 'confirm', 'paid']) {
+  for (const r of ['month', 'workday', 'meeting-rate', 'confirm', 'paid']) {
     assert.equal((await h.call('mcp/payroll/' + r, { serviceKey: R, staffId: t.id, month: '2026-09' })).error.code, 'service', r);
     assert.equal((await h.call('mcp/payroll/' + r, { clerkKey: K, staffId: t.id, month: '2026-09' })).error.code, 'service', r);
   }
@@ -96,4 +96,40 @@ test('記録と確認の間で止まった依頼は、同じ requestId で続き
   h.db2._sqlite.prepare("update mcpRequests set status = 'running', result = '{}' where requestId = 'req-half-0001'").run();
   const r = await wok('workday', { ...id, ...early, requestId: 'req-half-0001', confirm: d.confirm });
   assert.equal(r.day.status, 'confirmed');
+});
+
+test('面談の時給: 試しの額と保存のあとが同じ。前の月と授業の時給は変わらず、確定した月からは変えられない', async () => {
+  const { h, auth, t, w, wok, run } = await world({ meetingHourly: null }), id = { staffId: t.id }, mails = h.mails().length;
+  h.db2._sqlite.prepare("update staffRates set startsOn = '2026-08-01'").run();
+  await run('workday', { ...id, ...long }, 'req-rate-work1');
+  const body = { ...id, startsOn: '2026-09', meetingHourly: 2000 };
+  const rows = () => h.rows('select startsOn, lessonHourly, meetingHourly, meetingConfigured from staffRates order by startsOn').map(r => ({ ...r }));
+  const was = rows(), d = await wok('meeting-rate', { ...body, dryRun: true });
+  assert.deepEqual([d.before, d.after, d.lessonHourly, d.monthBefore.issues.length, d.monthAfter.canConfirm], [null, 2000, 1500, 1, true]);
+  assert.deepEqual(rows(), was, '試し実行は何も変えない');
+  assert.equal((await w('meeting-rate', { ...body, meetingHourly: 1800, requestId: 'req-rate-0001', confirm: d.confirm })).error.code, 'needConfirm');
+  const r = await wok('meeting-rate', { ...body, requestId: 'req-rate-0001', confirm: d.confirm });
+  assert.equal(r.month.gross, d.monthAfter.gross);
+  assert.equal(r.month.gross - d.monthBefore.gross, 2000, '面談 1 時間の分だけ増える');
+  assert.deepEqual(rows(), [...was, { startsOn: '2026-09-01', lessonHourly: 1500, meetingHourly: 2000, meetingConfigured: 1 }]);
+  assert.equal((await wok('meeting-rate', { ...body, requestId: 'req-rate-0001', confirm: d.confirm })).repeated, true);
+  assert.equal((await w('meeting-rate', { ...body, dryRun: true })).error.code, 'same');
+  for (const meetingHourly of [0, -1, 1500.5, '2000', undefined]) assert.equal((await w('meeting-rate', { ...body, meetingHourly, dryRun: true })).error.code, 'badRate');
+  assert.equal((await w('meeting-rate', { ...body, startsOn: '2026-07', dryRun: true })).error.code, 'noLessonRate');
+  const early = await wok('meeting-rate', { ...body, startsOn: '2026-08', meetingHourly: 1800, dryRun: true });
+  assert.deepEqual(early.later.map(x => [x.startsOn, x.meetingHourly]), [['2026-09', 2000]], 'あとの月の設定が残ることを見せる');
+  const next = await wok('meeting-rate', { ...body, startsOn: '2026-11', meetingHourly: 1800, dryRun: true });
+  assert.equal(next.monthAfter, undefined);
+  assert.equal(h.mails().length, mails);
+  await h.ok('payroll/confirm', { auth, staffId: t.id, month: '2026-09' });
+  assert.equal((await w('meeting-rate', { ...body, meetingHourly: 1800, dryRun: true })).error.code, 'confirmed');
+});
+
+test('面談の時給: 保存のあとで止まった依頼は、同じ requestId で済む', async () => {
+  const { h, t, wok } = await world({ meetingHourly: null }), body = { staffId: t.id, startsOn: '2026-09', meetingHourly: 2000 };
+  const d = await wok('meeting-rate', { ...body, dryRun: true }), send = () => wok('meeting-rate', { ...body, requestId: 'req-rate-half', confirm: d.confirm });
+  await send();
+  h.db2._sqlite.prepare("update mcpRequests set status = 'running', result = '{}' where requestId = 'req-rate-half'").run();
+  assert.equal((await send()).after, 2000);
+  assert.equal((await send()).repeated, true);
 });

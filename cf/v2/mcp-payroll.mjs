@@ -1,9 +1,10 @@
 // 講師の給与を会話から（2026-12-25 本人「給与の確定まで会話でできる形で作って」）。
 //  mcp/payroll/month   … 月の勤務実績・見込み（足りない設定つき）か、確定した明細を読む
 //  mcp/payroll/workday … 1 日分の勤務実績を記録し、代表の確認まで済ませる（その日は授業からの自動の集計でなく実績で数える）
+//  mcp/payroll/meeting-rate … 面談の時給を決める（その月から。授業の時給は雇用契約書で決まるので変えない）
 //  mcp/payroll/confirm … 給与を確定する（講師に明細のメールが 1 通届く）
 //  mcp/payroll/paid    … 振り込んだ日を記録する
-// 計算と決まりは payroll.mjs・workdays.mjs のまま（ここは入口だけ）。書き込み 3 つは dryRun の confirm が合うときだけ実行する。
+// 計算と決まりは payroll.mjs・workdays.mjs のまま（ここは入口だけ）。書き込みは dryRun の confirm が合うときだけ実行する。
 // 通すのは書き込みの鍵（代表との会話）だけ。読み取りの鍵と事務員の鍵では通らない（service.mjs・staff.mjs の requireOwner）。
 // 返さないもの: 振込先の口座・メールアドレス（伏せ字にする）。振込そのものは代表がする。
 import { fail, sha256Hex } from './util.mjs';
@@ -11,11 +12,11 @@ import { requireOwner } from './staff.mjs';
 import { employee } from './employment.mjs';
 import { beginRequest, finishRequest, repeatedRequest, maskEmail } from './mcp-writes.mjs';
 import { workRoutes, workSuggestion, day, unlocked, warnings, pastWork, minute, WORK_LABEL } from './workdays.mjs';
-import { payrollRoutes, payPreview, payrollMail, activePayroll, withItems, employees, rateFor, itemView } from './payroll.mjs';
+import { payrollRoutes, payPreview, payrollMail, activePayroll, withItems, employees, rateFor, rateUnlocked, itemView } from './payroll.mjs';
 import { validMonth, shiftMonth } from './plan-calc.mjs';
 import { todayJst } from './schedule.mjs';
 
-export const PAYROLL_WRITES = ['mcp/payroll/month', 'mcp/payroll/workday', 'mcp/payroll/confirm', 'mcp/payroll/paid'];
+export const PAYROLL_WRITES = ['mcp/payroll/month', 'mcp/payroll/workday', 'mcp/payroll/meeting-rate', 'mcp/payroll/confirm', 'mcp/payroll/paid'];
 
 const nameOf = s => [s.familyName, s.givenName].filter(Boolean).join(' ') || s.name || '';
 const hash = v => sha256Hex(JSON.stringify(v));
@@ -77,6 +78,40 @@ export const mcpPayrollRoutes = {
     const saved = half ? old : (await workRoutes['work/submit'](c, { staffId: s.id, date, version: old ? old.version : 0, intervals: actual, note, reason })).day;
     const done = (await workRoutes['work/confirm'](c, { staffId: s.id, date, version: saved.version, reviewed: true, reason })).day;
     const result = { requestId: b.requestId, ...shown, day: dayView(done), month: totals(await payPreview(c, s.id, month)) };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+
+  // 面談の時給（2026-12-25 本人「それもmcpで設定できるような仕組みにしておいて」）
+  'mcp/payroll/meeting-rate': async (c, b) => {
+    const s = await target(c, b);
+    const again = await repeatedRequest(c, b, 'payrollMeetingRate'); if (again) return again;
+    if (!validMonth(b.startsOn)) fail('badMonth', 'いつの月からかを YYYY-MM で指定してください');
+    const startsOn = b.startsOn, meetingHourly = b.meetingHourly;
+    if (!Number.isInteger(meetingHourly) || meetingHourly < 1 || meetingHourly > 20000) fail('badRate', '面談の時給は 1〜20,000 円の整数にしてください');
+    const rates = (await c.db.prepare('select * from staffRates where staffId = ? order by startsOn').bind(s.id).all()).results;
+    const old = rateFor(rates, startsOn), before = old && old.meetingConfigured ? old.meetingHourly : null;
+    if (!old || !old.lessonHourly) fail('noLessonRate', 'この月の授業の時給がまだありません。先に管理画面で授業の時給を設定してください', 409);
+    await rateUnlocked(c, s.id, startsOn);
+    const input = { staffId: s.id, startsOn, meetingHourly };
+    // 前の実行が「保存したが記録の前」で止まったときは、結果の記録だけをする
+    const half = b.dryRun !== true && before === meetingHourly && await running(c, b.requestId);
+    if (before === meetingHourly && !half) fail('same', `面談の時給はもう ${meetingHourly.toLocaleString('ja-JP')} 円です`, 409);
+    // あとの月に別の設定があれば、その月からはそちらが効く
+    const later = rates.filter(r => r.startsOn.slice(0, 7) > startsOn).map(r => ({ startsOn: r.startsOn.slice(0, 7), lessonHourly: r.lessonHourly, meetingHourly: r.meetingConfigured ? r.meetingHourly : null }));
+    const confirm = hash({ ...input, rates: rates.map(r => [r.id, r.version]) });
+    const shown = { staffId: s.id, name: nameOf(s), startsOn, lessonHourly: old.lessonHourly, before, after: meetingHourly, later, mails: 0 };
+    const started = startsOn <= todayJst(c.now).slice(0, 7); // 先の月からなら、見込みはまだ無い
+    if (b.dryRun === true) {
+      const out = { dryRun: true, ...shown, confirm, note: '雇用契約書の第6条では、面談の給与は決めて書面で講師に知らせます。この操作では講師に何も届きません' };
+      if (!started) return out;
+      const now = await payPreview(c, s.id, startsOn), next = await payPreview(c, s.id, startsOn, { withRate: { startsOn: startsOn + '-01', lessonHourly: old.lessonHourly, meetingHourly, meetingConfigured: 1 } });
+      return { ...out, monthBefore: { gross: now.gross, withholding: now.withholding, net: now.net, issues: now.issues }, monthAfter: totals(next) };
+    }
+    if (!half) needConfirm(b, confirm);
+    await beginRequest(c, b.requestId, 'payrollMeetingRate', input);
+    if (!half) await payrollRoutes['payroll/rates/save'](c, { staffId: s.id, startsOn, lessonHourly: old.lessonHourly, meetingHourly });
+    const result = { requestId: b.requestId, ...shown, ...(started ? { month: totals(await payPreview(c, s.id, startsOn)) } : {}) };
     await finishRequest(c, b.requestId, 'done', result);
     return result;
   },

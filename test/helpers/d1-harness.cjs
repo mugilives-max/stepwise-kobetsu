@@ -47,8 +47,10 @@ function statement(db, sql, bound) {
     },
     async run() {
       const started = Date.now();
+      // 本番の D1 と同じく、changes はトリガーが書いた行も数える（2026-12-25 勤務実績の保存が、書けているのに conflict で返った）
+      const total = () => Number(db.prepare('select total_changes() n').get().n), before = total();
       const r = prep().run(...bound);
-      return { results: [], success: true, meta: { ...meta(started, Number(r.changes || 0)), last_row_id: Number(r.lastInsertRowid || 0) } };
+      return { results: [], success: true, meta: { ...meta(started, total() - before), last_row_id: Number(r.lastInsertRowid || 0) } };
     },
     // D1 と同じく、columnNames を指定すると 1 行目が列名になる
     async raw(options) {
