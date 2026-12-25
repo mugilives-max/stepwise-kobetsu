@@ -31,16 +31,16 @@ export const PREP_BEFORE = 5, PREP_AFTER = 5; // 授業の前の準備・後の�
 const takeMinutes = (paid, from, to) => { let n = 0; for (let m = Math.max(0, from); m < Math.min(24 * 60, to); m++) if (!paid.has(m)) { paid.add(m); n++; } return n; };
 
 // その月に使う時給（startsOn がその月以前で、いちばん新しいもの）
-function rateFor(rates, month) {
+export function rateFor(rates, month) {
   return rates.filter(r => r.startsOn.slice(0, 7) <= month).sort((a, b) => b.startsOn.localeCompare(a.startsOn))[0] || null;
 }
-async function employees(c) {
+export async function employees(c) {
   return (await c.db.prepare("select * from staff where contractType = 'employee' order by familyName, givenName").all()).results;
 }
 
 // ---- 月の計算（講師ごと） ----
 // 対象: その月の末日までに実施済み（面談は日が過ぎた）で、まだ明細に入っていないもの。前の月の分も入る（確定のあとで実施済みになったもの）
-export async function payPreview(c, staffId, month, { ignorePayrollId = '' } = {}) {
+export async function payPreview(c, staffId, month, { ignorePayrollId = '', withDay = null } = {}) {
   const end = monthEnd(month), today = todayJst(c.now);
   const s = await c.db.prepare('select * from staff where id = ?').bind(staffId).first(); if (!s) fail('notFound', '講師が見つかりません', 404);
   const rates = (await c.db.prepare('select * from staffRates where staffId = ?').bind(staffId).all()).results;
@@ -49,7 +49,9 @@ export async function payPreview(c, staffId, month, { ignorePayrollId = '' } = {
   const meetings = (await c.db.prepare(`select * from meetings where staffId = ? and date <= ? and date < ? and status <> 'cancelled' and ${open} order by date, start`).bind(staffId, end, today, ignorePayrollId || '-').all()).results;
   const adjusts = (await c.db.prepare(`select * from payrollAdjustments where staffId = ? and month = ? and ${open} order by kind = 'expense', createdAt`).bind(staffId, month, ignorePayrollId || '-').all()).results;
   const issues = [], items = [];
-  const manual=(await c.db.prepare("select * from workDays where staffId=? and date<=? and submittedAt<>'' order by date").bind(staffId,end).all()).results;
+  let manual=(await c.db.prepare("select * from workDays where staffId=? and date<=? and submittedAt<>'' order by date").bind(staffId,end).all()).results;
+  // まだ保存していない 1 日分の実績を入れたら月がいくらになるか（mcp/payroll/workday の試し実行）
+  if(withDay)manual=manual.filter(d=>d.date!==withDay.date).concat(withDay).sort((x,y)=>x.date.localeCompare(y.date));
   const manualDates=new Set(manual.map(d=>d.date));
   const profile=await c.db.prepare('select data from employmentProfiles where staffId=?').bind(staffId).first();
   if(profile && (manual.length||lessons.length||meetings.length)) {
@@ -119,10 +121,13 @@ export async function payPreview(c, staffId, month, { ignorePayrollId = '' } = {
 
 const payrollView = p => ({ id: p.id, staffId: p.staffId, month: p.month, status: p.status, lessonMinutes: p.lessonMinutes, meetingMinutes: p.meetingMinutes, lessonAmount: p.lessonAmount, meetingAmount: p.meetingAmount, prepMinutes: p.prepMinutes || 0, prepAmount: p.prepAmount || 0,
   workMinutes:p.workMinutes||0,workAmount:p.workAmount||0,adjustAmount: p.adjustAmount, expenseAmount: p.expenseAmount || 0, gross: p.gross, withholding: p.withholding, taxColumn: p.taxColumn, dependents: p.dependents, net: p.net, payOn: p.payOn, paidOn: p.paidOn, confirmedAt: p.confirmedAt, voidReason: p.voidReason, version: p.version });
-const itemView = i => ({ workDayId:i.workDayId||'',kind: i.kind, date: i.date, start: i.start, minutes: i.minutes, label: i.label, rate: i.rate, amount: i.amount });
-async function activePayroll(c, staffId, month) { return c.db.prepare("select * from payrollMonths where staffId = ? and month = ? and status <> 'void'").bind(staffId, month).first(); }
-async function withItems(c, p) { return { ...payrollView(p), items: (await c.db.prepare('select * from payrollItems where payrollId = ? order by sortOrder').bind(p.id).all()).results.map(itemView) }; }
+export const itemView = i => ({ workDayId:i.workDayId||'',kind: i.kind, date: i.date, start: i.start, minutes: i.minutes, label: i.label, rate: i.rate, amount: i.amount });
+export async function activePayroll(c, staffId, month) { return c.db.prepare("select * from payrollMonths where staffId = ? and month = ? and status <> 'void'").bind(staffId, month).first(); }
+export async function withItems(c, p) { return { ...payrollView(p), items: (await c.db.prepare('select * from payrollItems where payrollId = ? order by sortOrder').bind(p.id).all()).results.map(itemView) }; }
 async function getPayroll(c, id) { const p = await c.db.prepare('select * from payrollMonths where id = ?').bind(String(id || '')).first(); if (!p) fail('notFound', '明細が見つかりません', 404); return p; }
+
+// 確定したときに講師へ届くメール（MCP の試し実行でも同じ文を見せる）
+export const payrollMail = (month, v) => ({ subject: `[ステップワイズ] ${Number(month.slice(5))}月分の給与明細`, body: `${Number(month.slice(5))}月分の給与が確定しました。\n差引支給額 ${v.net.toLocaleString('ja-JP')}円（${v.payOn} にお支払いします）\n明細は「給与」の画面で見られます。\n\nhttps://www.stepwise-education.jp/staff/#payroll` });
 
 export const payrollRoutes = {
   // ---- 教室管理者 ----
@@ -234,7 +239,7 @@ export const payrollRoutes = {
     }
     try{await db.batch(stmts);}catch(e){if(/work changed during payroll/.test(String(e)))fail('conflict','勤務の記録が更新されました。読み直してから給与を確定してください',409);throw e;}
     const s = await db.prepare('select email from staff where id = ?').bind(staffId).first();
-    c.effects.push({ kind: 'mail', to: s.email, name: 'ステップワイズ', subject: `[ステップワイズ] ${Number(b.month.slice(5))}月分の給与明細`, body: `${Number(b.month.slice(5))}月分の給与が確定しました。\n差引支給額 ${v.net.toLocaleString('ja-JP')}円（${v.payOn} にお支払いします）\n明細は「給与」の画面で見られます。\n\nhttps://www.stepwise-education.jp/staff/#payroll`, audience: 'staff' });
+    c.effects.push({ kind: 'mail', to: s.email, name: 'ステップワイズ', ...payrollMail(b.month, v), audience: 'staff' });
     await audit(c, 'payrollConfirm', id, { staffId, month: b.month, gross: v.gross, net: v.net });
     return { payroll: await withItems(c, await getPayroll(c, id)) };
   },

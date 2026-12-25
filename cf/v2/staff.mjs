@@ -28,7 +28,9 @@ export async function requireStaff(c, body, ...roles) {
 
 export async function requireOwner(c,b) {
  const me=await requireStaff(c,b);
- if(me.contractType!=='owner'||c.serviceStaff)fail('forbidden','代表だけが管理できます',403);
+ // 外のサービスの鍵では通さない。例外は代表との会話の給与（mcp/payroll/。書き込みの鍵だけ、事務員の鍵は不可。2026-12-25 本人）
+ const payrollTalk=c.serviceWrite===true&&!c.clerk&&String(c.route||'').startsWith('mcp/payroll/');
+ if(me.contractType!=='owner'||(c.serviceStaff&&!payrollTalk))fail('forbidden','代表だけが管理できます',403);
  return me;
 }
 const INVITE_MAIL = { subject: '【ステップワイズ】スタッフのアカウントの設定', body: url => 'ステップワイズのスタッフのアカウントが用意されました。7日以内に次のリンクを開き、パスワードを決めてください。\n\n' + url + '\n\n心当たりがない場合は、このメールを破棄してください。' };

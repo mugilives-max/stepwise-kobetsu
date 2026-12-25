@@ -39,8 +39,8 @@ export async function workSuggestion(c,staffId,date) {
  for(let n=1;n<=1440;n++)if(JSON.stringify(slots[n])!==JSON.stringify(slots[from])||n===1440){if(slots[from])out.push({start:hm(from),end:hm(n),...slots[from]});from=n;}
  return out;
 }
-async function day(c,id,date){return c.db.prepare('select * from workDays where staffId=? and date=?').bind(id,date).first();}
-async function unlocked(c,r,id,date) {
+export async function day(c,id,date){return c.db.prepare('select * from workDays where staffId=? and date=?').bind(id,date).first();}
+export async function unlocked(c,r,id,date) {
  if(r?.payrollId||await c.db.prepare("select 1 from payrollMonths where staffId=? and status<>'void' and month>=?").bind(id,date.slice(0,7)).first())fail('confirmed','この期間を含む給与が確定しています。給与の訂正手続きを先に行ってください',409);
 }
 async function save(c,old,id,date,values,me,reason) {
@@ -56,7 +56,7 @@ async function save(c,old,id,date,values,me,reason) {
  }
  await audit(c,'workDaySave',id,{date,reason});return view(await day(c,id,date));
 }
-async function warnings(c,id,date,list) {
+export async function warnings(c,id,date,list) {
  const result=workWarnings(list),p=await c.db.prepare('select data from employmentProfiles where staffId=?').bind(id).first();
  if(p){const d=JSON.parse(p.data);if(date<d.startDate||date>d.endDate)result.issues.push('契約期間外の実績：働いた事実を残し、契約条件を確認');if(d.otherWork&&!/^なし[。\s]*$/.test(d.otherWork))result.issues.push('他の勤務先との時間通算・割増賃金を確認');}
  const js=new Date(date+'T00:00:00Z'),weekday=(js.getUTCDay()+6)%7;js.setUTCDate(js.getUTCDate()-weekday);const from=js.toISOString().slice(0,10);js.setUTCDate(js.getUTCDate()+6);const to=js.toISOString().slice(0,10);
@@ -64,6 +64,13 @@ async function warnings(c,id,date,list) {
  const total=rows.reduce((n,r)=>n+workWarnings(JSON.parse(r.actual)).minutes,result.minutes);
  if(total>2400)result.issues.push('記録された週の勤務が40時間超：他の日の自動集計分も含め割増を確認');
  return result;
+}
+// 実績にしてよいか（今日以前の日付・もう終わった時間だけ）
+export function pastWork(c,date,list) {
+ if(!dateOK(date)||date>todayJst(c.now))fail('badDate','実績は今日以前の日付で記録してください');
+ const actual=intervals(list);
+ if(actual.some(x=>Date.parse(date+'T'+x.end+':00+09:00')>c.now))fail('futureWork','まだ働いていない時間は実績にできません');
+ return actual;
 }
 export const workRoutes={
  'work/list':async(c,b)=>{
@@ -94,10 +101,7 @@ export const workRoutes={
  },
  'work/submit':async(c,b)=>{
   const {me,id}=await who(c,b);
-  if(!dateOK(b.date)||b.date>todayJst(c.now))fail('badDate','実績は今日以前の日付で記録してください');
-  const old=await day(c,id,b.date);if(old)checkVersion(old,b);else if(Number(b.version)!==0)fail('conflict','読み直してください',409);await unlocked(c,old,id,b.date);
-  const actual=intervals(b.intervals);
-  if(actual.some(x=>Date.parse(b.date+'T'+x.end+':00+09:00')>c.now))fail('futureWork','まだ働いていない時間は実績にできません');
+  const actual=pastWork(c,b.date,b.intervals),old=await day(c,id,b.date);if(old)checkVersion(old,b);else if(Number(b.version)!==0)fail('conflict','読み直してください',409);await unlocked(c,old,id,b.date);
   const note=String(b.note||'').trim(),reason=String(b.reason||'').trim();
   if(!reason||reason.length>500||note.length>1500)fail('needReason','実績の内容・訂正理由を記録してください');
   if(!actual.length&&!note)fail('needNote','勤務がなかった場合も、取消等の事情を記録してください');
