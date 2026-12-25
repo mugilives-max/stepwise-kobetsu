@@ -427,10 +427,13 @@ function enrollCard(ctx, x) {
   // その場で読んでもらう QR（2026-12-18）。リンクは保存していないので、画面を開き直したら作り直す
   const invite = lastInvite && lastInvite.id === o.id ? lastInvite.url : '';
   const qr = invite ? `<div style="text-align:center;margin:14px 0"><div style="width:min(260px,80vw);margin:0 auto">${qrSvg(invite, '保護者が読み取る招待の QR コード')}</div><p style="margin:8px 0 0"><strong>保護者のスマートフォンで読み取ってください</strong></p></div>` : '';
+  // 保護者のメール: 登録と送信は別（2026-12-25 本人「登録=送信のシステムがおかしい」）。保存ではメールは出ない
+  const mailForm = `<form data-form="enroll-email" data-id="${esc(o.id)}" class="row" novalidate><input type="email" name="email" value="${esc(e.email || '')}" aria-label="保護者のメールアドレス" autocomplete="off" placeholder="parent@example.com" style="flex:1 1 200px;min-width:0"><button class="small-btn"${ctx.dis()}>保存</button></form><p class="small muted" style="margin:4px 0 0">保存だけではメールは届きません。${e.email ? '変えると、前のアドレスへ送ったリンクは使えなくなります。' : ''}</p>`;
+  const mailBox = `<div style="margin:12px 0"><strong>保護者のメール</strong>${e.email ? `<div>${esc(e.email)}</div>${e.familyActive ? '' : `<details><summary class="small">アドレスを直す</summary>${mailForm}</details>`}` : mailForm}</div>`;
   // 2026-10-26 本人「案内した日のような重要な情報は端っこではなく整理して」「同じ見た目のボタンが 3 個並ぶと混乱する」:
   // ボタンはそれぞれ関係する行の中に。めったに使わず取り消せない「案内を取り消す」はいちばん下に離して
   return `<section class="reg-card"><div class="reg-card-head"><h2>保護者の申込みを待っています</h2></div>${enrollSteps(2)}${qr}
-    <dl class="info-table">${row('案内した日', jaAt(o.offeredAt))}${e.email ? act('送り先', esc(e.email), `<button class="small-btn" data-action="enroll-resend" data-id="${esc(o.id)}" data-email="${esc(e.email)}"${ctx.dis()}>もう一度送る</button>`) : ''}${copy}${e.familyActive || invite ? '' : act('QR・リンク', '作り直すと、前のものは使えなくなります', `<button class="small-btn" data-action="enroll-link" data-id="${esc(o.id)}"${ctx.dis()}>作り直す</button>`)}</dl>${cond ? condTable(cond) : ''}
+    ${mailBox}<dl class="info-table">${row('案内した日', jaAt(o.offeredAt))}${e.email ? act('招待のメール', e.mailedAt || e.familyActive ? `${esc(jaAt(e.mailedAt || o.offeredAt))}に送りました` : 'まだ送っていません', `<button class="small-btn" data-action="enroll-resend" data-id="${esc(o.id)}" data-email="${esc(e.email)}" data-again="${e.mailedAt || e.familyActive ? '1' : ''}"${ctx.dis()}>${e.mailedAt || e.familyActive ? 'もう一度送る' : '招待を送る'}</button>`) : ''}${copy}${e.familyActive || invite ? '' : act('QR・リンク', '作り直すと、前のものは使えなくなります', `<button class="small-btn" data-action="enroll-link" data-id="${esc(o.id)}"${ctx.dis()}>作り直す</button>`)}</dl>${cond ? condTable(cond) : ''}
     <details style="margin-top:12px"><summary class="small">条件を変えて案内し直す</summary>${offerForm(ctx, x, true)}</details>
     <p class="danger-line"><button class="text-btn danger" data-action="enroll-withdraw" data-id="${esc(o.id)}"${ctx.dis()}>案内を取り消す</button></p></section>`;
 }
@@ -592,6 +595,11 @@ export async function studentsSubmit(ctx, kind, el) {
     if (r.ok) location.hash = '#student=' + encodeURIComponent(r.studentId) + '/summary';
     return true;
   }
+  if (kind === 'enroll-email') { // 登録だけ。メールは出ない
+    const r = await ctx.call('admin/enrollment/email', { offerId: el.dataset.id, email: new FormData(el).get('email') || '' });
+    if (r.ok) { list = null; hub = null; hubFor = ''; ctx.say('アドレスを保存しました。メールはまだ送っていません', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
   if (kind === 'enroll-offer') {
     const v = { ...Object.fromEntries(new FormData(el).entries()), subjects: readSubjects(el) };
     offerDraft = { studentId: el.dataset.id, v };
@@ -688,7 +696,7 @@ export async function studentsClick(ctx, a, b) {
   if (a === 'stu-add-trial') { addOpen = 'trial'; return true; }
   if (a === 'stu-add-close') { addOpen = ''; inviteDraft = null; return true; }
   if (a === 'stu-add-family') { addOpen = ''; location.hash = '#families'; return true; }
-  if (a === 'enroll-resend') { if (!confirm(`${b.dataset.email || '保護者'} に入塾の案内のメールをもう一度送りますか？`)) return true; await enrollDone(ctx, await ctx.call('admin/enrollment/resend', { offerId: b.dataset.id }), '案内をもう一度送りました'); return true; }
+  if (a === 'enroll-resend') { const again = b.dataset.again ? 'もう一度' : ''; if (!confirm(`${b.dataset.email || '保護者'} に入塾の案内のメールを${again}送りますか？\n\n前に渡した QR・リンクは使えなくなります。`)) return true; await enrollDone(ctx, await ctx.call('admin/enrollment/resend', { offerId: b.dataset.id }), again ? '案内をもう一度送りました' : '招待を送りました'); return true; }
   if (a === 'enroll-link') { await enrollDone(ctx, await ctx.call('admin/enrollment/resend', { offerId: b.dataset.id, link: true }), 'QR・リンクを作り直しました'); return true; } // メールは出ない
   if (a === 'enroll-withdraw') {
     if (!confirm('入塾の案内を取り消しますか？（保護者のリンクと個別受講条件書の案は使えなくなります）')) return true;

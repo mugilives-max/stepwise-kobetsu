@@ -11,7 +11,7 @@
 import { fail, newId, iso, audit, normEmail, validEmail, sha256Hex } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { requireFamily } from './family.mjs';
-import { issueChallenge } from './accounts.mjs';
+import { issueChallenge, keepOpenInvite } from './accounts.mjs';
 import { familyNotice, staffNotice, todayJst } from './schedule.mjs';
 import { currentTerms, termsConsentStatements, termsForVersion } from './terms.mjs';
 import { conditionDocHtml } from './condition-doc.mjs';
@@ -38,6 +38,30 @@ export async function studentEnrollment(db, studentId, kind = 'enroll') {
   if (r.status === 'applied') { try { v.application = JSON.parse(r.application); } catch {} }
   return v;
 }
+// この案内のメールを、今のアドレスへ送った日（送っていなければ ''。失敗・止めたものは数えない）。アドレスを変えたら、まだ送っていない扱いに戻る
+export async function enrollMailedAt(db, offer, email) {
+  if (!offer || !email) return '';
+  const r = await db.prepare("select max(createdAt) at from effects where kind = 'mail' and status in ('sent', 'pending') and createdAt >= ? and json_extract(payload, '$.to') = ? and json_extract(payload, '$.subject') = ?").bind(offer.offeredAt, email, ENROLL_SUBJECT).first();
+  return (r && r.at) || '';
+}
+// 保護者のメールアドレスの登録だけ（2026-12-25 本人「そういうの事前に登録しておけないのかな。登録=送信のシステムがおかしい」）。何も送らない
+export async function checkFamilyEmail(c, f, raw) {
+  if (f.status === 'stopped') fail('stopped', '停止中の家族です。先に家族の画面で再開してください', 409);
+  if (f.passHash) fail('emailFixed', 'この家族は保護者ページに登録済みです。メールアドレスは家族の画面で変えてください', 409);
+  const email = normEmail(raw);
+  if (!validEmail(email)) fail('badEmail', '保護者のメールアドレスを確かめてください');
+  if (await c.db.prepare('select 1 from families where email = ? and id <> ?').bind(email, f.id).first()) fail('duplicate', 'このメールアドレスはほかの家族で使われています', 409);
+  return email;
+}
+export async function saveFamilyEmail(c, f, raw) {
+  const email = await checkFamilyEmail(c, f, raw);
+  if (email === f.email) return email;
+  const r = await c.db.prepare('update families set email = ?, updatedAt = ?, version = version + 1 where id = ? and version = ?').bind(email, iso(c.now), f.id, f.version).run();
+  if (!r.meta || !r.meta.changes) fail('conflict', 'ほかの操作で変わりました。画面を更新してください', 409);
+  if (!f.email) await keepOpenInvite(c, f.id, email); // 前のアドレスへ送ったリンクは使えなくなる（accounts.mjs がアドレスの一致を見る）
+  await audit(c, 'familyEmail', f.id, { had: !!f.email });
+  return email;
+}
 export async function enrollmentStates(db) {
   const rows = (await db.prepare("select studentId, status from enrollmentOffers where status = 'offered' and kind = 'enroll'").all()).results;
   return Object.fromEntries(rows.map(r => [r.studentId, r.status]));
@@ -47,7 +71,8 @@ async function getStudent(c, id) { const s = await c.db.prepare('select * from s
 async function getFamily(c, id) { const f = await c.db.prepare('select * from families where id = ?').bind(String(id || '')).first(); if (!f) fail('notFound', '家族が見つかりません', 404); return f; }
 async function getOffer(c, id) { const r = await c.db.prepare('select * from enrollmentOffers where id = ?').bind(String(id || '')).first(); if (!r) fail('notFound', '入塾の案内が見つかりません', 404); return r; }
 
-export const enrollInviteMail = (s, cond) => ({ subject: '【ステップワイズ】入塾のお手続きのご案内', body: url => `${fullName(s)}さんの保護者さま\n\nステップワイズ個別指導です。入塾のお手続きをご案内します。\n7日以内に次のリンクを開き、保護者ページのパスワードを決めてください。続けて、保護者さまの情報のご登録と、共通規約・個別受講条件書のご確認をお願いします。\n\n${url}\n\n保護者ページで「同意して入塾を申し込む」を押すと、お申込みが完了します。\nリンクの期限が切れた場合は、いつものLINEまたは mugilives@gmail.com へご連絡ください。\n心当たりがない場合は、このメールを破棄してください。` });
+const ENROLL_SUBJECT = '【ステップワイズ】入塾のお手続きのご案内';
+export const enrollInviteMail = (s, cond) => ({ subject: ENROLL_SUBJECT, body: url => `${fullName(s)}さんの保護者さま\n\nステップワイズ個別指導です。入塾のお手続きをご案内します。\n7日以内に次のリンクを開き、保護者ページのパスワードを決めてください。続けて、保護者さまの情報のご登録と、共通規約・個別受講条件書のご確認をお願いします。\n\n${url}\n\n保護者ページで「同意して入塾を申し込む」を押すと、お申込みが完了します。\nリンクの期限が切れた場合は、いつものLINEまたは mugilives@gmail.com へご連絡ください。\n心当たりがない場合は、このメールを破棄してください。` });
 const activeText = (s, cond) => `${fullName(s)}さんの入塾のお手続きをご案内します。保護者ページの「入塾のお申込み」で、保護者さまの情報と共通規約・個別受講条件書をご確認のうえ、お申し込みください。`; // 料金などは申込みの画面で（2026-10-26 本人「料金とかはこの段階では見せなくていい」）
 
 // 契約更新の手続きの案内（家族に 1 通。生徒が何人でも）
@@ -226,6 +251,13 @@ export const enrollmentRoutes = {
     return { renewals: await familyRenewals(c.db, f.id), ...sent };
   },
   // 案内をもう一度送る（リンクの期限切れ・メールが届かない）。link = true なら、メールを出さずにリンクだけ作り直す
+  // 保護者のメールアドレスを登録する（保存だけ。メールは出ない）
+  'admin/enrollment/email': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const r = await getOffer(c, b.offerId);
+    if (r.status !== 'offered') fail('closed', 'この案内はもう申し込まれたか、取り消されています', 409);
+    return { email: await saveFamilyEmail(c, await getFamily(c, r.familyId), b.email) };
+  },
   'admin/enrollment/resend': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const r = await getOffer(c, b.offerId);
