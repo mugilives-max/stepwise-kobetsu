@@ -816,7 +816,8 @@ export const mcpWriteRoutes = {
   'mcp/requests/get': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const row = await c.db.prepare('select * from mcpRequests where requestId = ?').bind(String(b.requestId || '')).first();
-    if (!row) return { found: false, note: 'この requestId の記録はありません（まだ届いていないか、別の ID）。同じ内容なら同じ requestId で再実行して大丈夫です' };
+    // 給与の依頼（mcp-payroll.mjs）の結果は、事務員には無いものとして答える
+    if (!row || (c.clerk && /^payroll/.test(row.kind))) return { found: false, note: 'この requestId の記録はありません（まだ届いていないか、別の ID）。同じ内容なら同じ requestId で再実行して大丈夫です' };
     const result = parse(row.result);
     const out = { found: true, requestId: row.requestId, kind: row.kind, requestStatus: row.status, result, createdAt: row.createdAt, updatedAt: row.updatedAt };
     if (row.kind === 'lessonsSave') {
