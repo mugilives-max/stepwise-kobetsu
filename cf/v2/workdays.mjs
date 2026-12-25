@@ -46,9 +46,10 @@ export async function unlocked(c,r,id,date) {
 async function save(c,old,id,date,values,me,reason) {
  const now=iso(c.now);
  if(old){
+  // 履歴のトリガー（workDayArchiveUpdate）が書く行も changes に入るので、1 件ちょうどでは見ない（id と version で絞るので 0 件か、書けたか）
   const cols=Object.keys(values),r=await c.db.prepare('update workDays set '+cols.map(k=>k+'=?').join(',')+',reviewNote=?,confirmedBy=?,updatedAt=?,version=version+1 where id=? and version=?')
    .bind(...Object.values(values),reason,me.id,now,old.id,old.version).run();
-  if(r.meta.changes!==1)fail('conflict','ほかの操作で変わりました。読み直してください',409);
+  if(!r.meta.changes)fail('conflict','ほかの操作で変わりました。読み直してください',409);
  }else{
   const cols=Object.keys(values);
   await c.db.prepare('insert into workDays(id,staffId,date,'+cols.join(',')+',reviewNote,confirmedBy,createdAt,updatedAt) values('+Array(cols.length+7).fill('?').join(',')+')')

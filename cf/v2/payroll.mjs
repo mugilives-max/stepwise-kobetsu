@@ -40,10 +40,12 @@ export async function employees(c) {
 
 // ---- 月の計算（講師ごと） ----
 // 対象: その月の末日までに実施済み（面談は日が過ぎた）で、まだ明細に入っていないもの。前の月の分も入る（確定のあとで実施済みになったもの）
-export async function payPreview(c, staffId, month, { ignorePayrollId = '', withDay = null } = {}) {
+export async function payPreview(c, staffId, month, { ignorePayrollId = '', withDay = null, withRate = null } = {}) {
   const end = monthEnd(month), today = todayJst(c.now);
   const s = await c.db.prepare('select * from staff where id = ?').bind(staffId).first(); if (!s) fail('notFound', '講師が見つかりません', 404);
-  const rates = (await c.db.prepare('select * from staffRates where staffId = ?').bind(staffId).all()).results;
+  let rates = (await c.db.prepare('select * from staffRates where staffId = ?').bind(staffId).all()).results;
+  // まだ保存していない時給を入れたら月がいくらになるか（mcp/payroll/meeting-rate の試し実行）
+  if (withRate) rates = rates.filter(r => r.startsOn !== withRate.startsOn).concat(withRate);
   const open = "(payrollId = '' or payrollId = ?)";
   const lessons = (await c.db.prepare(`select l.*, st.familyName, st.givenName from lessons l join students st on st.id = l.studentId where l.staffId = ? and l.date <= ? and l.status in ('done', 'decided') and ${open.replace(/payrollId/g, 'l.payrollId')} order by l.date, l.start`).bind(staffId, end, ignorePayrollId || '-').all()).results;
   const meetings = (await c.db.prepare(`select * from meetings where staffId = ? and date <= ? and date < ? and status <> 'cancelled' and ${open} order by date, start`).bind(staffId, end, today, ignorePayrollId || '-').all()).results;
@@ -129,6 +131,11 @@ async function getPayroll(c, id) { const p = await c.db.prepare('select * from p
 // 確定したときに講師へ届くメール（MCP の試し実行でも同じ文を見せる）
 export const payrollMail = (month, v) => ({ subject: `[ステップワイズ] ${Number(month.slice(5))}月分の給与明細`, body: `${Number(month.slice(5))}月分の給与が確定しました。\n差引支給額 ${v.net.toLocaleString('ja-JP')}円（${v.payOn} にお支払いします）\n明細は「給与」の画面で見られます。\n\nhttps://www.stepwise-education.jp/staff/#payroll` });
 
+// 時給を変えられるのは、まだ確定していない月から
+export async function rateUnlocked(c, staffId, startsOn) {
+  const confirmedLater = await c.db.prepare("select month from payrollMonths where staffId = ? and month >= ? and status <> 'void' order by month limit 1").bind(staffId, startsOn).first();
+  if (confirmedLater) fail('confirmed', `${confirmedLater.month} の明細はもう確定しています。時給を変えるのは、まだ確定していない月からにしてください`, 409);
+}
 export const payrollRoutes = {
   // ---- 教室管理者 ----
   // 時給と源泉徴収の欄（講師ごと）
@@ -148,8 +155,7 @@ export const payrollRoutes = {
     if (!validMonth(b.startsOn)) fail('badMonth', 'いつの月からかを選んでください');
     const lesson = Number(b.lessonHourly), configured=b.meetingHourly!==null&&b.meetingHourly!==''&&b.meetingHourly!==undefined, meeting = configured?Number(b.meetingHourly):0;
     for (const [v, label] of [[lesson, '授業'], [meeting, '面談']]) if (!Number.isInteger(v) || v < 0 || v > 20000) fail('badRate', `${label}の時給は0〜20,000円にしてください`);
-    const confirmedLater = await c.db.prepare("select month from payrollMonths where staffId = ? and month >= ? and status <> 'void' order by month limit 1").bind(s.id, b.startsOn).first();
-    if (confirmedLater) fail('confirmed', `${confirmedLater.month} の明細はもう確定しています。時給を変えるのは、まだ確定していない月からにしてください`, 409);
+    await rateUnlocked(c, s.id, b.startsOn);
     const now = iso(c.now);
     await c.db.prepare('insert into staffRates (id, staffId, startsOn, lessonHourly, meetingHourly, meetingConfigured, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?, ?, ?) on conflict(staffId, startsOn) do update set lessonHourly = excluded.lessonHourly, meetingHourly = excluded.meetingHourly, meetingConfigured=excluded.meetingConfigured, updatedAt = excluded.updatedAt, version = version + 1')
       .bind(newId('sr'), s.id, b.startsOn + '-01', lesson, meeting, configured?1:0, now, now).run();
