@@ -116,9 +116,9 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `edit_plan_draft` | `mcp/plans/edit` | 受講計画の**下書き**の保護者への説明（お知らせの【備考】・書面の「授業の内容」）と回数を直す、または下書きを消す。お知らせ済み・承認済みは断る。dry_run で前後を見せる（2026-12-01） | 0 |
 | `send_month_plan` | `mcp/plans/send` | 選んだ下書きを保護者に**送る**（管理画面の「お知らせする」と同じ。家族に 1 通、LINE でつながっていれば LINE）。dry_run で届け先・届く文・選んでいない下書きを見せ、その confirm が要る（2026-12-01） | 1 |
 
-**講師の給与（2026-12-25 本人「給与の確定まで会話でできる形で作って」。Worker の道だけできていて、`stepwise-mcp` のツールはまだ）**。それまでの「給与は見せない」を、代表との会話の鍵に限って変えた。コードは `cf/v2/mcp-payroll.mjs`、テストは `test/v2-mcp-payroll.test.cjs`。
+**講師の給与（2026-12-25 本人「給与の確定まで会話でできる形で作って」。両方のリポジトリのブランチにあり、本番にはまだ出していない）**。それまでの「給与は見せない」を、代表との会話の鍵に限って変えた。コードは `cf/v2/mcp-payroll.mjs`、テストは `test/v2-mcp-payroll.test.cjs`。
 
-| ツール（予定の名前） | Worker の道 | 渡すもの | すること | メール |
+| ツール | Worker の道 | 渡すもの（Worker での名前） | すること | メール |
 |---|---|---|---|---|
 | `get_payroll` | `mcp/payroll/month` | `month`（省くと先月）・`staffId`（省くと全員） | 勤務実績・時給・見込み額・足りない設定（`issues`）か、確定した明細。`suggested` は実績をまだ記録していない日の、予定から作った区間 | 0 |
 | `save_work_day` | `mcp/payroll/workday` | `staffId`・`date`・`intervals`（`start`・`end`・`kind`・`label`）・`reason`・`note` | 1 日分の勤務実績を記録し、代表の確認まで済ませる。`kind` は `lesson` 授業・`observe` 見学研修・`prep` 準備記録・`other` 事務・`meeting` 面談・`break` 休憩。その日は区間だけで数えるので、準備・記録も入れる | 0 |
@@ -126,7 +126,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `record_payroll_paid` | `mcp/payroll/paid` | `staffId`・`month`・`paidOn`（省くと今日） | 振り込んだ日の記録。お金は動かない | 0 |
 
 - 書き込む 3 つは `dryRun: true` で見せ、返った `confirm` と `requestId` を付けて実行する。見せたあとに中身が変われば `needConfirm` で止まる。
-- 使えるのは書き込みの鍵だけ（読むだけの `get_payroll` も）。読み取りの鍵と事務員の鍵では通らない。振込先の口座は返さず、メールアドレスは伏せ字。時給・源泉の欄・調整・立替・明細の取り消しは管理画面。
+- 使えるのは書き込みの鍵だけ（読むだけの `get_payroll` も）。読み取りの鍵と事務員の鍵では通らず、事務員は `get_write_request` でも給与の依頼を読めない。振込先の口座は返さず、メールアドレスは伏せ字。時給・源泉の欄・調整・立替・明細の取り消しは管理画面。
 
 - 決めるのは本人、押すのは AI。どれも `dry_run` で起きることを見せ、本人の「はい」のあとに実行する。メールが届く 5 つ（`send_lesson_notice`・`reschedule_lesson`・`reschedule_lessons`・`record_plan_consent`・`send_month_plan`）は、誰に何が届くかを見せる（AGENTS.md「メールの大原則」）。
 - 同じ講師の重なり（`cf/v2/schedule.mjs`）：2 人同時（1:2）は確かめなしで通す（2026-11-07 `069d1c7`）。3 人同時は、下書き・調整中なら要確認で止まり、本人が承知なら `force` で入る。確認をお願いする・確定するときは、確認待ち・確定の授業どうしで 2 人までにしないと断る。確認待ち・確定の授業を 3 人目に動かすのも断る（2026-11-27 `d5de222`）。同じ生徒の重なりは `force` でも通らない。講師の休み・生徒の授業できない時間との重なりは要確認（`force`）。

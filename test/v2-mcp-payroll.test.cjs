@@ -68,6 +68,9 @@ test('実績（早退・待機・面談）→ 確定 → 支払いの記録ま�
   assert.equal((await wok('confirm', { ...id, month: '2026-09', requestId: 'req-conf-0001', confirm: c.d.confirm })).repeated, true);
   assert.equal(h.mails().length, before + 1, '同じ依頼を繰り返しても 2 通目は無い');
   assert.equal((await w('workday', { ...id, ...early, dryRun: true })).error.code, 'confirmed', '確定のあとは実績を変えない');
+  assert.equal((await h.call('mcp/requests/get', { serviceWriteKey: W, requestId: 'req-conf-0001' })).result.payroll.net, 14420);
+  const clerk = await h.call('mcp/requests/get', { clerkKey: K, requestId: 'req-conf-0001' });
+  assert.deepEqual([clerk.found, clerk.result], [false, undefined], '事務員は依頼の ID を知っていても給与を読めない');
   const p = await run('paid', { ...id, month: '2026-09', paidOn: '2026-10-02' }, 'req-paid-0001');
   assert.deepEqual([p.r.status, p.r.net], ['paid', 14420]);
   assert.equal((await wok('month', { ...id, month: '2026-09' })).staff[0].payroll.paidOn, '2026-10-02');
