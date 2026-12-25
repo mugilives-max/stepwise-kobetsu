@@ -1,7 +1,7 @@
 // Notification validity is checked again immediately before delivery/retry.
 import { iso } from './util.mjs';
 import { liveStaffCode } from './line-staff-code.mjs';
-import { stillLinked, staffStillLinked } from './line-send.mjs';
+import { stillLinked, staffStillLinked, studentStillLinked } from './line-send.mjs';
 export async function currentNotice(db, item, now = Date.now()) {
   if (item.testOnly || item.held) return false;
   const n = item.notice;
@@ -18,6 +18,12 @@ export async function currentNotice(db, item, now = Date.now()) {
   }
   // 代表がこちらから送る連絡（line-inbox.mjs の admin/line/outbox/send）: 届け先がまだ同じ家族とつながっているときだけ送る
   if (n.type === 'lineMessage') return stillLinked(db, item.familyId, item.to);
+  // 生徒本人への知らせ（line-student.mjs）: まだその生徒とつながっていて、授業が書いたときのまま（確定・同じ版・始まる前）のときだけ
+  if (['studentLesson', 'studentRemind', 'studentAck'].includes(n.type)) {
+    if (!(await studentStillLinked(db, item.studentId, item.to))) return false;
+    for (const t of n.targets || []) { const l = await db.prepare('select * from lessons where id = ?').bind(t.id).first(); if (!l || l.status !== 'decided' || Number(l.version) !== Number(t.version) || Date.parse(l.date + 'T' + l.start + ':00+09:00') <= now) return false; }
+    return true;
+  }
   // 公式 LINE の合言葉（line-staff-code.mjs）: まだ使える合言葉で、宛先が変わっていないときだけ
   if (n.type === 'lineStaffCode') { const k = await liveStaffCode(db, String(n.id || ''), iso(now)); return !!k && k.email === item.to; }
   // 講師への給与明細の知らせ（payroll.mjs）: 明細が取り消されておらず、まだその講師とつながっているときだけ

@@ -13,7 +13,7 @@ const KEY = 'lineQuota', DAY = 86400e3, PACE_DAYS = 28, STALE_DAYS = 3;
 const jstDay = now => iso(now + 9 * 3600e3).slice(0, 10);
 const monthStart = day => iso(Date.parse(day.slice(0, 7) + '-01T00:00:00+09:00'));
 const daysIn = day => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)).getUTCDate();
-const LABEL = { remind: '授業のリマインド', invoice: '請求', payRemind: '支払期限のお知らせ', receipt: '入金の確認', reportAck: '振込の連絡の受け付け', requestAck: '連絡の受け付け', plan: '受講計画書', consentCopy: '承諾の控え', schedule: '日程の確認のお願い', lesson: '授業のお知らせ', lineReply: 'LINE の返事', lineMessage: 'こちらから送った連絡', lineLinked: 'つながった知らせ', payroll: '給与のお知らせ' };
+const LABEL = { remind: '授業のリマインド', invoice: '請求', payRemind: '支払期限のお知らせ', receipt: '入金の確認', reportAck: '振込の連絡の受け付け', requestAck: '連絡の受け付け', plan: '受講計画書', consentCopy: '承諾の控え', schedule: '日程の確認のお願い', lesson: '授業のお知らせ', lineReply: 'LINE の返事', lineMessage: 'こちらから送った連絡', lineLinked: 'つながった知らせ', payroll: '給与のお知らせ', studentLesson: '生徒への授業のお知らせ', studentRemind: '生徒への前日のお知らせ', studentAck: '生徒の連絡の受け付け' };
 
 async function saved(db) {
   const r = await db.prepare('select value from settings where key = ?').bind(KEY).first();
@@ -86,7 +86,7 @@ export async function watchLineQuota(c, fetcher = fetch) {
     }
   } else if (v.level > (s.level || 0)) {
     mail(HEAD[v.level], [`${HEAD[v.level]}。`, '', `使った数：${countText(v)}`, `月末の見込み：${v.forecast} 通（最近 ${PACE_DAYS} 日のペースから）`, '',
-      v.level === 3 ? '来月 1 日まで、Stepwise から LINE は送れません（請求・日程のお知らせも止まります）。' : '使い切ると、来月 1 日まで請求・日程のお知らせも LINE で送れなくなります。',
+      v.level === 3 ? '来月 1 日まで、Stepwise から LINE は送れません。請求・日程などのお知らせは、保護者のメールに切り替えて送ります。生徒へのお知らせ、授業の日のお知らせ、入金の確認・連絡の受け付けは届きません。' : '使い切ると、来月 1 日まで Stepwise から LINE を送れません（請求・日程などのお知らせは、保護者のメールに切り替えて送ります）。' + (v.level === 2 ? '\n生徒への前日のお知らせは、残りを取っておくため今月は止めます。' : ''),
       '急ぐ連絡は、LINE Official Account Manager のチャットから送れます（通数に数えません）。足りないときは、同じ画面でプランを変えられます。',
       ...(v.byType.length ? ['', '今月 Stepwise から送ったもの：', ...v.byType.map(x => `・${x.label} ${x.count} 通`)] : [])]);
     await save(c.db, { ...s, level: v.level }, c.now);

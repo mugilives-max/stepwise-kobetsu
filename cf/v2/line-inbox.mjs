@@ -32,8 +32,8 @@ export async function storeMessage(c, contact, ev) {
     .bind(newId('lm'), contact.id, contact.lineId, contact.status === 'linked' ? contact.familyId : '', String(m.id || ''), String(m.type || 'text'), text, iso(ev.timestamp || c.now)).run();
 }
 
-const LIST_SQL = `select m.*, l.displayName, l.status contactStatus, l.familyId contactFamilyId, l.staffId, t.name staffName, ${CONTRACTOR('f')} familyName from lineMessages m join lineContacts l on l.id = m.contactId left join families f on f.id = m.familyId left join staff t on t.id = l.staffId and l.staffId <> ''`;
-const view = r => ({ id: r.id, contactId: r.contactId, from: r.displayName || '名前なし', family: r.familyId ? r.familyName || '' : '', who: r.familyId ? 'family' : r.staffId ? 'staff' : 'inquiry', type: r.type, text: r.text, receivedAt: r.receivedAt, status: r.status,
+const LIST_SQL = `select m.*, l.displayName, l.status contactStatus, l.familyId contactFamilyId, l.staffId, t.name staffName, l.studentId, trim(coalesce(k.familyName, '') || ' ' || coalesce(k.givenName, '')) studentName, ${CONTRACTOR('f')} familyName from lineMessages m join lineContacts l on l.id = m.contactId left join families f on f.id = m.familyId left join staff t on t.id = l.staffId and l.staffId <> '' left join students k on k.id = l.studentId and l.studentId <> ''`;
+const view = r => ({ id: r.id, contactId: r.contactId, from: r.displayName || '名前なし', family: r.familyId ? r.familyName || '' : '', who: r.studentId ? 'student' : r.familyId ? 'family' : r.staffId ? 'staff' : 'inquiry', ...(r.studentId ? { student: r.studentName } : {}), type: r.type, text: r.text, receivedAt: r.receivedAt, status: r.status,
   draft: r.draft, draftBy: r.draftBy, draftAt: r.draftAt, replyText: r.replyText, repliedAt: r.repliedAt, canReply: r.contactStatus !== 'left', version: r.version,
   confirm: sha256Hex(JSON.stringify([r.id, r.version, r.lineId])).slice(0, 24) });
 async function listMessages(c, b) {
@@ -54,8 +54,8 @@ async function threads(c, fams) {
   const get = (id, init) => { let t = by.get(id); if (!t) by.set(id, t = { id, who: 'inquiry', name: '', students: [], to: '', items: [], waiting: new Map(), unread: 0, replyDraft: null, fam: null, ...init }); return t; };
   for (const f of fams) get(f.familyId, { who: 'family', name: f.family, students: f.students, to: f.to, fam: f });
   for (const m of msgs) {
-    const fid = m.familyId || (m.contactStatus === 'linked' ? m.contactFamilyId : '');
-    const t = fid ? get(fid, { who: 'family', name: m.familyName || m.displayName || '名前なし' }) : get(m.contactId, { who: m.staffId ? 'staff' : 'inquiry', name: m.staffName || m.displayName || '名前なし' });
+    const fid = m.studentId ? '' : m.familyId || (m.contactStatus === 'linked' ? m.contactFamilyId : '');
+    const t = fid ? get(fid, { who: 'family', name: m.familyName || m.displayName || '名前なし' }) : get(m.contactId, { who: m.staffId ? 'staff' : m.studentId ? 'student' : 'inquiry', name: m.staffName || (m.studentId && m.studentName) || m.displayName || '名前なし' });
     const open = ['new', 'drafted'].includes(m.status);
     t.items.push({ dir: 'in', text: m.text, at: m.receivedAt, from: m.displayName || '名前なし', ...(open ? { open: true } : {}) });
     if (m.replyText) t.items.push({ dir: 'out', text: m.replyText, at: m.repliedAt });

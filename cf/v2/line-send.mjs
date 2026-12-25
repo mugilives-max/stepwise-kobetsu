@@ -29,6 +29,19 @@ export async function staffStillLinked(db, staffId, ids) {
   const now = (await db.prepare(STAFF_SQL).bind(staffId).all()).results.map(r => r.lineId);
   return ids.every(id => now.includes(id));
 }
+// 生徒本人の LINE（docs/LINE.md 15 章。line-student.mjs）。在籍中の生徒だけ
+const STUDENT_SQL = "select l.lineId, l.displayName from lineContacts l join students s on s.id = l.studentId join families f on f.id = s.familyId where l.studentId = ? and l.kind = 'user' and l.status = 'linked' and s.status = 'enrolled' and f.status = 'active'";
+export const studentLine = async (c, studentId) => lineReady(c.env || {}) && studentId ? c.db.prepare(STUDENT_SQL).bind(studentId).first() : null;
+export async function studentStillLinked(db, studentId, ids) { const r = studentId ? await db.prepare(STUDENT_SQL).bind(studentId).first() : null; return !!r && ids.length === 1 && ids[0] === r.lineId; }
+// 生徒に届いたら、伝えた授業の姿を残す（effects.mjs の deliverLine から）
+export async function markStudentTold(db, item, at) {
+  if (!item.told || !item.studentId) return;
+  const q = [...item.told.del.map(id => db.prepare('delete from lineStudentLessons where lessonId = ?').bind(id)),
+    ...item.told.set.map(l => db.prepare('insert into lineStudentLessons (lessonId, studentId, date, start, minutes, subject, deliveryMode, toldAt) values (?, ?, ?, ?, ?, ?, ?, ?) on conflict(lessonId) do update set studentId = excluded.studentId, date = excluded.date, start = excluded.start, minutes = excluded.minutes, subject = excluded.subject, deliveryMode = excluded.deliveryMode, toldAt = excluded.toldAt')
+      .bind(l.id, item.studentId, l.date, l.start, l.minutes, l.subject || '', l.deliveryMode || '', at))];
+  if (q.length) await db.batch(q);
+}
+export const QUOTA_OUT = '今月の LINE の通数を使い切ったため送れませんでした';
 // 前日の知らせの届け先：その家族のグループ LINE があればグループ（保護者に見えることに意味がある連絡。11/28 の決まり）、なければ保護者 1 人ずつ
 export async function remindRecipients(c, familyId) {
   if (!lineReady(c.env || {}) || !familyId) return { kind: '', list: [] };
@@ -60,7 +73,7 @@ export async function pushLine(env, item, key, fetcher = fetch) {
       body: JSON.stringify({ to: one ? ids[0] : ids, messages }) });
     if (r.ok || r.status === 409) return { state: 'sent', error: '' }; // 409 は同じ鍵で受け付け済み
     const p = await r.json().catch(() => null);
-    const msg = r.status === 429 && /monthly limit/i.test(String(p && p.message)) ? '今月の LINE の通数を使い切ったため送れませんでした' : 'LINE: ' + (p && p.message ? p.message : 'HTTP ' + r.status);
+    const msg = r.status === 429 && /monthly limit/i.test(String(p && p.message)) ? QUOTA_OUT : 'LINE: ' + (p && p.message ? p.message : 'HTTP ' + r.status);
     return { state: r.status >= 500 ? 'unknown' : 'failed', error: msg };
   } catch (e) { return { state: 'unknown', error: 'LINE: ' + String(e && e.message || e) }; }
 }

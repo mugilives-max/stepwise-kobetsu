@@ -376,7 +376,10 @@ function contractsPage() {
 // LINE でお知らせを受け取る（段 1。2026-11-29）: 番号を出し、公式 LINE のトーク（かその家族のグループ）に送ってもらって結びつける。塾が始めるまで（LINE_FAMILY_OPEN）は出さない
 function lineSection() {
   if (!line) { line = { loading: true }; call('family/line', {}, store.get()).then(r => { line = r.ok ? r : { open: false }; render(); }); }
-  if (line.loading || !line.open) return '';
+  if (line.loading) return '';
+  // 生徒本人の LINE（塾で保護者の了解をもらってつないだもの）。いつでも止められる
+  const kidLine = (line.students || []).length ? '<h2>生徒さん本人の LINE</h2><p class="small">授業のお知らせが、生徒さん本人にも届いています（料金のお知らせは届きません）。</p><div class="choices">' + line.students.map(c => `<div class="choice" style="justify-content:space-between"><span>${esc(c.name)}さん：${esc(c.displayName || '名前なし')}</span><button class="small-btn" data-action="kidline-unlink" data-id="${esc(c.id)}" data-student="${esc(c.studentId)}" data-name="${esc(c.name)}"${dis()}>止める</button></div>`).join('') + '</div>' : '';
+  if (!line.open) return kidLine;
   const KIND = { user: 'LINE', group: 'グループ LINE' };
   let h = '<h2>LINE でお知らせを受け取る</h2>';
   if (line.contacts.length) h += '<div class="choices">' + line.contacts.map(c => `<div class="choice" style="justify-content:space-between"><span>${KIND[c.kind] || ''}：${esc(c.displayName || '名前なし')}</span><button class="small-btn" data-action="line-unlink" data-id="${esc(c.id)}"${dis()}>外す</button></div>`).join('') + '</div>';
@@ -384,7 +387,7 @@ function lineSection() {
     const until = new Date(Date.parse(lineCode.expiresAt) + 9 * 3600e3).toISOString().slice(11, 16);
     h += `<ol class="small"><li>${lineCode.addUrl ? `<a href="${esc(lineCode.addUrl)}" target="_blank" rel="noopener">ステップワイズの公式 LINE を友だち追加する</a>` : '公式 LINE を友だち追加する'}</li><li>トークに、この番号を送る（${until} まで）<p class="serif" style="font-size:28px;letter-spacing:.2em;margin:6px 0">${esc(lineCode.code)}</p></li></ol><p class="small muted">ご家族のグループ LINE で受け取るときは、公式 LINE をそのグループに招いて、番号をグループに送ってください。</p>`;
   } else h += `<p class="small">${line.contacts.length ? 'ほかの LINE やグループでも受け取るとき：' : '授業のお知らせなどを LINE でお送りします。'}</p><p><button data-action="line-code"${dis()}>番号を出す</button></p>`;
-  return h;
+  return h + kidLine;
 }
 
 function accountPage() {
@@ -632,6 +635,7 @@ app.addEventListener('click', ev => {
     else if (a === 'send-relief') { const s = sheetState; const reason = (s.note || '').trim(); if (!reason) return say('事情を書いてください', 'error'); r = await call('family/fees/relief', { id: b.dataset.id, version: Number(b.dataset.version), reason }, store.get()); if (r.ok) { closeSheet(); money = null; showDone({ title: '申請を受け付けました', lines: ['塾で確認して、お返事をこのページ（お支払い）でお知らせします。'], href: '#money', label: 'お支払いを見る' }); return; } }
     else if (a === 'del-event') { r = await call('family/events/delete', { id: b.dataset.id }, store.get()); if (r.ok) { sched = null; calData = {}; return say('消しました', 'ok'); } }
     else if (a === 'line-code') { r = await call('family/line/code', {}, store.get()); if (r.ok) { lineCode = r; return render(); } }
+    else if (a === 'kidline-unlink') { if (!confirm(`${b.dataset.name}さん本人への LINE のお知らせを止めますか？`)) return; r = await call('family/line/student/unlink', { id: b.dataset.id, studentId: b.dataset.student }, store.get()); if (r.ok) { line = null; return say('生徒さん本人への LINE のお知らせを止めました', 'ok'); } }
     else if (a === 'line-unlink') { if (!confirm('この LINE でのお知らせをやめますか？')) return; r = await call('family/line/unlink', { id: b.dataset.id }, store.get()); if (r.ok) { line = null; lineCode = null; return say('LINE でのお知らせをやめました', 'ok'); } }
     else if (a === 'logout') { await call('family/logout', {}, store.get()); store.set(''); me = null; money = contracts = null; line = lineCode = null; for (const k of Object.keys(consentNames)) delete consentNames[k]; resetEnroll(); resetReferral(); location.hash = ''; return say('ログアウトしました', 'ok'); }
     if (r) failed(r);
