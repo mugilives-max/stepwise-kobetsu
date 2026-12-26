@@ -305,7 +305,7 @@ function detailPart(ctx) {
     for (const [name, items] of Object.entries(byStudent)) h += `<div><strong>${esc(name)}</strong><table class="small" style="width:100%">${items.map(row).join('')}</table></div>`;
     h += `<div><strong>合計 ${yen(v.total)}</strong></div>`;
     h += `<div class="row">${v.invoiceDocId ? `<button data-action="gr-open" data-id="${esc(v.invoiceDocId)}">請求書を開く</button>` : ''}${v.receiptDocId ? `<button data-action="gr-open" data-id="${esc(v.receiptDocId)}">領収書を開く</button>` : ''}<button data-action="bl-docs" data-id="${esc(v.id)}"${ctx.dis()}>書面を作り直す</button></div>`;
-    if (v.status === 'paid') h += `<form class="row" data-form="bl-unpaid" data-id="${esc(v.id)}" data-version="${v.version}"><input name="reason" maxlength="300" placeholder="入金の記録を戻す理由" style="flex:1" required><button${ctx.dis()}>入金の記録を戻す</button></form>`;
+    if (v.status === 'paid') h += `<form class="row" data-form="bl-paiddate" data-id="${esc(v.id)}" data-version="${v.version}"><label>入金日<input type="date" name="paidOn" value="${esc(v.paidOn)}" required></label><button${ctx.dis()}>入金日を直す</button></form><form class="row" data-form="bl-unpaid" data-id="${esc(v.id)}" data-version="${v.version}"><input name="reason" maxlength="300" placeholder="入金の記録を戻す理由" style="flex:1" required><button${ctx.dis()}>入金の記録を戻す</button></form>`;
     else h += `<form class="row" data-form="bl-paid" data-id="${esc(v.id)}" data-version="${v.version}"><label>入金日<input type="date" name="paidOn" required></label><label>方法<input name="method" maxlength="20" value="振込" style="width:6em"></label><button class="primary"${ctx.dis()}>入金を記録</button></form>
       <form class="row" data-form="bl-void" data-id="${esc(v.id)}" data-version="${v.version}"><input name="reason" maxlength="300" placeholder="取り消す理由（例: 金額の誤り）" style="flex:1" required><button class="danger"${ctx.dis()}>請求を取り消す</button></form>`;
     return h + '</div>';
@@ -334,7 +334,7 @@ const MATCH_NOTE = { exact: '', amount: '金額だけ一致（名義が違いま
 function bankPart(ctx) {
   const { esc } = ctx;
   if (!bank || !bank.credits.length) return '';
-  return `<h3 style="margin-top:0">通帳の入金 ${bank.credits.length}件</h3><div class="group">` + bank.credits.map(k => `<div class="irow" style="display:flex;flex-wrap:wrap;row-gap:8px;cursor:default"><span class="b" style="flex:1 1 240px"><b>${md(k.date)} ${esc(k.payer)} ${yen(k.amount)}</b><small>→ ${esc(k.familyName)} ${Number(k.month.slice(5))}月分 ${yen(k.total)}${MATCH_NOTE[k.match] ? ` <span class="tag warn">${MATCH_NOTE[k.match]}</span>` : ''}</small></span>`
+  return `<h3 style="margin-top:0">通帳の入金 ${bank.credits.length}件</h3><div class="group">` + bank.credits.map(k => `<div class="irow" style="display:flex;flex-wrap:wrap;row-gap:8px;cursor:default"><span class="b" style="flex:1 1 240px"><b>${md(k.date)} ${esc(k.payer)} ${yen(k.amount)}</b><small>→ ${esc(k.familyName)} ${Number(k.month.slice(5))}月分 ${yen(k.total)}${MATCH_NOTE[k.match] ? ` <span class="tag warn">${MATCH_NOTE[k.match]}</span>` : k.auto ? '<br>次の朝 8:10 に、自動で入金済みになります' : k.hold ? '<br>自動にしない理由：' + esc(k.hold) : ''}</small></span>`
     + `<span class="row" style="flex:0 1 auto;margin-left:auto">${k.match === 'name' ? '' : `<button class="primary" data-action="bk-apply" data-id="${esc(k.id)}" data-version="${k.version}" data-invoice="${esc(k.invoiceId)}"${ctx.dis()}>入金済みにする</button>`}<button data-action="bk-dismiss" data-id="${esc(k.id)}" data-version="${k.version}"${ctx.dis()}>この請求ではない</button></span></div>`).join('') + '</div>';
 }
 function feesPart(ctx, month) {
@@ -387,6 +387,8 @@ export async function billingSubmit(ctx, kind, el) {
     const via = await viaFor(ctx, { kind: 'invoice', id }); // LINE でつながっていれば、入金確認が LINE で届く（つながっていなければ何も届かない）
     if (via !== 'メール' && !confirm(`入金を記録すると、保護者に入金確認のお知らせ（領収書の場所つき）が${via}で届きます。記録しますか？`)) return true;
     r = await ctx.call('billing/paid', { id, version, paidOn: v.paidOn, method: v.method }); msg = '入金を記録しました'; if (r.ok) { bill = null; detail = null; bank = null; }
+  } else if (kind === 'bl-paiddate') {
+    r = await ctx.call('billing/paid', { id, version, fixDate: true, paidOn: v.paidOn }); msg = '入金日を直し、領収書を作り直しました（保護者には何も送っていません）'; if (r.ok) { bill = null; detail = null; }
   } else if (kind === 'bl-unpaid') {
     r = await ctx.call('billing/paid', { id, version, undo: true, reason: v.reason }); msg = '入金の記録を戻しました'; if (r.ok) { bill = null; detail = null; }
   } else if (kind === 'bl-void') {
@@ -410,7 +412,8 @@ export function billingSettingsHtml(ctx) {
     <form class="stack" data-form="bl-settings" autocomplete="off" style="margin-top:8px"><strong>お振込先</strong>${bankInputs(esc, billSettings.bankFields || {})}${billSettings.bank ? `<p class="small" style="margin:0">請求書と保護者ページには、次のように載ります。<br><span style="overflow-wrap:anywhere">${esc(billSettings.bank)}</span></p>` : ''}
     <label>備考<textarea name="note" maxlength="500" rows="2" placeholder="空なら「キャンセル料は、共通規約に基づき…」">${esc(billSettings.note || '')}</textarea></label>
     <p class="small muted">作成済みの請求書・領収書は「書面を作り直す」まで変わりません。</p>
-    <button class="primary"${ctx.dis()}>保存</button></form></details>`;
+    <button class="primary"${ctx.dis()}>保存</button></form>
+    ${billSettings.error ? '' : `<div class="stack" style="margin-top:12px"><strong>入金の自動の記録　${billSettings.bankAuto ? 'オン' : 'オフ'}</strong><p class="small" style="margin:0">${billSettings.bankAuto ? '通帳の入金のうち、金額と名義（か振込番号）が請求と合うものを、毎朝 8:10 に入金済みにします。LINE でつながった保護者に入金確認が届き、先生にはメールで結果が届きます。' : '通帳の入金は「請求」の上に出るだけです。「入金済みにする」を押してください。'}</p><button data-action="bk-auto" data-on="${billSettings.bankAuto ? '' : '1'}"${ctx.dis()}>${billSettings.bankAuto ? '自動の記録を止める' : '自動の記録を始める'}</button></div>`}</details>`;
 }
 export async function billingClick(ctx, a, b) {
   if (a === 'bl-docs') {
@@ -434,6 +437,12 @@ export async function billingClick(ctx, a, b) {
     if (via !== 'メール' && !confirm(`入金済みにすると、保護者に入金確認のお知らせ（領収書の場所つき）が${via}で届きます。入金済みにしますか？`)) return true;
     r = await ctx.call('billing/bank/apply', { id: b.dataset.id, version: Number(b.dataset.version) });
     if (r.ok) { bank = null; bill = null; detail = null; ctx.say('入金済みにしました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
+  if (a === 'bk-auto') {
+    const on = b.dataset.on === '1';
+    r = await ctx.call('billing/bank/auto', { on });
+    if (r.ok) { billSettings = null; bank = null; ctx.say(on ? '自動の記録を始めました' : '自動の記録を止めました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
     return true;
   }
   if (a === 'bk-dismiss') {
