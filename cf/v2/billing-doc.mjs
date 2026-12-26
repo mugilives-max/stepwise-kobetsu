@@ -134,7 +134,7 @@ export async function storeReceiptDoc(c, invoiceId) {
 }
 
 export const billingDocRoutes = {
-  'admin/billing/settings': async (c, b) => { await requireStaff(c, b, 'manager'); return { settings: await billingSettings(c.db) }; },
+  'admin/billing/settings': async (c, b) => { await requireStaff(c, b, 'manager'); return { settings: { ...(await billingSettings(c.db)), bankAuto: ((await c.db.prepare("select value from settings where key = 'bankAuto'").first()) || {}).value !== 'off' } }; },
   // 振込先と備考（請求書に載せる文）。口座の情報はここ（本番の台帳）にだけ置く
   'admin/billing/settings/set': async (c, b) => {
     const me = await requireStaff(c, b, 'manager');

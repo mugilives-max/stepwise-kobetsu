@@ -1,11 +1,12 @@
 // 入金の記録を会話から（2026-12-25 本人「mcpでこれも登録できるようにしたいな。基本的にmcpは会話で使うツールなので」）。
+//  mcp/billing/paidDate … 入金済みの請求の入金日だけを直す。領収書を作り直し、保護者には何も届かない
 //  mcp/billing/paid … 確定した月の請求を入金済みにする。LINE でつながった家族に入金確認が 1 通届く
 // 計算と決まりは billing.mjs の markPaid のまま（ここは入口だけ）。dryRun の confirm が合うときだけ実行する。
 // 通すのは書き込みの鍵（代表との会話）だけ。事務員の鍵では通らない。入金済みを戻すのは管理画面（理由が要る）。
 import { fail, sha256Hex } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { beginRequest, finishRequest, repeatedRequest, studentWithFamily, checkScope } from './mcp-writes.mjs';
-import { markPaid, receiptText } from './billing.mjs';
+import { markPaid, fixPaidDate, receiptText } from './billing.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
 import { validMonth } from './plan-calc.mjs';
 import { todayJst } from './schedule.mjs';
@@ -46,6 +47,28 @@ export const mcpBillingRoutes = {
     if (b.confirm !== confirm) fail('needConfirm', '内容が見せたときと違うか、確認値がありません。dryRun で見せ直してから confirm を付けてください', 409);
     await beginRequest(c, b.requestId, 'invoicePaid', input);
     await markPaid(c, v, paidOn, method);
+    const result = { requestId: b.requestId, ...shown, status: 'paid' };
+    await finishRequest(c, b.requestId, 'done', result);
+    return result;
+  },
+  'mcp/billing/paidDate': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    if (c.clerk) fail('clerk', '入金の記録は代表との会話からだけできます', 403);
+    const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
+    const again = await repeatedRequest(c, b, 'invoicePaidDate'); if (again) return again;
+    if (!validMonth(b.month)) fail('badMonth', '月を YYYY-MM で指定してください');
+    const paidOn = String(b.paidOn || '');
+    if (!validDate(paidOn) || paidOn > todayJst(c.now)) fail('badDate', '口座に入った日を YYYY-MM-DD で指定してください（先の日付は入れられません）');
+    const v = await c.db.prepare("select * from invoices where familyId = ? and month = ? and status = 'paid' order by createdAt desc limit 1").bind(s.familyId, b.month).first();
+    if (!v) fail('notFound', 'この月の入金済みの請求がありません', 404);
+    if (v.paidOn === paidOn) fail('same', `入金日はもう ${paidOn} です`, 409);
+    const input = { invoiceId: v.id, from: v.paidOn, paidOn };
+    const shown = { family: s.familyLabel, month: v.month, total: Number(v.total), from: v.paidOn, paidOn };
+    const confirm = sha256Hex(JSON.stringify([input, v.version])).slice(0, 32);
+    if (b.dryRun === true) return { dryRun: true, ...shown, confirm, note: '入金日を直し、領収書を新しい日付で作り直します。保護者には何も届きません' };
+    if (b.confirm !== confirm) fail('needConfirm', '内容が見せたときと違うか、確認値がありません。dryRun で見せ直してから confirm を付けてください', 409);
+    await beginRequest(c, b.requestId, 'invoicePaidDate', input);
+    await fixPaidDate(c, v, paidOn);
     const result = { requestId: b.requestId, ...shown, status: 'paid' };
     await finishRequest(c, b.requestId, 'done', result);
     return result;

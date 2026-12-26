@@ -48,6 +48,16 @@ export async function markPaid(c, v, paidOn, method) {
   if (st) await familyNotice(c, st.id, '入金確認のお知らせ', receiptText(v), familyTarget('money', { kind: 'invoice', refs: v.id + '.' + (v.version + 1) }), { type: 'receipt', targets: [{ id: v.id }] }, { lineOnly: true });
   await audit(c, 'invoicePaid', v.id, { paidOn, method });
 }
+// 入金日だけを直す（2026-12-26 本人「12/14か正しい値ですね」）。領収書を作り直す。保護者には何も届かない（戻して記録し直すと、入金確認の LINE がもう 1 通届いてしまう）
+export async function fixPaidDate(c, v, paidOn) {
+  if (v.status !== 'paid') fail('notPaid', '入金済みではありません', 409);
+  if (!validDate(paidOn) || paidOn > todayJst(c.now)) fail('badDate', '入金日を確かめてください');
+  if (paidOn === v.paidOn) fail('same', '入金日はもう ' + paidOn + ' です', 409);
+  const r = await c.db.prepare('update invoices set paidOn = ?, updatedAt = ?, version = version + 1 where id = ? and version = ?').bind(paidOn, iso(c.now), v.id, v.version).run();
+  if (r.meta && r.meta.changes === 0) fail('conflict', 'ほかの操作で変わりました。読み直してください', 409);
+  await storeReceiptDoc(c, v.id);
+  await audit(c, 'invoicePaidDate', v.id, { from: v.paidOn, to: paidOn });
+}
 // 入金確認のお知らせ（LINE だけ）。領収書は保護者ページのお支払いから開ける（billing-doc.mjs）
 export const receiptText = v => `${Number(String(v.month).slice(5, 7))}月分の授業料（${yen(v.total)}）の入金を確認しました。ありがとうございました。\n\n領収書は、保護者ページの「お支払い」から開けます（印刷すると PDF に保存できます）。`;
 const md = d => d.slice(5).replace('-', '/');
@@ -689,7 +699,7 @@ export const billingRoutes = {
     await audit(c, 'invoiceVoid', v.id, { reason });
     return {};
   },
-  // 入金の記録（paid）と、その取り消し（undo。理由が要る）
+  // 入金の記録（paid）と、その取り消し（undo。理由が要る）、入金日だけの直し（fixDate）
   'billing/paid': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const v = await c.db.prepare('select * from invoices where id = ?').bind(String(b.id || '')).first(); if (!v) fail('notFound', '請求が見つかりません', 404); sameVersion(v, b);
@@ -701,6 +711,7 @@ export const billingRoutes = {
       await audit(c, 'invoiceUnpaid', v.id, { reason });
       return {};
     }
+    if (b.fixDate) { await fixPaidDate(c, v, String(b.paidOn || '')); return {}; }
     await markPaid(c, v, String(b.paidOn || todayJst(c.now)), b.method);
     return {};
   },
