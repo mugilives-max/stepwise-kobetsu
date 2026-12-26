@@ -26,8 +26,8 @@ export function familyAdminView(f) {
 }
 export function studentAdminView(s) {
   return { id: s.id, familyId: s.familyId, name: fullName(s), familyName: s.familyName, givenName: s.givenName, familyKana: s.familyKana, givenKana: s.givenKana,
-    grade: s.grade, school: s.school, baseFee90: Number(s.baseFee90 || 0) || Number(s.baseRate30 || 0) * 3, baseRate30: s.baseRate30, deliveryMode: s.deliveryMode, status: s.status, enrolledOn: s.enrolledOn, subjects: s.subjects, note: s.note,
-    testOnly: !!s.testOnly, trial: !!s.trial, link: String(s.linkCode || '').startsWith('off.') ? '' : studentLink(s.linkCode), // off. は使えない鍵（MCP で登録した体験生）。「専用リンクを作り直す」で使えるようになる
+    grade: s.grade, school: s.school, baseFee90: Number(s.baseFee90 || 0) || Number(s.baseRate30 || 0) * 3, baseRate30: s.baseRate30, deliveryMode: s.deliveryMode, status: s.status, declinedOn: s.declinedOn || '', enrolledOn: s.enrolledOn, subjects: s.subjects, note: s.note,
+    testOnly: !!s.testOnly, trial: !!s.trial, link: String(s.linkCode || '').startsWith('off.') ? '' : studentLink(s.linkCode), // off. は使えない鍵（MCP で登録した入塾前の生徒）。「専用リンクを作り直す」で使えるようになる
     legacyId: s.legacyId, version: s.version };
 }
 // 保護者・生徒に見せる形（料金・先生用の備考・専用リンクは出さない）
@@ -150,7 +150,7 @@ export const peopleRoutes = {
     await c.db.prepare(`update students set familyName = ?, givenName = ?, familyKana = ?, givenKana = ?, grade = ?, school = ?, subjects = ?, note = ?, baseRate30 = ?, baseFee90 = ?, deliveryMode = ?, status = ?, enrolledOn = ?,
       updatedAt = ?, version = version + 1 where id = ? and version = ?`)
       .bind(n.familyName, n.givenName, n.familyKana, n.givenKana, n.grade, n.school, n.subjects, n.note, n.baseRate30, Number(n.baseFee90 || 0) || Number(n.baseRate30 || 0) * 3, n.deliveryMode, n.status, n.enrolledOn, iso(c.now), s.id, s.version).run();
-    if (s.status === 'left' && n.status !== 'left') await c.db.prepare("update students set leaveOn = '', leaveNoticeAt = '' where id = ?").bind(s.id).run(); // 在籍に戻したら退塾の予定は消す
+    if (s.status === 'left' && n.status !== 'left') await c.db.prepare("update students set leaveOn = '', leaveNoticeAt = '', declinedOn = '', declineReason = '' where id = ?").bind(s.id).run(); // 在籍に戻したら退塾の予定・入塾見送りの印は消す
     await audit(c, 'studentUpdate', s.id, { status: n.status, baseFee90: n.baseFee90, baseRate30: n.baseRate30 });
     return { student: studentAdminView(await getStudent(c, s.id)) };
   },

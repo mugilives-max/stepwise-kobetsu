@@ -38,8 +38,9 @@ export function familiesPage(ctx) {
   h += `<div class="stu-tools"><label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input type="search" placeholder="名前・ふりがな・メールで探す" value="${esc(query)}" data-input="fam-query" aria-label="契約者を探す"></label><button type="button" class="small-btn primary" data-action="fam-sheet" data-mode="create"${ctx.dis()}>＋ 契約者を登録</button></div>`;
   const shownList = list.filter(f => match(f, query));
   if (shownList.length) h += '<div class="group stu-list">' + shownList.map(f => {
-    const name = contractorOf(f), kids = f.students.filter(s => s.status !== 'left').map(s => s.name.split(/[\s　]/).pop()).join('・') || '生徒がいません';
-    const tags = (f.status === 'active' ? '' : tag(STATUS[f.status] || ['gray', f.status])) + (f.testOnly ? '<span class="tag gray">テスト</span>' : '');
+    const name = contractorOf(f), kids = f.students.filter(s => s.status !== 'left').map(s => s.name.split(/[\s　]/).pop()).join('・') || (f.students.some(s => s.declinedOn) ? '入塾見送り' : '生徒がいません');
+    const over = f.students.length && f.students.every(s => s.declinedOn); // 入塾見送りだけの家族に「登録待ち」とは出さない
+    const tags = (f.status === 'active' || (over && f.status === 'invited') ? '' : tag(STATUS[f.status] || ['gray', f.status])) + (f.testOnly ? '<span class="tag gray">テスト</span>' : '');
     return `<a class="srow" href="#family=${encodeURIComponent(f.id)}"><span class="av" style="background:${avColor(name)}" aria-hidden="true">${esc(initial(name))}</span>
       <span class="b"><strong>${esc(name)}</strong><small class="muted">${esc(kids)}</small>${tags}</span><span class="go">›</span></a>`;
   }).join('') + '</div>';
@@ -68,7 +69,7 @@ function studentInputs(esc, s) {
     <label>受講科目（メモ）<input name="subjects" maxlength="100" value="${esc(s.subjects || '')}"></label>
     <div class="row"><label style="flex:1">授業料（90分・円）<input type="number" name="baseFee90" min="0" max="300000" step="10" value="${esc((Number(s.baseFee90 || 0) || Number(s.baseRate30 || 0) * 3))}"></label>
       <label style="flex:1">授業の形式（初期値）<select name="deliveryMode">${opt(MODE, s.deliveryMode || '')}</select></label></div>
-    <div class="row"><label style="flex:1">在籍<select name="status">${opt(s.status === 'left' ? STUDENT_STATUS : { enrolled: STUDENT_STATUS.enrolled, paused: STUDENT_STATUS.paused }, s.status || 'enrolled')}</select></label><label style="flex:1">入塾日<input type="date" name="enrolledOn" value="${esc(s.enrolledOn || '')}"></label></div>
+    <div class="row"><label style="flex:1">在籍<select name="status">${opt(s.declinedOn ? { left: ['gray', '入塾見送り'] } : s.status === 'left' ? STUDENT_STATUS : { enrolled: STUDENT_STATUS.enrolled, paused: STUDENT_STATUS.paused }, s.status || 'enrolled')}</select></label><label style="flex:1">入塾日<input type="date" name="enrolledOn" value="${esc(s.enrolledOn || '')}"></label></div>
     <label>メモ（教室だけが見る）<input name="note" maxlength="1000" value="${esc(s.note || '')}"></label>`;
 }
 
@@ -103,7 +104,7 @@ export function familyDetailPage(ctx, id, tab = 'basic', kind = '') {
     + row('保護者ページ', cell(f.status === 'stopped' ? '止めています（メールも届きません）' : f.hasPassword ? '登録済み' : 'まだ登録していません', `<button class="small-btn" data-action="pv-open" data-kind="family" data-id="${esc(f.id)}">↗ プレビュー</button>${invite}`))
     + lineRow(ctx, f, row, cell)
     + `${row('メモ', esc(f.note || ''))}</tbody></table><p style="margin-top:10px"><button data-action="fam-sheet" data-mode="family" data-id="${esc(f.id)}"${ctx.dis()}>契約者の情報を直す</button></p>`;
-  h += `<div class="sec-title">契約している生徒 <span class="count gray">${f.students.length}</span></div><div class="group">` + f.students.map(s => rowButton(esc, 'fam-sheet', { mode: 'student', id: s.id }, `${esc(s.name)} ${tag(STUDENT_STATUS[s.status])}${s.testOnly ? '<span class="tag gray">テスト</span>' : ''}`,
+  h += `<div class="sec-title">契約している生徒 <span class="count gray">${f.students.length}</span></div><div class="group">` + f.students.map(s => rowButton(esc, 'fam-sheet', { mode: 'student', id: s.id }, `${esc(s.name)} ${tag(s.declinedOn ? ['gray', '入塾見送り'] : STUDENT_STATUS[s.status])}${s.testOnly ? '<span class="tag gray">テスト</span>' : ''}`,
     `${[s.grade, s.school, MODE[s.deliveryMode || '']].filter(Boolean).map(esc).join('・')}${s.grade || s.school || MODE[s.deliveryMode || ''] ? '・' : ''}${yen((Number(s.baseFee90 || 0) || Number(s.baseRate30 || 0) * 3))}（90分）・${condStatus(s.condition)}`)).join('') + '</div>';
   h += `<p style="margin-top:10px"><button data-action="fam-sheet" data-mode="add"${ctx.dis()}>＋ 兄弟を足す</button></p>`;
   h += `<p style="margin-top:28px">${f.status === 'stopped' ? `<button data-action="fam-status" data-status="${f.hasPassword ? 'active' : 'invited'}"${ctx.dis()}>保護者ページとメールを再開する</button>` : `<button class="danger" data-action="fam-status" data-status="stopped"${ctx.dis()}>保護者ページとメールを止める</button>`}</p>`;

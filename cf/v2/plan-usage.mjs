@@ -14,7 +14,7 @@
 //  5. mcp/plans/send  … 選んだ下書きを保護者に送る（billing/plans/send。家族に 1 通）。dryRun の confirm が要る。会話の AI だけ（2026-12-01）
 //
 // 計画は補助（AGENTS.md）。ここは数えて見せるだけで、授業を止めたり、計画に自動で行を足したりしない。保護者に送るのは本人の「はい」で（管理画面か 5）。承諾の記録は 3（会話の AI が本人の「はい」で）。
-import { fail, iso, audit, sha256Hex } from './util.mjs';
+import { assertPlanReady, leftWord, fail, iso, audit, sha256Hex } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
 // 控えは LINE でつながった保護者には LINE にも届く（docs/LINE.md 9 章）。届け先を下見に出す
@@ -97,6 +97,9 @@ export async function feeFor(db, s, kind, minutes, month, subject = '') {
   }
   const cond = await conditionFor(db, s.id, month);
   if (cond) return { fee: Math.floor(Number(cond.fee) * minutes / Number(cond.minutes)), from: 'condition' };
+  // 入塾前の生徒の下書きは、案内している個別受講条件書の案の単価で（送るのは入塾のあと。そのとき合意済みの条件と確かめ直す）
+  const asked = s.trial ? await db.prepare("select minutes, fee from conditions where studentId = ? and status = 'proposed' and fromMonth <= ? order by no desc limit 1").bind(s.id, month).first() : null;
+  if (asked) return { fee: Math.floor(Number(asked.fee) * minutes / Number(asked.minutes)), from: 'proposedCondition' };
   const base = base90(s);
   return { fee: Math.floor(base * minutes / 90), from: base > 0 ? 'base' : 'none' };
 }
@@ -120,8 +123,7 @@ export const planUsageRoutes = {
     await requireStaff(c, b, 'manager');
     const prev = await repeatedRequest(c, b, 'planDraft'); if (prev) return prev;
     const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
-    if (s.trial) fail('trial', '体験生の計画は作りません');
-    if (s.status === 'left') fail('left', '退会した生徒の計画は作りません');
+    if (s.status === 'left') fail('left', leftWord(s) + '生徒の計画は作りません');
     const today = todayJst(c.now);
     if (!validMonth(b.month)) fail('badMonth', 'month を YYYY-MM で入れてください');
     if (b.month < today.slice(0, 7)) fail('pastMonth', '過ぎた月の計画は作りません（差は本人が決めます。請求に関わるため）');
@@ -191,7 +193,7 @@ export const planUsageRoutes = {
     const me = await requireStaff(c, b, 'manager');
     if (c.clerk) fail('clerk', '承諾の記録は会話で本人に確かめてから（定時の事務員はしません）', 403);
     const prev = await repeatedRequest(c, b, 'planConsent'); if (prev) return prev;
-    const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
+    const s = await studentWithFamily(c, b.studentId); checkScope(c, s); assertPlanReady(s);
     const ids = Array.isArray(b.lineIds) ? [...new Set(b.lineIds.map(String))].sort() : [];
     if (!ids.length || ids.length > 20) fail('needLines', '承諾を記録する計画の行の ID を 1〜20 件、lineIds で選んでください');
     const rows = [];
@@ -286,6 +288,7 @@ export const planUsageRoutes = {
       const l = await c.db.prepare('select * from planLines where id = ?').bind(id).first();
       if (!l) fail('notFound', `計画の行が見つかりません（${id}）`, 404);
       if (!sibs.includes(l.studentId)) fail('otherFamily', `選んだ生徒の家族の計画ではありません（${id}）`, 409);
+      assertPlanReady(await c.db.prepare('select * from students where id = ?').bind(l.studentId).first());
       if (l.status !== 'draft') fail('badStatus', `下書きではありません（${l.subject}・${l.status}）。承認待ちにもう一度お願いするのは管理画面の「承認のお願いを送る」`, 409);
       rows.push(l);
     }

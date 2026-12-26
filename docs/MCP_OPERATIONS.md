@@ -92,12 +92,12 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `send_lesson_notice` | `mcp/notices/send` | confirm が今の状態と合うときだけ、選んだ授業（下書き・調整中）の**確認をお願いする**（確認待ち。締め切りを 1 つにそろえ、保護者に生徒ごと 1 通。近い授業は締め切りなし。LINE に貼る文 `lineText`）。体験はメールなしで確定（カレンダー）。同じ requestId は二重に送らない | 生徒ごと 1 |
 | `reschedule_lesson` | `mcp/lessons/reschedule` | 授業の変更（日時・長さ・科目・種類・形式・担当）。下書きは黙って直す。送ったあとの授業は dry_run の confirm が要る。確認待ちは日時を変えると調整中に戻る | 確定した授業の日時が変わるときだけ 1 通 |
 | `reschedule_lessons` | `mcp/lessons/rescheduleMany` | **同じ家族の授業の日時をまとめて変える**（2026-12-09。同じ日の 2 コマを 1 件ずつ動かすと保護者に 2 通届いたため）。変えるのは日付・開始・長さだけ（最大 20 件）。授業ごとの決まりは `reschedule_lesson` と同じ（確認待ちは調整中に戻る・前日 23 時を過ぎた確定の授業は断る・取消料は付かない）。dry_run で届け先と届く文を返す | 確定した授業の日時が変わるとき、家族に 1 通（動かした授業を全部並べる） |
-| `create_trial_student` | `mcp/trials/create` | 体験生の登録。専用リンクは作らない（`off.` の使えない鍵。管理画面の「専用リンクを作り直す」で使えるようになる）。同じ名前の体験生がいれば止める | 0 |
+| `create_trial_student` | `mcp/trials/create` | 入塾前の生徒の登録。専用リンクは作らない（`off.` の使えない鍵。管理画面の「専用リンクを作り直す」で使えるようになる）。同じ名前の入塾前の生徒がいれば止める | 0 |
 | `get_write_request` | `mcp/requests/get` | requestId の結果と、送ったメールの今の状態（sent / pending / failed） | 0 |
 | `add_student_event` | `mcp/events/add` | 生徒のテスト・行事・授業ができない日の登録。同じ期間に同じ種類があれば止める（別の予定なら `allow_overlap`）。直す・消すのは管理画面 | 0 |
 | `save_test_session` | `mcp/tests/sessions/save` | 何人もが受けるテスト（北辰テスト・英検など）を 1 回だけ登録・直す。受ける生徒それぞれの予定に入り、代表のカレンダーには 1 つの予定。`students` を渡すとその顔ぶれにそろえる（結果が入った生徒は外せない）。2026-11-27 | 0 |
 | `save_school_events` | `mcp/schools/events/save` | 学校の行事・長期休み（冬休み・終業式・公立入試など）を学校と学年に登録・直す。学校 × 行事をまとめて入れられ、もうあるものは飛ばす。当てはまる生徒の予定に自動で出る。消すのは管理画面（室長業務 → 学校の行事）。2026-12-21 | 0 |
-| `show_lessons` | `mcp/lessons/show` | 選んだ下書きを**調整中**にする。保護者・生徒のページに「調整中」で出るが、締め切りもメールもない。体験生は断る | 0 |
+| `show_lessons` | `mcp/lessons/show` | 選んだ下書きを**調整中**にする。保護者・生徒のページに「調整中」で出るが、締め切りもメールもない。入塾前の生徒も同じ | 0 |
 | `unsend_lessons` | `mcp/lessons/unsend` | 選んだ調整中・確認待ちを**下書きに戻す** | 0 |
 | `rest_lesson` | `mcp/lessons/rest` | お休みにする。dry_run の confirm が要る。確定した授業はカレンダーから消す。前日 23 時を過ぎた確定の授業は断る（取消料の判断は管理画面） | 0 |
 | `void_lesson` | `mcp/lessons/void` | **登録の取り消し**（2026-12-05）。お休みとは別に、登録そのものを無かったことにする。調整中・確認待ち・確定に加えて、時刻が過ぎて実施済みになった授業も。請求・受講計画の回数・給与・塾のカレンダー・保護者と生徒のページから外れる。取消料はかからない。行は残り、管理画面の「登録に戻す」で戻せる。dry_run の confirm が要る。請求書・給与の明細に入った授業、記録を公開した授業は理由つきで断る | 0 |
@@ -117,6 +117,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `set_guardian_email` | `mcp/families/email` | 保護者のメールアドレスを**登録するだけ**。メールは出ない（2026-12-25 本人「登録=送信のシステムがおかしい」）。保護者ページに登録する前の家族だけ。前に渡した QR・リンクは使えるまま（別のアドレスへ送ったリンクは無効）。画面では入塾の手続きの「保護者のメール」 | 0 |
 | `send_enrollment_invite` | `mcp/enrollment/invite` | 作ってある入塾の案内（申込み待ち）を保護者の**メール**へ送る（2026-12-25 本人「2つとも作って」）。受講条件は変えない。登録済みのアドレスにだけ送り、リンクを作り直す（前の QR・リンクは無効）。`email` を渡すと宛先の照合に使い、登録と違えば止まる。リンクは会話に返さない。`send_at`（日本時間・10 分きざみ・14 日先まで）を付けると、その時刻に送る予約になる。条件を決める・変えるのは管理画面。コードは `cf/v2/mcp-invites.mjs` | 1 |
 | `cancel_enrollment_invite` | `mcp/enrollment/unbook` | 招待の予約を取り消す。何も送らない | 0 |
+| `decline_trial` | `mcp/trials/decline` | 入塾前の生徒を「入塾見送り」にする（案内・QR も使えなくなる）。`undo` で入塾前に戻す。何も送らない | 0 |
 | `send_staff_line_invite` | `mcp/staff/line-invite` | 登録済みの講師に、公式 LINE の友だち追加のリンクと合言葉を**メール**で送る（管理画面の「LINE の案内をメールで送る」と同じ。[LINE.md](LINE.md) 13 章）。代表との会話だけ。合言葉は会話に返さない | 1 |
 | `send_student_line` | `mcp/line/students` | LINE でつながった生徒本人に、まだ伝えていない授業の決定・変更・取りやめを 1 通で知らせる（ホームの「生徒への知らせ」と同じ。[LINE.md](LINE.md) 15 章）。代表との会話だけ。生徒を省いた dry_run は一覧。confirm が要る。保護者には届かない | LINE 1 |
 | `edit_plan_draft` | `mcp/plans/edit` | 受講計画の**下書き**の保護者への説明（お知らせの【備考】・書面の「授業の内容」）と回数を直す、または下書きを消す。お知らせ済み・承認済みは断る。dry_run で前後を見せる（2026-12-01） | 0 |
@@ -209,7 +210,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `node test/v2-client.mjs`・`node test/v2-write-client.mjs` | 手元の Worker までつないだ一回り | `stepwise-kobetsu` で仮の鍵の `scripts/dev-v2-preview.mjs`（書き込みは `--live`）を起動し、`STEPWISE_API_URL=http://localhost:8790` と同じ仮の鍵で。本番に触れない |
 | `node test/oauth-flow.mjs` | OAuth のメタデータ・動的登録・認可画面・拒否 | `BASE` の既定は localhost。PASS が空でもクライアントの登録と誤ったパスフレーズ 1 回を行い、KV と失敗回数を変える。本番に向けて繰り返さない |
 
-`stepwise-kobetsu` 側の受入れは `node --test test/v2-mcp-writes.test.cjs`（誤選択 → 訂正 → プレビュー → 送信、冪等、選んだ ID だけ、古いプレビュー、日程変更、体験生のリンク）と `node --test test/v2-clerk.test.cjs`。
+`stepwise-kobetsu` 側の受入れは `node --test test/v2-mcp-writes.test.cjs`（誤選択 → 訂正 → プレビュー → 送信、冪等、選んだ ID だけ、古いプレビュー、日程変更、入塾前の生徒のリンク）と `node --test test/v2-clerk.test.cjs`。
 
 ## 5. ツールを追加・変更する手順
 

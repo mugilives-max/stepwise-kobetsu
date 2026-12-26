@@ -5,7 +5,7 @@ import { familyTarget } from '../../assets/v2/family-target.js';
 // - 保護者は保護者ページで内容を見て承認する（family/specials/agree）。承認された名称の種類でだけ、個別受講条件書の授業料を超える料金の計画を作れる
 //   （billing/plans/save の needSpecial）。計画の承認そのものは止めない（特別単価は任意）
 // - 書面・LINE でもらった承諾は教室管理者が記録する（admin/specials/record）。終わったら「終える」（admin/specials/end）
-import { fail, newId, iso, audit } from './util.mjs';
+import { leftWord, fail, newId, iso, audit } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { requireFamily } from './family.mjs';
 import { familyNotice } from './schedule.mjs';
@@ -91,7 +91,7 @@ export const specialRoutes = {
   'admin/specials/propose': async (c, b) => {
     const me = await requireStaff(c, b, 'manager');
     const s = await studentRow(c, b.studentId); if (!s) fail('notFound', '生徒が見つかりません', 404);
-    if (s.status === 'left') fail('left', '退会した生徒には作れません');
+    if (s.status === 'left') fail('left', leftWord(s) + '生徒には作れません');
     const f = fields(b), now = iso(c.now), terms = await currentTerms(c.db);
     const last = await c.db.prepare('select max(no) no from specials where studentId = ?').bind(s.id).first();
     const no = Number(last && last.no || 0) + 1, id = newId('sp');

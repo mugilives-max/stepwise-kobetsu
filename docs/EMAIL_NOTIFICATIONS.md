@@ -31,7 +31,7 @@
 |---|---|---|---|
 | 保護者ページの登録 | 家族の画面の招待 `admin/families/invite`（`people.mjs`） | ROUTES | 7 日のリンク。出し直すと前のリンクは使えない |
 | パスワードの再設定 | 保護者が再設定を申し込む `family/reset/request`（`accounts.mjs`） | 本人の操作 | 30 分のリンク。1 時間あたりの回数に上限 |
-| 入塾のお手続きのご案内 | 体験生の家族へ入塾の案内 `admin/enrollment/offer`・`admin/enrollment/resend`（`enrollment.mjs`）、会話から `mcp/enrollment/invite`（`mcp-invites.mjs`。dry_run の confirm が要る）。保護者ページ未登録の家族。日時を決めた予約 `admin/enrollment/book` は、10 分ごとの定期実行（`invite-booking.mjs`）が時刻に送る | ROUTES | 登録済みの家族には次の行の文になる |
+| 入塾のお手続きのご案内 | 入塾前の生徒の家族へ入塾の案内 `admin/enrollment/offer`・`admin/enrollment/resend`（`enrollment.mjs`）、会話から `mcp/enrollment/invite`（`mcp-invites.mjs`。dry_run の confirm が要る）。保護者ページ未登録の家族。日時を決めた予約 `admin/enrollment/book` は、10 分ごとの定期実行（`invite-booking.mjs`）が時刻に送る | ROUTES | 登録済みの家族には次の行の文になる |
 | 入塾のお手続きのお願い | 同じ操作で、保護者ページ登録済みの家族 | ROUTES | 家族が active でないと送らない |
 | 共通規約と個別受講条件書のご確認のお願い | 契約の更新の案内 `admin/renewal/offer`・`admin/enrollment/resend`。兄弟を 1 通にまとめる。未登録なら招待のリンクつき | ROUTES | 同上 |
 | 共通規約への同意のお願い | 共通規約の同意のお願い `admin/terms/request`（`terms.mjs`） | ROUTES | 画面で「メールでも知らせる」を選び、登録済み・active の家族だけ。同意済み・お願い中は送らない |
@@ -44,7 +44,7 @@
 | （月）の授業内容・回数・料金をご確認ください（受講計画書） | 受講計画の下書きを送る `billing/plans/send`（`billing.mjs`） | ROUTES | 選んだ下書きを家族に 1 通。行の「保護者への説明」があれば、その行の下に【備考】として添える（2026-12-01） |
 | （月）受講計画書の確認のお願い（再案内） | `billing/plans/remind` | ROUTES | 同じ家族に 1 日 1 回まで |
 | 受講計画書の控え | 承認したとき：保護者ページ `family/plans/decideMany`（月の分をまとめて。生徒・期間ごとに 1 通）・`family/plans/decide`、教室が記録 `billing/plans/consent`、MCP `mcp/plans/consent`（`billing/plans/consentGroup` を通る） | ROUTES（consent）／MCP の dry_run | 承認だけ。見送りでは送らない |
-| 授業の日程の承認のお願い | 確認待ちにする `schedule/lessons/ask`、作るときに確認をお願いする `schedule/lessons/create`、案内のやり直し `schedule/lessons/renotify`、MCP `mcp/notices/send`（`notifySchedule`） | ROUTES／MCP の `mcp/notices/preview` の confirm | 生徒ごとに 1 通。下書き・調整中のまま見せるとき、作ってすぐ確定するときは送らない。やり直しは連絡方法が「メール」のときだけ。体験生は確定するだけで送らない |
+| 授業の日程の承認のお願い | 確認待ちにする `schedule/lessons/ask`、作るときに確認をお願いする `schedule/lessons/create`、案内のやり直し `schedule/lessons/renotify`、MCP `mcp/notices/send`（`notifySchedule`） | ROUTES／MCP の `mcp/notices/preview` の confirm | 生徒ごとに 1 通。下書き・調整中のまま見せるとき、作ってすぐ確定するときは送らない。やり直しは連絡方法が「メール」のときだけ。入塾前の生徒は確定するだけで送らない |
 | 授業の日時を変更しました | 授業を直す `schedule/lessons/update`、まとめて直す `schedule/lessons/moveMany`、MCP `mcp/lessons/reschedule`・`mcp/lessons/rescheduleMany` | ROUTES（まとめては確かめの画面）／MCP の dry_run | 確定した授業の日時・長さが変わったときだけ。調整中・確認待ち・実施済みの直しでは送らない。まとめて直したときは、同じ家族の分を 1 通に並べる（`movedManyText`。2026-12-09 本人。1 件ずつ直すと 1 件ごとに 1 通） |
 | 授業を代わりの日時に行いました | 振替の記録 `schedule/lessons/swap` | ROUTES | 確定した授業だけ |
 | 授業をキャンセルしました | `schedule/lessons/cancel` | ROUTES | 確定した授業（請求・給与の前の実施済みも）。お休み `schedule/lessons/rest` では送らない |

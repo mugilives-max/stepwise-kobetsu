@@ -413,10 +413,11 @@ function stageGroup(ctx, sid, nameOf, stage) {
   const rows = mine.map(l => `<label class="small" style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-hpick="${esc(l.id)}"${unpicked.has(l.id) ? '' : ' checked'} style="width:auto">
     <span>${mdw(l.date)} ${l.start}〜${endOf(l.start, l.minutes)} ${esc(l.subject)}${l.kind && l.kind !== '通常' ? ` <span class="tag gray">${esc(l.kind)}</span>` : ''}${/^MCP で保存/.test(l.note || '') ? ' <span class="tag">AI が保存</span>' : ''}${soon(l) ? ' <span class="tag warn">5日以内</span>' : ''}</span></label>`).join('');
   const n = picked.length, dis = n ? ctx.dis() : ' disabled';
-  const buttons = trial ? `<button class="primary" data-action="sch-ask" data-sid="${esc(sid)}" data-stage="${stage}"${dis}>選んだ ${n}件を確定にする</button>`
-    : (stage === 'held' ? `<button data-action="sch-show" data-sid="${esc(sid)}"${dis}>選んだ ${n}件を調整中として見せる</button>` : '')
-      + `<button class="primary" data-action="sch-ask" data-sid="${esc(sid)}" data-stage="${stage}"${dis}>選んだ ${n}件の承認をお願いする</button>`;
-  return `<div class="held-group" style="margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px"><div style="display:flex;align-items:center;gap:8px"><strong>${esc(nameOf[sid] || '')}</strong>${trial ? ' <span class="tag gray">体験</span>' : ''}</div>${rows}
+  const free = picked.every(l => l.kind === '体験'); // 入塾前: 体験だけなら確定にできる。ほかの種類は入塾の手続きのあと
+  const buttons = (stage === 'held' ? `<button data-action="sch-show" data-sid="${esc(sid)}"${dis}>選んだ ${n}件を調整中として見せる</button>` : '')
+      + (trial ? (n && !free ? '<span class="small muted">体験のほかの授業の確定は、入塾の手続きのあと</span>' : `<button class="primary" data-action="sch-ask" data-sid="${esc(sid)}" data-stage="${stage}"${dis}>選んだ ${n}件を確定にする</button>`)
+        : `<button class="primary" data-action="sch-ask" data-sid="${esc(sid)}" data-stage="${stage}"${dis}>選んだ ${n}件の承認をお願いする</button>`);
+  return `<div class="held-group" style="margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px"><div style="display:flex;align-items:center;gap:8px"><strong>${esc(nameOf[sid] || '')}</strong>${trial ? ' <span class="tag gray">入塾前</span>' : ''}</div>${rows}
     <div class="row" style="margin-top:6px">${buttons}</div></div>`;
 }
 // 確定する: 合意の記録（LINE・電話・面談で合意したとき。規約 r9 第14条1項）
@@ -444,6 +445,7 @@ const FILL = ['start', 'minutes', 'subject', 'kind', 'deliveryMode', 'staffId'];
 export function scheduleCreateChange(el) {
   const f = el.closest('form[data-form="sch-create"]');
   if (!f || !data) return;
+  if (['studentId', 'kind'].includes(el.name)) syncTrial(f);
   if (!['studentId', 'date'].includes(el.name)) { if (FILL.includes(el.name)) f.dataset['set' + el.name] = '1'; return; }
   const u = usualFor(f.elements.studentId.value, f.elements.date.value);
   if (!u) return;
@@ -452,21 +454,32 @@ export function scheduleCreateChange(el) {
     if (!input || f.dataset['set' + k] || (k === 'kind' && ![...input.options].some(o => o.value === v)) || (k === 'staffId' && ![...input.options].some(o => o.value === v))) continue;
     input.value = v;
   }
+  syncTrial(f);
+}
+// 入塾前の生徒を選んだとき（2026-12-26 本人）: 種類に「体験」を出し、入れ方は種類で決まる（体験＝そのまま確定、ほか＝調整中。確定は入塾のあと）
+const TRIAL_HINT = { free: '体験は無料です。そのまま確定で入ります（お知らせなし）。', wait: '入塾前なので、調整中で入ります（お知らせなし）。確定は入塾の手続きのあとです。', past: '入塾前の生徒は、体験のほかの授業を実施済みで登録できません。' };
+const isTrial = sid => !!((data && data.students || []).find(x => x.id === sid) || {}).trial;
+function syncTrial(f) {
+  const kind = f.elements.kind, trial = isTrial(f.elements.studentId.value), has = [...kind.options].find(o => o.value === '体験'), hint = f.querySelector('.trial-hint'), seg = f.querySelector('.send-seg');
+  if (trial && !has) kind.add(new Option('体験', '体験'));
+  if (!trial && has && !data.kinds.includes('体験')) has.remove(); // 選んでいたら先頭（通常）に戻る
+  hint.style.display = trial ? 'block' : 'none'; hint.textContent = kind.value === '体験' ? TRIAL_HINT.free : seg ? TRIAL_HINT.wait : TRIAL_HINT.past;
+  if (seg) seg.style.display = trial ? 'none' : '';
 }
 function createForm(ctx, me) {
   const { esc } = ctx, past = !!sel && sel < data.today;
   const first = data.students.find(x => !x.trial) || data.students[0], u = first ? usualFor(first.id, sel) || {} : {};
   const staffPick = u.staffId && data.staff.some(x => x.id === u.staffId && x.teacher) ? u.staffId : me.id;
   return `<form class="stack" data-form="sch-create" style="margin:0">
-    <label>生徒<select name="studentId" required>${data.students.map(s => `<option value="${esc(s.id)}"${s.trial ? ' data-trial="1"' : ''}${s.ticket ? ' data-ticket="1"' : ''}${first && s.id === first.id ? ' selected' : ''}>${esc(s.name)}${s.trial ? '（体験）' : ''}</option>`).join('')}</select></label>
-    <p class="small muted trial-hint">体験は無料。そのまま確定（お知らせなし）</p>
+    <label>生徒<select name="studentId" required>${data.students.map(s => `<option value="${esc(s.id)}"${s.ticket ? ' data-ticket="1"' : ''}${first && s.id === first.id ? ' selected' : ''}>${esc(s.name)}${s.trial ? '（入塾前）' : ''}</option>`).join('')}</select></label>
+    <p class="small muted trial-hint" style="${first && first.trial ? 'display:block' : ''}">${first && first.trial ? (past ? TRIAL_HINT.past : TRIAL_HINT.wait) : ''}</p>
     <label class="checks ticket-pick"><label><input type="checkbox" name="ticket" value="1"> チケットを使う</label></label>
     <div class="row"><label style="flex:1">日付<input type="date" name="date" value="${sel || ''}" required></label><label style="flex:1">開始<input type="time" name="start" value="${esc(u.start || '17:00')}" step="300" required></label><label style="flex:1">長さ<select name="minutes">${minutesOptions(u.minutes || 90)}</select></label></div>
-    <div class="row"><label style="flex:1">科目<input name="subject" maxlength="30" required placeholder="数学" value="${esc(u.subject || '')}"></label><label style="flex:1">種類<select name="kind">${kindOptions(ctx, data.kinds.includes(u.kind) ? u.kind : '通常')}</select></label>
+    <div class="row"><label style="flex:1">科目<input name="subject" maxlength="30" required placeholder="数学" value="${esc(u.subject || '')}"></label><label style="flex:1">種類<select name="kind">${kindOptions(ctx, data.kinds.includes(u.kind) ? u.kind : '通常')}${first && first.trial && !data.kinds.includes('体験') ? '<option>体験</option>' : ''}</select></label>
       <label style="flex:1">形式<select name="deliveryMode"><option value="in_person">対面</option><option value="online"${(u.deliveryMode || (first && first.deliveryMode)) === 'online' ? ' selected' : ''}>オンライン</option></select></label></div>
     <div class="row"><label style="flex:1">担当<select name="staffId">${staffOptions(ctx, staffPick)}</select></label><label style="flex:1">くり返し<select name="repeat">${[1, 2, 3, 4, 5, 8, 12].map(n => `<option value="${n}">${n === 1 ? 'この日だけ' : '毎週×' + n + '回'}</option>`).join('')}</select></label></div>
     ${past ? '<input type="hidden" name="send" value="done"><p class="small muted">実施済みとして登録します。</p>'
-      : '<div class="send-seg" role="radiogroup" aria-label="入れ方"><label><input type="radio" name="send" value="decide" checked> 確定で入れる<small>LINE・対面で合意した</small></label><label><input type="radio" name="send" value="ask"> 保護者に承認をお願いする<small>メールで日程を送る</small></label></div>'}
+      : '<div class="send-seg" role="radiogroup" aria-label="入れ方"' + (first && first.trial ? ' style="display:none"' : '') + '><label><input type="radio" name="send" value="decide" checked> 確定で入れる<small>LINE・対面で合意した</small></label><label><input type="radio" name="send" value="ask"> 保護者に承認をお願いする<small>メールで日程を送る</small></label></div>'}
     <div class="row"><button class="primary"${ctx.dis()}>作る</button></div></form>`;
 }
 // 一緒に動かせる授業: 同じ家族の、同じ日の、まだ終わっていない授業（2026-12-09 本人。同じ日の 2 コマを 1 件ずつ動かすと、保護者にお知らせが 2 通届いた）
@@ -483,7 +496,7 @@ function editForm(ctx, l) {
   return `<form class="stack sch-edit" data-form="sch-update" data-id="${ctx.esc(l.id)}" data-version="${l.version}"${l.status === 'decided' ? ` data-mail-if-moved="${ctx.esc(l.date)}|${ctx.esc(l.start)}|${l.minutes}"` : ''} style="margin:8px 0 0">
     <div class="row"><label style="flex:1">日付<input type="date" name="date" value="${l.date}"></label><label style="flex:1">開始<input type="time" name="start" value="${l.start}" step="300"></label><label style="flex:1">長さ<select name="minutes">${minutesOptions(l.minutes)}</select></label></div>
     ${mates.length ? `<fieldset class="move-with"><legend>同じ日の授業も一緒に動かす</legend>${mates.map(x => `<label><input type="checkbox" data-with="${ctx.esc(x.id)}"> ${x.start}〜${endOf(x.start, x.minutes)} ${sib ? ctx.esc(nameOf(x.studentId)) + ' ' : ''}${ctx.esc(x.subject)}</label>`).join('')}</fieldset>` : ''}
-    <div class="row"><label style="flex:1">科目<input name="subject" maxlength="30" value="${ctx.esc(l.subject)}"></label><label style="flex:1">種類<select name="kind">${kindOptions(ctx, l.kind)}</select></label>
+    <div class="row"><label style="flex:1">科目<input name="subject" maxlength="30" value="${ctx.esc(l.subject)}"></label><label style="flex:1">種類<select name="kind">${kindOptions(ctx, l.kind)}${isTrial(l.studentId) && l.kind !== '体験' && !data.kinds.includes('体験') ? '<option>体験</option>' : ''}</select></label>
       <label style="flex:1">形式<select name="deliveryMode"><option value="in_person"${l.deliveryMode === 'in_person' ? ' selected' : ''}>対面</option><option value="online"${l.deliveryMode === 'online' ? ' selected' : ''}>オンライン</option></select></label></div>
     <label>担当<select name="staffId">${staffOptions(ctx, l.staffId)}</select></label>
     <label>メモ（スタッフだけ）<input name="note" maxlength="1000" value="${ctx.esc(l.note || '')}"></label>
@@ -634,9 +647,9 @@ async function after(ctx, r, okMessage) {
 }
 
 const askNote = () => '（保護者が承認すると確定します）';
-// 段階を進める: show 調整中として見せる（メールなし）/ ask 確認をお願いする（メール 1 通・LINE に貼る文を出す）。体験生は確定にする
+// 段階を進める: show 調整中として見せる（メールなし）/ ask 確認をお願いする（メール 1 通・LINE に貼る文を出す）。入塾前の生徒の体験は確定にする
 async function stageMove(ctx, how, sid, ids, rest) {
-  const st = data.students.find(x => x.id === sid) || {}, trial = !!st.trial;
+  const st = data.students.find(x => x.id === sid) || {}, trial = !!st.trial && how === 'ask';
   const ask = trial ? `${st.name || ''}さんの体験の授業 ${ids.length}件を確定にして、Google カレンダーに入れますか？（メールは送りません）`
     : how === 'show' ? `${st.name || ''}さんの授業 ${ids.length}件を調整中として、保護者・生徒のページに出しますか？（メールは送りません）`
     : `${st.name || ''}さんの授業 ${ids.length}件の承認を、保護者に${st.notifyVia || 'メール'}でお願いしますか？`;
@@ -674,6 +687,7 @@ function moveManyHtml(ctx) {
 export async function scheduleSubmit(ctx, kind, el) {
   const v = values(el);
   if (kind === 'sch-create') {
+    if (v.send !== 'done' && isTrial(v.studentId)) v.send = v.kind === '体験' ? 'decide' : 'show';
     const body = { studentId: v.studentId, date: v.date, start: v.start, minutes: Number(v.minutes), subject: v.subject, kind: v.kind, deliveryMode: v.deliveryMode, staffId: v.staffId, repeat: v.send === 'done' ? 1 : Number(v.repeat), send: v.send || 'hold', hold: v.send === 'hold', done: v.send === 'done', ...(v.ticket && ((data && data.students || []).find(x => x.id === v.studentId) || {}).ticket ? { ticket: true } : {}) };
     if (v.send === 'ask' && !confirm(`保護者に日程の承認のお願いを${((data && data.students || []).find(x => x.id === v.studentId) || {}).notifyVia || 'メール'}で送ります。よろしいですか？`)) return true;
     let r = await ctx.call('schedule/lessons/create', body);

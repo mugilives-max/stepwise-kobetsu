@@ -109,6 +109,8 @@ test('enrollment: a new offer replaces the old one, withdraw closes it, resend r
   assert.equal((await h.call('admin/enrollment/resend', { auth, offerId: b.enrollment.id })).error.code, 'closed');
   assert.equal(h.rows("select count(*) n from conditions where studentId = ? and status = 'proposed'", sid)[0].n, 0, '取り消すと条件書の案も閉じる');
   // パスワード登録済みの家族（兄弟の入塾など）は、招待ではなく保護者ページのお知らせ
+  assert.equal((await h.call('family/invite/accept', { token: h.linkFrom(h.mails().at(-1)), password: 'family password 1' })).error.code, 'expiredLink', '取り消すと渡したリンクも使えない');
+  await h.ok('admin/families/invite', { auth, id: fid });
   const parent = (await h.ok('family/invite/accept', { token: h.linkFrom(h.mails().at(-1)), password: 'family password 1' })).auth;
   const c = await h.ok('admin/enrollment/offer', { auth, studentId: sid, email: 'enroll2@example.invalid', ...COND });
   assert.equal(c.inviteUrl, '');

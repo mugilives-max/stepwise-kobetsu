@@ -11,7 +11,7 @@ test('trial students: registered without email, their lessons are decided as 体
   assert.deepEqual([s.trial, s.status, f.name, f.email], [1, 'enrolled', '', '']);
   const mails = h.mails().length;
   // 1 日に 2 コマ（休憩をはさむ）: extra で同じ日にもう 1 つ
-  const made = await h.ok('schedule/lessons/create', { auth, studentId: r.studentId, date: '2026-10-23', start: '18:00', minutes: 100, subject: '英語', deliveryMode: 'in_person', extra: [{ start: '19:50', minutes: 100, subject: '数学', deliveryMode: 'in_person' }] });
+  const made = await h.ok('schedule/lessons/create', { auth, studentId: r.studentId, date: '2026-10-23', start: '18:00', minutes: 100, subject: '英語', kind: '体験', deliveryMode: 'in_person', extra: [{ start: '19:50', minutes: 100, subject: '数学', kind: '体験', deliveryMode: 'in_person' }] });
   assert.deepEqual([made.created, made.trial], [2, true]);
   const ls = h.rows('select kind, status, confirmBy, calendarEventId from lessons where studentId = ? order by start', r.studentId);
   assert.deepEqual(ls.map(l => [l.kind, l.status, l.confirmBy]), [['体験', 'decided', ''], ['体験', 'decided', '']]);

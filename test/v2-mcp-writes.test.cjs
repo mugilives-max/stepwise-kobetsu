@@ -55,10 +55,12 @@ test('scope: by default only test students can be written to', async () => {
 test('save: many lessons are stored unsent with zero mail and zero calendar; ids, DB and every reader agree; dryRun writes nothing', async () => {
   const { h, A, a, trialId, wok, count } = await world();
   const before = { lessons: count('select count(*) n from lessons'), effects: count('select count(*) n from effects'), reqs: count('select count(*) n from mcpRequests') };
-  const items = [item('a1', a.id, '2026-10-20', '17:00'), item('a2', a.id, '2026-10-22', '17:00', { subject: '数学' }), item('t1', trialId, '2026-10-21', '18:00')];
+  const items = [item('a1', a.id, '2026-10-20', '17:00'), item('a2', a.id, '2026-10-22', '17:00', { subject: '数学' }), item('t1', trialId, '2026-10-21', '18:00', { kind: '体験' })];
   const dry = await wok('mcp/lessons/save', { dryRun: true, items });
   assert.deepEqual(dry.items.map(i => i.status), ['wouldCreate', 'wouldCreate', 'wouldCreate']);
-  assert.equal(dry.items[2].kind, '体験', '体験生の授業は体験');
+  assert.equal(dry.items[2].kind, '体験');
+  const noKind = await wok('mcp/lessons/save', { dryRun: true, items: [item('t2', trialId, '2026-10-21', '18:00')] });
+  assert.equal(noKind.items[0].status, 'invalid', '入塾前の生徒は種類を選ぶ（黙って通常・体験にしない）');
   assert.deepEqual({ lessons: count('select count(*) n from lessons'), effects: count('select count(*) n from effects'), reqs: count('select count(*) n from mcpRequests') }, before, 'dryRun は何も書かない');
 
   const r = await wok('mcp/lessons/save', { requestId: 'req-save-0001', items });
@@ -132,7 +134,7 @@ test('wrong student: save unsent → fix to the right student → preview shows 
 
 test('notices: only the chosen lessons are sent, once; stale previews, bad ids and missing confirmation send nothing; trial lessons are decided without mail', async () => {
   const { h, b, trialId, wok, w, familyMails, count } = await world();
-  const s = await wok('mcp/lessons/save', { requestId: 'req-note-0001', items: [item('b1', b.id, '2026-10-20', '17:00'), item('b2', b.id, '2026-10-22', '17:00'), item('b3', b.id, '2026-10-24', '17:00'), item('t1', trialId, '2026-10-21', '18:00')] });
+  const s = await wok('mcp/lessons/save', { requestId: 'req-note-0001', items: [item('b1', b.id, '2026-10-20', '17:00'), item('b2', b.id, '2026-10-22', '17:00'), item('b3', b.id, '2026-10-24', '17:00'), item('t1', trialId, '2026-10-21', '18:00', { kind: '体験' })] });
   const [b1, b2, b3, t1] = s.items.map(i => i.lessonId);
   const pv = await wok('mcp/notices/preview', { lessonIds: [b1, b2], studentIds: [b.id] });
   assert.deepEqual([pv.targets.length, pv.mailCount, pv.otherUnsent], [2, 1, 1]);
@@ -269,9 +271,9 @@ test('events: tests and school events are added without mail; dry run writes not
   assert.equal((await w('mcp/events/add', { ...body, studentId: real.id, requestId: 'req-event-007' })).error.code, 'outOfScope');
 });
 
-test('show: chosen drafts become 調整中 on the family page with zero mail; dry run writes nothing; non-drafts, other students and trials are refused', async () => {
+test('show: chosen drafts become 調整中 on the family page with zero mail; dry run writes nothing; non-drafts, and other students are refused', async () => {
   const { h, A, a, b, trialId, w, wok, count } = await world();
-  const saved = await wok('mcp/lessons/save', { requestId: 'req-show-save1', items: [item('s1', a.id, '2026-10-20', '17:00'), item('s2', a.id, '2026-10-22', '17:00'), item('s3', a.id, '2026-10-24', '17:00'), item('b1', b.id, '2026-10-21', '17:00'), item('t1', trialId, '2026-10-23', '18:00')] });
+  const saved = await wok('mcp/lessons/save', { requestId: 'req-show-save1', items: [item('s1', a.id, '2026-10-20', '17:00'), item('s2', a.id, '2026-10-22', '17:00'), item('s3', a.id, '2026-10-24', '17:00'), item('b1', b.id, '2026-10-21', '17:00'), item('t1', trialId, '2026-10-23', '18:00', { kind: '体験' })] });
   const [s1, s2, s3, b1, t1] = saved.items.map(i => i.lessonId);
   const effects = count('select count(*) n from effects');
   const dry = await wok('mcp/lessons/show', { studentId: a.id, lessonIds: [s1, s2], dryRun: true });
@@ -287,7 +289,7 @@ test('show: chosen drafts become 調整中 on the family page with zero mail; dr
   assert.equal((await w('mcp/lessons/show', { studentId: a.id, lessonIds: [s1, s3], requestId: 'req-show-0002' })).error.code, 'badTargets', '下書きでない授業が入っていれば何もしない');
   assert.equal(count("select count(*) n from lessons where id = ? and status = 'held'".replace('?', `'${s3}'`)), 1);
   assert.equal((await w('mcp/lessons/show', { studentId: a.id, lessonIds: [b1], requestId: 'req-show-0003' })).error.code, 'badTargets', 'ほかの生徒の授業');
-  assert.equal((await w('mcp/lessons/show', { studentId: trialId, lessonIds: [t1], requestId: 'req-show-0004' })).error.code, 'trial');
+  assert.equal((await wok('mcp/lessons/show', { studentId: trialId, lessonIds: [t1], requestId: 'req-show-0004' })).shown, 1, '入塾前の生徒も調整中にできる');
 });
 
 test('two at once: the dry run judges a request like the real save; a third waits as a draft only with force and cannot be asked; drafts and sent lessons can move into a pair without a check', async () => {

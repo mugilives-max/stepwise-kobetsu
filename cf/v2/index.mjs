@@ -59,6 +59,7 @@ import { docsSampleRoutes } from './docs-sample.mjs';
 
 import { agreementDocumentRoutes } from './agreement-documents.mjs';
 import { contractRoutes } from './contracts.mjs';
+import { trialDeclineRoutes } from './trial-decline.mjs';
 import { runBookings } from './invite-booking.mjs';
 import { sendInviteNow } from './enrollment.mjs';
 import { lineStudentRoutes, remindStudentsTomorrow } from './line-student.mjs';
@@ -66,8 +67,8 @@ import { lineQuotaRoutes, watchLineQuota } from './line-quota.mjs';
 import { payRemindRoutes, autoPayRemind } from './pay-remind.mjs';
 import { tentativeCalendarRoutes, syncTentativeCalendar } from './tentative-calendar.mjs';
 
-const ROUTES = { ...lineStudentRoutes, ...lineQuotaRoutes, ...payRemindRoutes, ...serviceReadRoutes, ...siteInquiryRoutes, ...referralRoutes, ...ticketRoutes, ...siteStatsRoutes, ...termsPassRoutes, ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...mcpPayrollRoutes, ...mcpBillingRoutes, ...mcpInviteRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...bankCreditRoutes, ...inboxRoutes, ...testSessionRoutes, ...schoolEventRoutes, ...testPrepRoutes, ...lineRoutes, ...lineRemindRoutes, ...lineInboxRoutes, ...lineRichMenuRoutes };
-const MCP_WRITES = new Set([...SERVICE_WRITES, ...PAYROLL_WRITES, ...INVITE_WRITES, 'mcp/line/students', 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/plans/edit', 'mcp/plans/send', 'mcp/bank/credits', 'mcp/billing/paid', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/clerk/notes/answer', 'mcp/inbox/list', 'mcp/inbox/upload', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save', 'mcp/schools/events/list', 'mcp/schools/events/save', 'mcp/tests/prep', 'mcp/line/messages/list', 'mcp/line/messages/draft', 'mcp/line/outbox/draft']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の実行記録も。本人が会話で呼んだとき）
+const ROUTES = { ...trialDeclineRoutes, ...lineStudentRoutes, ...lineQuotaRoutes, ...payRemindRoutes, ...serviceReadRoutes, ...siteInquiryRoutes, ...referralRoutes, ...ticketRoutes, ...siteStatsRoutes, ...termsPassRoutes, ...withdrawalRoutes, ...staffRegistrationRoutes, ...staffBankRoutes, ...staffRulesRoutes, ...employmentRoutes, ...workRoutes, ...agreementDocumentRoutes, ...contractRoutes, ...staffRoutes, ...familyRoutes, ...peopleRoutes, ...scheduleRoutes, ...recordRoutes, ...billingRoutes, ...gradesRoutes, ...fileRoutes, ...payrollRoutes, ...mcpPayrollRoutes, ...mcpBillingRoutes, ...mcpInviteRoutes, ...previewRoutes, ...homeRoutes, ...studentHubRoutes, ...profileRoutes, ...lessonPlanRoutes, ...monthlyRoutes, ...effectsAdminRoutes, ...termsRoutes, ...backupRoutes, ...conditionRoutes, ...billingDocRoutes, ...specialRoutes, ...docsSampleRoutes, ...trialRoutes, ...enrollmentRoutes, ...mcpWriteRoutes, ...tentativeCalendarRoutes, ...clerkRoutes, ...planUsageRoutes, ...bankCreditRoutes, ...inboxRoutes, ...testSessionRoutes, ...schoolEventRoutes, ...testPrepRoutes, ...lineRoutes, ...lineRemindRoutes, ...lineInboxRoutes, ...lineRichMenuRoutes };
+const MCP_WRITES = new Set([...SERVICE_WRITES, ...PAYROLL_WRITES, ...INVITE_WRITES, 'mcp/trials/decline', 'mcp/line/students', 'mcp/plans/draft', 'mcp/plans/consent', 'mcp/plans/edit', 'mcp/plans/send', 'mcp/bank/credits', 'mcp/billing/paid', 'mcp/clerk/notes/write', 'mcp/clerk/notes/list', 'mcp/clerk/notes/close', 'mcp/clerk/notes/answer', 'mcp/inbox/list', 'mcp/inbox/upload', 'mcp/inbox/read', 'mcp/inbox/file', 'mcp/files/list', 'mcp/files/read', 'mcp/files/rename', 'mcp/tests/sessions/list', 'mcp/tests/sessions/save', 'mcp/schools/events/list', 'mcp/schools/events/save', 'mcp/tests/prep', 'mcp/line/messages/list', 'mcp/line/messages/draft', 'mcp/line/outbox/draft']); // 書き込みの鍵で通す道（提出箱も。2026-11-27）（事務員の実行記録も。本人が会話で呼んだとき）
 const MAX_BODY = 200000;
 // 授業を作る・動かす・段階を変える道（調整中の写しをその場で直す。下の handleV2）
 const LESSON_WRITES = /^(schedule\/lessons\/|mcp\/lessons\/|mcp\/notices\/send$|family\/lessons\/|student\/lessons\/|schedule\/events\/|mcp\/events\/|family\/events\/|student\/events\/|tests\/sessions\/|mcp\/tests\/)/; // 生徒のテストも写す（tentative-calendar.mjs）
@@ -144,7 +145,7 @@ export async function handleV2(request, env, ctx, head = {}) {
     if (!who) return reply(401, { ok: false, error: { code: 'badKey', message: '鍵が正しくありません' } });
     c.serviceStaff = who; delete body.serviceKey; delete body.auth;
   } else if (body.serviceWriteKey !== undefined) {
-    // 書き込み用の鍵: mcp/ の道だけ（予定の保存・選んだ授業のお知らせ・日程の変更・体験生の登録と、その読み戻し）
+    // 書き込み用の鍵: mcp/ の道だけ（予定の保存・選んだ授業のお知らせ・日程の変更・入塾前の生徒の登録と、その読み戻し）
     if (!MCP_WRITES.has(route)) return reply(403, { ok: false, error: { code: 'service', message: 'この鍵で使えるのは MCP の書き込み用の操作だけです' } });
     const who = await serviceWriteActor(c, body.serviceWriteKey);
     if (!who) return reply(401, { ok: false, error: { code: 'badKey', message: '鍵が正しくありません' } });

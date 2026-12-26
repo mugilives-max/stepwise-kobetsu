@@ -1,9 +1,10 @@
-// 体験生（まだ入塾していない人）を予定表に臨時で登録する（2026-10-12 本人、手順書 #48）。
-// - 家族と生徒の行をそのまま使い、生徒に trial = 1 の印を付ける。メールを持たないので保護者ページの招待もお知らせも出ない。
-// - 体験生の授業は、作ると種類が「体験」になり、そのまま決定（仮予定のお知らせ・締め切りなし。Google カレンダーには入る）。
-// - 授業の種類「体験」は無料: 請求（plan-calc の studentBilling）にも取消料にも入れない。講師の給与には、ふつうの授業と同じく入る。
-// - 入塾は、生徒の画面の「入塾の案内を送る」→ 保護者の申込みで、そのまま trial = 0（2026-10-18。enrollment.mjs）。同じ生徒の行のまま、記録・成績・体験の授業も残る。
-//   admin/trials/enroll（印を外すだけ）は、書面などで手続きしたときのために残す。
+// 入塾前の生徒（入塾の手続きが済んでいない人）の登録と、書面などで手続きしたときの入塾（2026-10-12 本人、手順書 #48）。
+// - 生徒に trial = 1 の印を付ける。印の意味は「入塾前」。体験を受けたかどうかではない（2026-12-26 本人「そもそも体験生という区分がおかしいのかもね…体験を受けることが前提みたいになってる」。
+//   それまでは「体験生」と呼び、授業をすべて無料の「体験」にしていた）。列の名前は変えていない。
+// - 授業の種類は授業ごとに選ぶ。「体験」は無料（請求にも取消料にも入らない。講師の給与には入る）で、お知らせなしでそのまま確定できる。
+//   ほかの種類は下書き・調整中までで、確定は入塾のあと。受講計画も下書きまで（util.mjs の assertFirm・assertPlanReady）。
+// - 入塾は、生徒の画面の「入塾の案内を送る」→ 保護者の申込みで、そのまま trial = 0（enrollment.mjs）。同じ生徒の行のまま、記録・成績・授業も残る。
+//   admin/trials/enroll（印を外すだけ）は、書面などで手続きしたときのために残す。入塾しなかった人は「入塾見送り」（trial-decline.mjs）。
 import { fail, audit, newId, iso } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { validGrade, GRADE_HINT } from '../../assets/v2/grade-options.js';
@@ -17,7 +18,7 @@ const newLinkCode = () => btoa(String.fromCharCode(...crypto.getRandomValues(new
 const text = (v, max, name) => { const s = String(v ?? '').trim(); if (s.length > max) fail('tooLong', `${name}は${max}文字以内で入れてください`); return s; };
 
 export const trialRoutes = {
-  // 体験生を登録: 名字・名前（名前は空でもよい）・学年・学校・メモ。家族は「◯◯さん」で作る
+  // 入塾前の生徒を登録: 名字・名前（名前は空でもよい）・学年・学校・メモ。家族は「◯◯さん」で作る
   'admin/trials/create': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const familyName = text(b.familyName, 40, '名字'), givenName = text(b.givenName, 40, '名前');
@@ -28,7 +29,7 @@ export const trialRoutes = {
     const link = newLinkCode();
     await c.db.batch([
       c.db.prepare("insert into families (id, guardianName, email, phone, note, status, testOnly, createdAt, updatedAt) values (?, '', '', '', ?, 'invited', 0, ?, ?)")
-        .bind(fid, '体験の問い合わせ', now, now),
+        .bind(fid, '入塾前の登録', now, now),
       c.db.prepare("insert into students (id, familyId, familyName, givenName, grade, school, note, status, linkCode, trial, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?, ?, 'enrolled', ?, 1, ?, ?)")
         .bind(sid, fid, familyName, givenName, grade, school, note, link, now, now),
     ]);
@@ -40,7 +41,8 @@ export const trialRoutes = {
     await requireStaff(c, b, 'manager');
     const s = await c.db.prepare('select * from students where id = ?').bind(String(b.studentId || '')).first();
     if (!s) fail('notFound', '生徒が見つかりません', 404);
-    if (!s.trial) fail('notTrial', 'この生徒は体験生ではありません');
+    if (!s.trial) fail('notTrial', 'この生徒はもう入塾しています');
+    if (s.declinedOn) fail('declined', '入塾見送りになっています。先に「入塾前に戻す」を押してください', 409);
     const on = String(b.enrolledOn || todayJst(c.now));
     if (!validDate(on)) fail('badDate', '入塾日を確かめてください');
     await c.db.prepare('update students set trial = 0, enrolledOn = ?, updatedAt = ?, version = version + 1 where id = ?').bind(on, iso(c.now), s.id).run();

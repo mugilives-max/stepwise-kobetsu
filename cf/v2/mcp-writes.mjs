@@ -5,13 +5,13 @@
 //  2. mcp/lessons/get      … 保存した授業を ID で読み戻す（お知らせの履歴つき）
 //  3. mcp/lessons/fix      … 未送信の授業だけ直す（生徒の付け替えも可）。版（version）が合うときだけ
 //  4. mcp/notices/preview  … 選んだ授業 ID だけについて、生徒・宛先（伏せ字）・メールの数・状態の変わり方を見せ、確認値（confirm）を返す
-//  5. mcp/notices/send     … 確認値が今の状態と合うときだけ、選んだ授業だけを送る。体験生の授業はメールなしで決定（カレンダー）
+//  5. mcp/notices/send     … 確認値が今の状態と合うときだけ、選んだ授業だけを送る。入塾前の生徒の体験はメールなしで決定（カレンダー）
 //  6. mcp/lessons/reschedule … 日程の変更。未送信なら黙って直す。送ったあとの授業は、お知らせ・カレンダーをプレビューして確認値が合うときだけ
 //  6b. mcp/lessons/rescheduleMany … 同じ家族の授業の日時をまとめて変える。確定した授業のお知らせは家族に 1 通（動かした授業を全部並べる）。dryRun で届け先と本文
-//  7. mcp/trials/create    … 体験生の登録。専用リンク（生徒ページへの永続アクセス）は作らない（off. の鍵。管理画面で作り直すまで使えない）
+//  7. mcp/trials/create    … 入塾前の生徒の登録。専用リンク（生徒ページへの永続アクセス）は作らない（off. の鍵。管理画面で作り直すまで使えない）
 //  8. mcp/requests/get     … requestId の結果と、送ったメールの今の状態
 //  9. mcp/events/add      … 生徒のテスト・行事・授業ができない日を登録する（メール・カレンダーは 0）。同じ日の同じ予定があれば止める
-// 10. mcp/lessons/show    … 選んだ下書きを調整中にする（保護者・生徒のページに「調整中」で出る。メール・カレンダーは 0。体験生は除く）
+// 10. mcp/lessons/show    … 選んだ下書きを調整中にする（保護者・生徒のページに「調整中」で出る。メール・カレンダーは 0）
 // 11. mcp/lessons/unsend  … 選んだ調整中・確認待ちを下書きに戻す（保護者・生徒のページから消える。メール・カレンダーは 0）
 // 12. mcp/lessons/rest    … お休みにする。確定した授業はカレンダーから消す。前日23時を過ぎた確定の授業は取消料の判断が要るので管理画面で
 // 12b. mcp/lessons/void   … 登録の取り消し（実施済みも。請求・回数・カレンダーから外れる。メール・LINE は 0。取消料なし。dryRun の confirm が要る。戻すのは管理画面）
@@ -29,7 +29,7 @@
 // 入口は Worker の別の鍵（V2_SERVICE_WRITE_KEY。読み取りの V2_SERVICE_KEY とは別）で、mcp/ の道だけを通す（cf/v2/service.mjs）。
 // 対象は V2_SERVICE_WRITE_SCOPE が 'all' でなければ「テスト用の生徒」（testOnly か名字が【テスト】）だけ。
 // 請求・料金・契約・同意の代行・支払い・削除・汎用の管理 API の直通は無い。既定のお知らせはしない（送るのは notices/send だけ）。
-import { fail, audit, newId, iso, sha256Hex, selectIn, CONTRACTOR } from './util.mjs';
+import { isTrialKind, needKind, assertFirm, leftWord, fail, audit, newId, iso, sha256Hex, selectIn, CONTRACTOR } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { recordEffects } from './effects.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
@@ -112,10 +112,10 @@ async function judgeItem(c, item, accepted, today, dry) {
   let s;
   try { s = await studentWithFamily(c, item.studentId); } catch (e) { return { status: 'invalid', error: '生徒が見つかりません' }; }
   try { checkScope(c, s); } catch (e) { return { status: 'invalid', error: e.message }; }
-  if (s.status === 'left') return { status: 'invalid', error: '退会した生徒には登録できません' };
+  if (s.status === 'left') return { status: 'invalid', error: leftWord(s) + '生徒には登録できません' };
   if (item.staffId) try { await activeStaff(c, item.staffId); } catch (e) { return { status: 'invalid', error: e.message }; }
   let n;
-  try { n = lessonFields({ date: item.date, start: item.start, minutes: item.minutes, subject: item.subject, kind: s.trial ? '体験' : item.kind, deliveryMode: item.deliveryMode || s.deliveryMode || 'in_person', staffId: item.staffId || c.actor.id }); }
+  try { needKind(s, item.kind); n = lessonFields({ date: item.date, start: item.start, minutes: item.minutes, subject: item.subject, kind: item.kind, deliveryMode: item.deliveryMode || s.deliveryMode || 'in_person', staffId: item.staffId || c.actor.id }); }
   catch (e) { return { status: 'invalid', error: e.message }; }
   if (n.date < today) return { status: 'invalid', error: '過去の日付は登録できません（実施済みの授業は管理画面の「実施した授業を登録」）' };
   const cand = { ...n, studentId: s.id };
@@ -155,7 +155,8 @@ async function noticePlan(c, b) {
   for (const sid of Object.keys(students)) {
     const s = students[sid], mine = lessons.filter(l => l.studentId === sid);
     if (s.trial) {
-      for (const l of mine) targets.push({ lessonId: l.id, version: l.version, student: studentLabel(s), date: l.date, start: l.start, end: endOf(l.start, l.minutes), subject: l.subject, kind: l.kind, action: 'decideTrial', becomes: 'decided', effect: '体験の授業を決定にして Google カレンダーに入れる（メールなし）' });
+      assertFirm(s, mine);
+      for (const l of mine) targets.push({ lessonId: l.id, version: l.version, from: l.status, student: studentLabel(s), date: l.date, start: l.start, end: endOf(l.start, l.minutes), subject: l.subject, kind: l.kind, action: 'decideTrial', becomes: 'decided', effect: '体験の授業を決定にして Google カレンダーに入れる（メールなし）' });
       continue;
     }
     const bys = confirmByFor(mine.map(l => l.date), today, '');
@@ -285,9 +286,9 @@ export const mcpWriteRoutes = {
     if (l.status !== 'held') fail('notUnsent', '直せるのは未送信の授業だけです（送ったあとの変更は reschedule、生徒の付け替えは管理画面で）', 409);
     const before = await studentWithFamily(c, l.studentId); checkScope(c, before);
     const s = b.studentId ? await studentWithFamily(c, b.studentId) : before; checkScope(c, s);
-    if (s.status === 'left') fail('left', '退会した生徒には付け替えられません');
+    if (s.status === 'left') fail('left', leftWord(s) + '生徒には付け替えられません');
     if (b.staffId) await activeStaff(c, b.staffId);
-    const n = lessonFields({ ...b, kind: s.trial ? '体験' : (b.kind ?? (before.trial && !s.trial ? '通常' : l.kind)) }, l);
+    const n = lessonFields({ ...b, kind: b.kind ?? (before.trial && !s.trial && isTrialKind(l) ? '通常' : l.kind) }, l);
     if (n.date < todayJst(c.now)) fail('past', '過去の日付にはできません');
     await checkConflicts(c, [{ ...n, studentId: s.id }], { force: b.force === true, exceptId: l.id });
     const after = { studentId: s.id, date: n.date, start: n.start, minutes: n.minutes, subject: n.subject, kind: n.kind, deliveryMode: n.deliveryMode, staffId: n.staffId };
@@ -321,7 +322,7 @@ export const mcpWriteRoutes = {
     const now = iso(c.now), today = todayJst(c.now);
     // 状態を変える（版と未送信の両方が合うものだけ）。全部が合わなければ何も変えない
     const ups = plan.targets.map(t => t.action === 'decideTrial'
-      ? c.db.prepare("update lessons set status = 'decided', decidedAt = ?, decidedBy = ?, updatedAt = ?, version = version + 1 where id = ? and version = ? and status = 'held'").bind(now, 'staff:' + c.actor.id, now, t.lessonId, t.version)
+      ? c.db.prepare("update lessons set status = 'decided', decidedAt = ?, decidedBy = ?, updatedAt = ?, version = version + 1 where id = ? and version = ? and status in ('held', 'proposed')").bind(now, 'staff:' + c.actor.id, now, t.lessonId, t.version)
       : c.db.prepare("update lessons set status = 'proposed', confirmBy = ?, askedAt = ?, updatedAt = ?, version = version + 1 where id = ? and version = ? and status in ('held', 'proposed') and askedAt = ''").bind(t.confirmBy || '', now, now, t.lessonId, t.version));
     const res = await c.db.batch(ups);
     if (res.some(r => !r.meta || !r.meta.changes)) {
@@ -366,9 +367,9 @@ export const mcpWriteRoutes = {
     const done = l.status === 'done' && !l.invoiceId && !l.payrollId;
     if (!['held', 'proposed', 'decided'].includes(l.status) && !done) fail('badStatus', l.status === 'done' ? '請求・給与に入った実施済みの授業は直せません（管理画面で）' : 'この授業は日程を変えられません');
     const s = await studentWithFamily(c, l.studentId); checkScope(c, s);
-    if (s.trial && b.kind !== undefined && b.kind !== l.kind) fail('trial', '体験生の授業の種類は変えられません');
     if (b.staffId) await activeStaff(c, b.staffId);
     const n = lessonFields({ date: b.date, start: b.start, minutes: b.minutes, subject: b.subject, kind: b.kind, deliveryMode: b.deliveryMode, staffId: b.staffId }, l);
+    if (n.kind !== l.kind && ['decided', 'done'].includes(l.status)) assertFirm(s, [n]);
     const moved = n.date !== l.date || n.start !== l.start || n.minutes !== l.minutes;
     if (moved && l.status === 'decided' && c.now > freeDeadline(l.date)) fail('late', '前日23時を過ぎた決定の授業の変更は、取消料の判断が要るので管理画面でしてください', 409);
     if (done ? n.date > todayJst(c.now) : n.date < todayJst(c.now)) fail(done ? 'future' : 'past', done ? '実施済みの授業は今日までの日付にしてください' : '過去の日付にはできません');
@@ -455,22 +456,22 @@ export const mcpWriteRoutes = {
     await requireStaff(c, b, 'manager');
     const familyName = String(b.familyName || '').trim().slice(0, 40), givenName = String(b.givenName || '').trim().slice(0, 40);
     if (!familyName) fail('needName', '名字を入れてください');
-    if (c.serviceWrite && scopeOf(c) === 'test' && !/^【テスト】/.test(familyName)) fail('outOfScope', 'いまはテスト用（名字が【テスト】）の体験生だけ登録できます（V2_SERVICE_WRITE_SCOPE）', 403);
+    if (c.serviceWrite && scopeOf(c) === 'test' && !/^【テスト】/.test(familyName)) fail('outOfScope', 'いまはテスト用（名字が【テスト】）の生徒だけ登録できます（V2_SERVICE_WRITE_SCOPE）', 403);
     const grade = String(b.grade || '').trim().slice(0, 20), note = String(b.note || '').trim().slice(0, 1000);
     if (!validGrade(grade)) fail('badGrade', GRADE_HINT);
-    // 同じ名前の体験生がもういれば知らせる（二重登録を避ける。登録はしない）
+    // 同じ名前の入塾前の生徒がもういれば知らせる（二重登録を避ける。登録はしない）
     const same = (await c.db.prepare("select id, familyName, givenName, grade from students where trial = 1 and familyName = ? and givenName = ? and status <> 'left'").bind(familyName, givenName).all()).results;
     const preview = { familyName, givenName, grade, family: familyName + 'さん（メールなし・保護者ページなし・お知らせは届かない）', studentPage: '専用リンクは作らない（生徒ページは管理画面の「専用リンクを作り直す」で使えるようになる）', sameNameTrials: same.map(x => ({ id: x.id, grade: x.grade })) };
     if (b.dryRun === true) return { dryRun: true, ...preview };
     const req = await beginRequest(c, b.requestId, 'trialCreate', { familyName, givenName, grade, note });
     if (req.status === 'done') return { ...parse(req.result), repeated: true };
-    if (same.length && b.allowSameName !== true) { await finishRequest(c, b.requestId, 'failed', { error: 'sameName' }); fail('sameName', '同じ名前の体験生がもういます（登録していません）。別の人なら allowSameName を付けて、新しい requestId で', 409, { students: preview.sameNameTrials }); }
+    if (same.length && b.allowSameName !== true) { await finishRequest(c, b.requestId, 'failed', { error: 'sameName' }); fail('sameName', '同じ名前の入塾前の生徒がもういます（登録していません）。別の人なら allowSameName を付けて、新しい requestId で', 409, { students: preview.sameNameTrials }); }
     const now = iso(c.now), fid = newId('fa'), sid = newId('su');
     // 専用リンクの鍵は「使えない鍵」（off.）。生徒ページは開けない。管理画面の「専用リンクを作り直す」で使える鍵になる
     const off = 'off.' + sha256Hex(sid + ':' + now + ':' + Math.random()).slice(0, 32);
     const test = c.serviceWrite && scopeOf(c) === 'test' ? 1 : 0;
     await c.db.batch([
-      c.db.prepare("insert into families (id, guardianName, email, phone, note, status, testOnly, createdAt, updatedAt) values (?, '', '', '', ?, 'invited', ?, ?, ?)").bind(fid, '体験の問い合わせ（MCP で登録）', test, now, now),
+      c.db.prepare("insert into families (id, guardianName, email, phone, note, status, testOnly, createdAt, updatedAt) values (?, '', '', '', ?, 'invited', ?, ?, ?)").bind(fid, '入塾前の登録（MCP で登録）', test, now, now),
       c.db.prepare("insert into students (id, familyId, familyName, givenName, grade, note, status, linkCode, trial, testOnly, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?, 'enrolled', ?, 1, ?, ?, ?)").bind(sid, fid, familyName, givenName, grade, note, off, test, now, now),
     ]);
     const result = { requestId: b.requestId, studentId: sid, familyId: fid, student: { id: sid, name: fullName({ familyName, givenName }), grade, trial: true }, studentPage: 'none' };
@@ -503,11 +504,10 @@ export const mcpWriteRoutes = {
 
   // 下書き → 調整中（2026-11-01 本人「いまある下書きの授業予定は調整中として表示しておいて」。AI が「MCP からは調整中にできない」と答えたため）。
   // 管理画面の「調整中にする」と同じ（schedule/lessons/show）。保護者・生徒のページに出るが、メール・カレンダー・締め切りは 0。
-  // 体験生の授業には調整中がない（見せると確定になる）ので断り、send_lesson_notice に回す
+  // 入塾前の生徒の授業も調整中にできる（2026-12-26 本人。確定は、体験のほかは入塾の手続きのあと）
   'mcp/lessons/show': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
-    if (s.trial) fail('trial', '体験生の授業には調整中がありません。確定にするなら preview_lesson_notice → send_lesson_notice で（何も変えていません）', 409);
     const lessonIds = Array.isArray(b.lessonIds) ? [...new Set(b.lessonIds.map(String))].sort() : [];
     const pick = () => pickedLessons(c, { studentId: s.id, lessonIds }, ['draft']); // 1 つでも下書きでない・ほかの生徒・過去なら何もしない
     if (b.dryRun === true) { const { rows } = await pick(); return { dryRun: true, student: studentLabel(s), lessons: rows.map(l => ({ id: l.id, date: l.date, start: l.start, end: endOf(l.start, l.minutes), subject: l.subject, kind: l.kind })), to: '調整中（保護者・生徒のページに出る）', mails: 0, calendar: 0 }; }
@@ -674,6 +674,7 @@ export const mcpWriteRoutes = {
       return !l ? { lessonId: id, problem: 'notFound' } : l.studentId !== s.id ? { lessonId: id, problem: 'otherStudent' } : !['held', 'proposed'].includes(l.status) ? { lessonId: id, problem: 'badStage', stage: stageOf(l) } : null;
     }).filter(Boolean);
     if (problems.length) fail('badTargets', '確定できない授業が入っています（下書き・調整中・確認待ちの、選んだ生徒の授業だけ。何も変えていません）', 409, { problems });
+    assertFirm(s, rows);
     const agreement = String(b.agreement || '').trim().slice(0, 200) || 'LINE・対面などで合意（塾が登録）';
     const extras = s.trial ? {} : await extrasFor(c.db, s.id, rows);
     await assertFirmPairs(c, rows); // 確定する前に、同じ講師の 3 人同時をなくす（調整中のあいだは重ねておける）
