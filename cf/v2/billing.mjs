@@ -9,7 +9,7 @@ import { invoiceDueText, normalDueDate } from '../../assets/v2/invoice-due.js';
 import { consentEvidence, evidenceView, consentLine, copyMail } from './consent-evidence.mjs';
 import { planDocument } from './agreement-documents.mjs';
 import { putGenerated } from './files.mjs';
-import { fail, newId, iso, audit, CONTRACTOR } from './util.mjs';
+import { assertPlanReady, fail, newId, iso, audit, CONTRACTOR } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { requireFamily } from './family.mjs';
 import { isLive } from './accounts.mjs';
@@ -331,8 +331,21 @@ async function noticeFamilyDecide(c, xs) {
   for (const x of xs.filter(x => x.count > 0)) { const k = x.l.studentId + '|' + x.l.startDate + '|' + x.l.endDate; (groups.get(k) || groups.set(k, []).get(k)).push(x.l.id); }
   for (const ids of groups.values()) { if (ids.length === 1) await sendPlanCopy(c, ids[0]); else await sendPlanCopyGroup(c, ids); }
 }
+// 送る前の確かめ: 入塾前の生徒の下書きは送れない。入塾前に作った下書き（受講条件書と結びついていない）は、合意済みの条件と結び直し、授業料が条件を超えていれば止める
+async function readyDrafts(c, drafts) {
+  const fixes = [], seen = new Map();
+  for (const l of drafts) { if (!seen.has(l.studentId)) seen.set(l.studentId, await getStudent(c, l.studentId)); assertPlanReady(seen.get(l.studentId)); }
+  for (const l of drafts.filter(l => !l.conditionId)) {
+    const k = await c.db.prepare("select * from conditions where studentId = ? and status = 'agreed' and fromMonth <= ? order by fromMonth desc, no desc limit 1").bind(l.studentId, l.startDate.slice(0, 7)).first();
+    if (!k) continue;
+    if (!l.specialId && Number(l.fee) > Math.floor(k.fee * l.minutes / k.minutes)) fail('needSpecial', `${l.subject}の下書きの授業料が、合意済みの個別受講条件書より高くなっています。下書きを開いて直してから送ってください`, 409);
+    fixes.push({ id: l.id, conditionId: k.id });
+  }
+  return fixes;
+}
 // LINE・電話・対面での承諾の記録。確かめる（checkConsent）と書く（saveConsent）を分ける（複数の行は、全部確かめてから書く）
 export async function checkConsent(c, me, l, b) {
+  assertPlanReady(await getStudent(c, l.studentId));
   if (l.status === 'approved') fail('already', 'もう承認されています', 409);
   const consentDate = String(b.consentedAt || b.consentDate || '').slice(0, 10), via = String(b.via || '').trim(), note = String(b.note || '').trim();
   if (!validDate(consentDate) || consentDate > todayJst(c.now)) fail('badDate', '承諾をもらった日（今日まで）を入れてください');
@@ -448,7 +461,8 @@ export const billingRoutes = {
     const pick = Array.isArray(b.ids) ? new Set(b.ids.map(String)) : null;
     const drafts = (await c.db.prepare(`select * from planLines where status = 'draft' and studentId in (${ids.map(() => '?').join(', ')}) order by startDate`).bind(...ids).all()).results.filter(l => !pick || pick.has(l.id));
     if (!drafts.length) fail('nothing', 'お知らせする下書きがありません');
-    const now = iso(c.now);
+    const now = iso(c.now), fixes = await readyDrafts(c, drafts);
+    if (fixes.length) await c.db.batch(fixes.map(x => c.db.prepare("update planLines set conditionId = ? where id = ? and status = 'draft'").bind(x.conditionId, x.id)));
     await c.db.batch(drafts.map(l => c.db.prepare("update planLines set status = 'proposed', proposedAt = ?, updatedAt = ?, version = version + 1 where id = ? and status = 'draft'").bind(now, now, l.id)));
     const names = Object.fromEntries((await c.db.prepare(`select * from students where id in (${ids.map(() => '?').join(', ')})`).bind(...ids).all()).results.map(s => [s.id, fullName(s)]));
     const sentLines=drafts.map(l=>({...l,version:l.version+1}));
@@ -468,6 +482,7 @@ export const billingRoutes = {
     const line = await lineRecipients(c, familyId);
     const via = line.length ? lineLabel(line) : fam && fam.email ? 'メール（' + fam.email + '）' : '';
     if (!drafts.length) return { via, subject: '', text: '' };
+    await readyDrafts(c, drafts);
     const names = Object.fromEntries((await c.db.prepare(`select * from students where id in (${ids.map(() => '?').join(', ')})`).bind(...ids).all()).results.map(s => [s.id, fullName(s)]));
     const lines = drafts.map(l => ({ ...l, version: l.version + 1 }));
     return { via, subject: planSubject(lines), text: planNoticeText(lines, names) };

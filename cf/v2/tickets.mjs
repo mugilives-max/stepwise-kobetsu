@@ -52,7 +52,7 @@ export const ticketRoutes = {
   'admin/tickets/grant': async (c, b) => {
     const me = await requireStaff(c, b, 'manager');
     const s = await c.db.prepare('select * from students where id = ?').bind(String(b.studentId || '')).first(); if (!s) fail('notFound', '生徒が見つかりません', 404);
-    if (s.trial) fail('trial', '体験生にはチケットを渡せません（体験の授業は無料です）');
+    if (s.trial) fail('trial', '入塾前の生徒にはチケットを渡せません（入塾の手続きのあとに）');
     const title = String(b.title || '').trim().slice(0, 40); if (!title) fail('badTitle', 'チケットの名前を入れてください');
     const subjects = [...new Set((Array.isArray(b.subjects) ? b.subjects : String(b.subjects || '').split(/[、,・\s]+/)).map(x => String(x).trim()).filter(Boolean))];
     if (subjects.length > 12 || subjects.some(x => x.length > 30)) fail('badSubjects', '教科を確かめてください');

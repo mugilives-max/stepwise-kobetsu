@@ -68,7 +68,14 @@ export async function selectIn(db, sql, ids, { before = [], after = [], size = 8
 }
 
 // 監査の記録。お金・権限・ログインに関わる操作は必ず残す
-// 在籍の記号 'left' の読み方。体験だけで入塾しなかった生徒は「退会」と呼ばない（2026-12-26 本人。trial-decline.mjs）
+// 在籍の記号 'left' の読み方。入塾しなかった生徒は「退会」と呼ばない（2026-12-26 本人。trial-decline.mjs）
+// 入塾前の生徒（students.trial = 1。入塾の手続きが済んでいない人。体験を受けたかどうかとは別。2026-12-26 本人「そもそも体験生という区分がおかしいのかもね」）
+// - 授業の種類は授業ごとに選ぶ。「体験」は無料・知らせなしでそのまま確定できる。ほかの種類は下書き・調整中までで、確定は入塾の手続きのあと
+// - 受講計画は下書きまで。保護者に送る・承諾を記録するのは入塾の手続きのあと
+export const isTrialKind = l => String((l && l.kind) || '') === '体験';
+export const needKind = (s, kind) => { if (s.trial && !String(kind || '').trim()) fail('needKind', '入塾前の生徒の授業は、種類を選んでください（無料の体験なら「体験」、ほかは「通常」など）'); };
+export const assertFirm = (s, lessons) => { if (s.trial && lessons.some(l => !isTrialKind(l))) fail('notEnrolled', '入塾の手続きが終わっていないので、体験のほかの授業は確定・承認のお願いができません。入塾の手続きが済むまでは、下書きか調整中にしておいてください', 409); };
+export const assertPlanReady = s => { if (s.trial) fail('notEnrolled', [s.familyName, s.givenName].filter(Boolean).join(' ') + 'さんは入塾の手続きが終わっていないので、受講計画は下書きまでです。送る・承諾を記録するのは、入塾の手続きのあとにしてください', 409); };
 export const leftWord = s => s.declinedOn ? '入塾を見送った' : '退会した';
 
 export async function audit(c, action, target = '', detail = {}) {

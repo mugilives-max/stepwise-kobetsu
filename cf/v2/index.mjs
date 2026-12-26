@@ -145,7 +145,7 @@ export async function handleV2(request, env, ctx, head = {}) {
     if (!who) return reply(401, { ok: false, error: { code: 'badKey', message: '鍵が正しくありません' } });
     c.serviceStaff = who; delete body.serviceKey; delete body.auth;
   } else if (body.serviceWriteKey !== undefined) {
-    // 書き込み用の鍵: mcp/ の道だけ（予定の保存・選んだ授業のお知らせ・日程の変更・体験生の登録と、その読み戻し）
+    // 書き込み用の鍵: mcp/ の道だけ（予定の保存・選んだ授業のお知らせ・日程の変更・入塾前の生徒の登録と、その読み戻し）
     if (!MCP_WRITES.has(route)) return reply(403, { ok: false, error: { code: 'service', message: 'この鍵で使えるのは MCP の書き込み用の操作だけです' } });
     const who = await serviceWriteActor(c, body.serviceWriteKey);
     if (!who) return reply(401, { ok: false, error: { code: 'badKey', message: '鍵が正しくありません' } });

@@ -9,7 +9,7 @@ import { gradeOptions } from '/assets/v2/grade-options.js?v=20261114-newformat';
 import { subjectFields, readSubjects } from '/assets/v2/subject-options.js?v=20261026-subjects';
 import { qrSvg } from '/assets/v2/qr.js?v=20261218-invite';
 import { renewalBox } from '/staff/families.js?v=20261226-decline';
-import { schedulePage } from '/staff/schedule.js?v=20261221-paren'; // app.js と同じ URL（同じ部品の状態を使う）
+import { schedulePage } from '/staff/schedule.js?v=20261226-decline'; // app.js と同じ URL（同じ部品の状態を使う）
 
 let list = null, query = '', hub = null, hubFor = '', noteEdit = false;
 let profEdit = false, goalEdit = '', mrEdit = ''; // 生徒のことの文章を書いている・志望校の行（id か 'new'）・面談の記録の行（記録 id・'m:'+面談 id・'new'）
@@ -29,9 +29,9 @@ const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const SEARCH = '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>';
 const AV = ['#2f6fde', '#2e9b5f', '#7b4fd6', '#d0533c', '#138a8a', '#c98a00', '#5b6672'];
 const avColor = t => AV[[...String(t)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % AV.length];
-const leftLabel = s => s.declinedOn ? '入塾見送り' : '退会'; // 体験だけで入塾しなかった生徒は退会と分ける（2026-12-26 本人）
+const leftLabel = s => s.declinedOn ? '入塾見送り' : '退会'; // 入塾しなかった生徒は退会と分ける（2026-12-26 本人）
 const initial = name => (String(name).replace(/^[【\[（(「『\s]+/, '') || '?').slice(0, 1); // 【テスト】などの括弧は飛ばす
-// 「＋ 生徒を追加」1つで、体験生の登録と家族の登録（2026-10-27 本人「上部のプラスボタンと、＋体験生を登録っていうのは役割がかぶっているので、まとめるべき」）
+// 「＋ 生徒を追加」1つで、入塾前の生徒の登録と家族の登録（2026-10-27 本人「上部のプラスボタンと、＋体験生を登録っていうのは役割がかぶっているので、まとめるべき」）
 let addOpen = '';
 export const studentsBar = () => list && list.families ? { title: '生徒', sub: `${list.families.reduce((n, f) => n + f.students.filter(s => s.status !== 'left').length, 0)}人`, right: '' } : null; // 追加はヘッダーではなく一覧の上（2026-10-27 本人「これはヘッダーに存在するべきではない」）
 export function studentsPage(ctx) {
@@ -47,7 +47,7 @@ export function studentsPage(ctx) {
   const found = list.families.flatMap(f => f.students.filter(match)), shown = found.filter(s => !s.declinedOn), declined = found.filter(s => s.declinedOn);
   const rows = items => '<div class="group stu-list">' + items.map(s => {
     const sub = [esc(s.grade || ''), s.status === 'paused' ? '休会' : s.status === 'left' ? leftLabel(s) : '', s.testOnly ? 'テスト' : ''].filter(Boolean).join('・');
-    const tags = (s.trial && !s.declinedOn ? (s.offered ? '<span class="tag warn">入塾の申込み待ち</span>' : '<span class="tag warn">体験</span>') : '')
+    const tags = (s.trial && !s.declinedOn ? (s.offered ? '<span class="tag warn">入塾の申込み待ち</span>' : '<span class="tag warn">入塾前</span>') : '')
       + (s.leaveOn ? `<span class="tag warn">退塾予定 ${md(s.leaveOn)}</span>` : !s.next && !['paused', 'left'].includes(s.status) ? '<span class="tag gray">授業の予定なし</span>' : '');
     const badges = s.requests ? `<span class="pill red" title="連絡">${svg('mail')}${s.requests}</span>` : '';
     return `<a class="srow${s.status === 'left' ? ' left' : ''}" href="#student=${encodeURIComponent(s.id)}"><span class="av" style="background:${avColor(s.name)}" aria-hidden="true">${esc(initial(s.name))}</span>
@@ -57,9 +57,9 @@ export function studentsPage(ctx) {
   if (declined.length) h += `<details style="margin-top:14px"${q ? ' open' : ''}><summary class="small muted">入塾見送り（${declined.length}人）</summary>${rows(declined)}</details>`;
   const any = found.length > 0;
   if (!any) h += '<p class="muted small" style="margin-top:14px">見つかりませんでした。</p>';
-  if (addOpen === 'menu') h += sheet(esc, '生徒を追加', `<div class="group">${rowButton(esc, 'stu-add-invite', {}, '入塾に招待（QR・リンク）', '')}${rowButton(esc, 'stu-add-trial', {}, '体験生を登録', '')}${rowButton(esc, 'stu-add-family', {}, '契約者を登録', '')}</div>`, 'stu-add-close');
+  if (addOpen === 'menu') h += sheet(esc, '生徒を追加', `<div class="group">${rowButton(esc, 'stu-add-invite', {}, '入塾に招待（QR・リンク）', '')}${rowButton(esc, 'stu-add-trial', {}, '入塾前の生徒を登録', '')}${rowButton(esc, 'stu-add-family', {}, '契約者を登録', '')}</div>`, 'stu-add-close');
   if (addOpen === 'invite') h += sheet(esc, '入塾に招待', inviteForm(ctx), 'stu-add-close');
-  if (addOpen === 'trial') h += sheet(esc, '体験生を登録', `<form class="stack" data-form="trial-create">
+  if (addOpen === 'trial') h += sheet(esc, '入塾前の生徒を登録', `<form class="stack" data-form="trial-create">
     <div class="row"><label style="flex:1">名字<input name="familyName" maxlength="40" required placeholder="田中"></label><label style="flex:1">名前<input name="givenName" maxlength="40" placeholder="花子"></label><label style="flex:1">学年<select name="grade">${gradeOptions(esc, '')}</select></label></div>
     <label>学校<input name="school" maxlength="60" placeholder="〇〇中学校"></label>
     <label>紹介元<select name="referrerFamilyId"><option value="">なし</option>${(list.families || []).filter(f => f.id && f.students.some(s => !s.trial && s.status !== 'left')).map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select></label>
@@ -77,7 +77,7 @@ const refOf = (ctx, familyId) => {
 const mdShort = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
 function trialMark(ctx, x) {
   const r = x.basic && refOf(ctx, x.basic.familyId), t = r && r.trials.find(t => t.studentId === x.student.id);
-  if (!t) return '';
+  if (!t || (!t.count && !t.why)) return ''; // 体験を受けていない人には回数を出さない（体験は前提ではない。2026-12-26）
   const over = t.count > t.limit, late = t.until && x.today && String(x.today).slice(0, 10) > t.until && t.count < t.limit;
   return `　<span class="tag ${over || late ? 'warn' : 'gray'}">体験 ${t.count} / ${t.limit}${t.until ? '・' + mdShort(t.until) + ' まで' : ''}</span>${t.why === 'referral' ? ' <span class="small muted">紹介</span>' : t.why === 'sibling' ? ' <span class="small muted">きょうだい</span>' : ''}`;
 }
@@ -344,7 +344,7 @@ function basic(ctx, x) {
   const row = (k, v) => v ? `<tr><th scope="row"><span>${k}</span></th><td>${esc(v)}</td></tr>` : ''; // 項目名は span で 1 行のまま（スマホで 1 文字ずつ折れないように）
   // 生徒の専用リンク（生徒の情報のいちばん下。2026-10-28 本人）。作り直すと前のリンクはすぐ使えなくなる
   const linkRow = `<tr><th scope="row"><span>専用リンク</span></th><td><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="flex:1 1 220px;min-width:0;overflow-wrap:anywhere">${b.studentLink ? esc(b.studentLink) : 'まだありません'}</span>${b.studentLink ? `<button class="small-btn" data-action="pv-open" data-kind="student" data-id="${esc(s.id)}">↗ プレビュー</button><button class="small-btn" data-action="copy" data-text="${esc(b.studentLink)}">コピー</button>` : ''}<button class="small-btn" data-action="hub-newlink" data-id="${esc(s.id)}" data-version="${b.studentVersion}" data-has="${b.studentLink ? 1 : ''}"${ctx.dis()}>${b.studentLink ? '作り直す' : '作る'}</button></div></td></tr>`;
-  const trialBox = s.trial && !s.declinedOn ? `<div class="notice" style="margin-top:12px"><strong>体験生</strong>（授業は無料）${trialMark(ctx, x)}・<a href="#student=${encodeURIComponent(s.id)}/summary">入塾の手続き</a>
+  const trialBox = s.trial && !s.declinedOn ? `<div class="notice" style="margin-top:12px"><strong>入塾前</strong>${trialMark(ctx, x)}・<a href="#student=${encodeURIComponent(s.id)}/summary">入塾の手続き</a>
     <details style="margin-top:8px"><summary class="small">保護者ページを使わずに入塾にする</summary><div class="row" style="margin-top:8px"><button data-action="trial-enroll" data-id="${esc(s.id)}"${ctx.dis()}>入塾にする</button></div><p class="small muted" style="margin:6px 0 0">共通規約・個別受講条件書の同意は、契約者の画面で別に記録してください。</p></details></div>` : '';
   // 契約者（保護者）の表。家族の名前の行は出さない（2026-10-29 本人「「家族」という行は要らなくて、契約者（保護者）ですね」）。
   // 生徒ページ・保護者ページのプレビューは、それぞれ専用リンク・保護者ページの行から（2026-11-03 本人「『その人の目で見る』をなくして…↗プレビュー」）
@@ -358,15 +358,15 @@ function basic(ctx, x) {
 }
 
 // ---------- 入塾の手続き（2026-10-18 本人決定。cf/v2/enrollment.mjs） ----------
-// 体験 → 入塾の案内（代表）→ 保護者の申込み（規約・個別受講条件書の同意つき）→ 入塾（自動）。概要の先頭に、今すること 1 つだけを出す
-const ESTEPS = ['体験', '入塾の案内', '保護者の申込み', '入塾'];
+// 入塾の案内（代表）→ 保護者の申込み（規約・個別受講条件書の同意つき）→ 入塾（自動）。概要の先頭に、今すること 1 つだけを出す
+const ESTEPS = ['入塾の案内', '保護者の申込み', '入塾'];
 let lastInvite = null; // 送った直後だけ出す招待のリンク（保存していないので、あとからは出せない）
 let offerDraft = null; // 入塾の案内の書きかけ（「送りますか？」でキャンセルしたとき・送れなかったときに、入れた内容を残す）
 const jaMonth = m => m ? Number(m.slice(0, 4)) + '年' + Number(m.slice(5, 7)) + '月' : '';
 const jaAt = t => t ? Number(t.slice(5, 7)) + '月' + Number(t.slice(8, 10)) + '日' : '';
 const MODE = { in_person: '教室', online: 'オンライン', both: '教室とオンライン' };
 function enrollSteps(i) {
-  return '<ol class="steps s4" aria-label="入塾の手続きの進み具合">' + ESTEPS.map((t, k) => `<li class="${k < i ? 'done' : k === i ? 'now' : ''}"${k === i ? ' aria-current="step"' : ''}><span class="n">${k < i ? '✓' : k + 1}</span><span class="t">${t}</span></li>`).join('') + '</ol>';
+  return '<ol class="steps s3" aria-label="入塾の手続きの進み具合">' + ESTEPS.map((t, k) => `<li class="${k < i ? 'done' : k === i ? 'now' : ''}"${k === i ? ' aria-current="step"' : ''}><span class="n">${k < i ? '✓' : k + 1}</span><span class="t">${t}</span></li>`).join('') + '</ol>';
 }
 // 人数。個別受講条件書にこのまま載る（2026-12-18。1対1 で続ける家庭のため）
 const GROUP = { two: '講師1名につき生徒最大2名', one: '講師1名につき生徒1名（1対1）' };
@@ -427,8 +427,8 @@ function enrollCard(ctx, x) {
     return `<div class="notice ok" style="margin-top:12px">${esc(jaAt(o.appliedAt))}に入塾しました　<a href="#student=${encodeURIComponent(s.id)}/basic">お申込みの内容</a></div>`;
   }
   if (!s.trial) return '';
-  if (s.declinedOn) return `<section class="reg-card"><div class="reg-card-head"><h2>入塾見送り</h2></div><dl class="info-table">${row('見送った日', jaAt(s.declinedOn))}${s.declineReason ? row('理由', s.declineReason) : ''}</dl><p style="margin:12px 0 0"><button class="small-btn" data-action="trial-undecline" data-id="${esc(s.id)}" data-name="${esc(s.name)}"${ctx.dis()}>体験に戻す</button></p></section>`;
-  if (!o) return `<section class="reg-card"><div class="reg-card-head"><h2>入塾の手続き</h2></div>${enrollSteps(1)}${offerForm(ctx, x, false)}${declineForm(ctx, s)}</section>`;
+  if (s.declinedOn) return `<section class="reg-card"><div class="reg-card-head"><h2>入塾見送り</h2></div><dl class="info-table">${row('見送った日', jaAt(s.declinedOn))}${s.declineReason ? row('理由', s.declineReason) : ''}</dl><p style="margin:12px 0 0"><button class="small-btn" data-action="trial-undecline" data-id="${esc(s.id)}" data-name="${esc(s.name)}"${ctx.dis()}>入塾前に戻す</button></p></section>`;
+  if (!o) return `<section class="reg-card"><div class="reg-card-head"><h2>入塾の手続き</h2></div>${enrollSteps(0)}${offerForm(ctx, x, false)}${declineForm(ctx, s)}</section>`;
   const act = (k, v, btn) => `<div><dt>${k}</dt><dd class="act"><span>${v}</span>${btn}</dd></div>`;
   const copy = lastInvite && lastInvite.id === o.id && lastInvite.url ? act('招待のリンク', '7日間有効', `<button class="small-btn" data-action="copy" data-text="${esc(lastInvite.url)}">コピー</button>`) : '';
   // その場で読んでもらう QR（2026-12-18）。リンクは保存していないので、画面を開き直したら作り直す
@@ -444,7 +444,7 @@ function enrollCard(ctx, x) {
     : `<div><dt>送る予約</dt><dd>${k ? `<p class="notice error" style="margin:0 0 8px">${esc(k.when)} の予約は送っていません：${esc(k.reason)}</p>` : ''}<details${k ? ' open' : ''}><summary class="small">日時を決めて送る</summary>${bookForm}</details></dd></div>`;
   // 2026-10-26 本人「案内した日のような重要な情報は端っこではなく整理して」「同じ見た目のボタンが 3 個並ぶと混乱する」:
   // ボタンはそれぞれ関係する行の中に。めったに使わず取り消せない「案内を取り消す」はいちばん下に離して
-  return `<section class="reg-card"><div class="reg-card-head"><h2>保護者の申込みを待っています</h2></div>${enrollSteps(2)}${qr}
+  return `<section class="reg-card"><div class="reg-card-head"><h2>保護者の申込みを待っています</h2></div>${enrollSteps(1)}${qr}
     ${mailBox}<dl class="info-table">${row('案内した日', jaAt(o.offeredAt))}${e.email ? act('招待のメール', e.mailedAt || e.familyActive ? `${esc(jaAt(e.mailedAt || o.offeredAt))}に送りました` : 'まだ送っていません', `<button class="small-btn" data-action="enroll-resend" data-id="${esc(o.id)}" data-email="${esc(e.email)}" data-again="${e.mailedAt || e.familyActive ? '1' : ''}"${ctx.dis()}>${e.mailedAt || e.familyActive ? 'もう一度送る' : '招待を送る'}</button>`) + bookRow : ''}${copy}${e.familyActive || invite ? '' : act('QR・リンク', '作り直すと、前のものは使えなくなります', `<button class="small-btn" data-action="enroll-link" data-id="${esc(o.id)}"${ctx.dis()}>作り直す</button>`)}</dl>${cond ? condTable(cond) : ''}
     <details style="margin-top:12px"><summary class="small">条件を変えて案内し直す</summary>${offerForm(ctx, x, true)}</details>
     <p class="danger-line"><button class="text-btn danger" data-action="enroll-withdraw" data-id="${esc(o.id)}"${ctx.dis()}>案内を取り消す</button></p>${declineForm(ctx, s)}</section>`;
@@ -558,7 +558,7 @@ async function leaveClick(ctx, a, b) {
   return true;
 }
 
-// ---------- 体験生 ----------
+// ---------- 入塾前の生徒 ----------
 export async function studentsSubmit(ctx, kind, el) {
   if (kind === 'st-line') {
     const consent = String(new FormData(el).get('consent') || '').trim(), r = await ctx.call('admin/line/student/code', { studentId: el.dataset.id, consent });
@@ -613,7 +613,7 @@ export async function studentsSubmit(ctx, kind, el) {
     return true;
   }
   if (kind === 'trial-decline') {
-    if (!confirm(`${el.dataset.name}さんを入塾見送りにしますか？\n\n生徒の一覧と人数から外れ、入塾の案内と渡した QR・リンクは使えなくなります。連絡先と記録は残り、あとで体験に戻せます。\n保護者には何も送りません。`)) return true;
+    if (!confirm(`${el.dataset.name}さんを入塾見送りにしますか？\n\n生徒の一覧と人数から外れ、入塾の案内と渡した QR・リンクは使えなくなります。連絡先と記録は残り、あとで入塾前に戻せます。\n保護者には何も送りません。`)) return true;
     const r = await ctx.call('admin/trials/decline', { studentId: el.dataset.id, reason: String(new FormData(el).get('reason') || '') });
     if (r.ok) { lastInvite = null; list = null; hub = null; hubFor = ''; ctx.say('入塾見送りにしました。保護者には何も送っていません', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
     return true;
@@ -655,7 +655,7 @@ export async function studentsSubmit(ctx, kind, el) {
   const r = await ctx.call('admin/trials/create', { familyName: v.familyName, givenName: v.givenName, grade: v.grade, school: v.school, note: v.note });
   // 紹介元を選んでいたら、そのまま結ぶ（体験が 4 回・初回から 6 週間になる）
   const linked = r.ok && v.referrerFamilyId ? await ctx.call('admin/referrals/set', { familyId: r.familyId, referrerFamilyId: v.referrerFamilyId }) : null;
-  if (r.ok) { list = null; refInfo = null; addOpen = ''; ctx.say(`${v.familyName}${v.givenName ? ' ' + v.givenName : ''}さんを体験生で登録しました${linked ? (linked.ok ? '（紹介：体験 4回）' : '。紹介元は結べませんでした：' + linked.error.message) : ''}`, linked && !linked.ok ? 'error' : 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+  if (r.ok) { list = null; refInfo = null; addOpen = ''; ctx.say(`${v.familyName}${v.givenName ? ' ' + v.givenName : ''}さんを登録しました（入塾前）${linked ? (linked.ok ? '（紹介：体験 4回）' : '。紹介元は結べませんでした：' + linked.error.message) : ''}`, linked && !linked.ok ? 'error' : 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
   return true;
 }
 export async function studentsClick(ctx, a, b) {
@@ -731,9 +731,9 @@ export async function studentsClick(ctx, a, b) {
   }
   if (a === 'enroll-link') { await enrollDone(ctx, await ctx.call('admin/enrollment/resend', { offerId: b.dataset.id, link: true }), 'QR・リンクを作り直しました'); return true; } // メールは出ない
   if (a === 'trial-undecline') {
-    if (!confirm(`${b.dataset.name}さんを体験生に戻しますか？\n前の入塾の案内は戻りません。入塾するときは、案内を作り直してください。`)) return true;
+    if (!confirm(`${b.dataset.name}さんを入塾前に戻しますか？\n前の入塾の案内は戻りません。入塾するときは、案内を作り直してください。`)) return true;
     const r = await ctx.call('admin/trials/undecline', { studentId: b.dataset.id });
-    if (r.ok) { list = null; hub = null; hubFor = ''; ctx.say('体験生に戻しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    if (r.ok) { list = null; hub = null; hubFor = ''; ctx.say('入塾前に戻しました', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
     return true;
   }
   if (a === 'enroll-withdraw') {
@@ -743,7 +743,7 @@ export async function studentsClick(ctx, a, b) {
     return true;
   }
   if (a !== 'trial-enroll') return false;
-  if (!confirm('この生徒を入塾にしますか？（入塾日は今日。体験の授業はそのまま無料で残ります）')) return true;
+  if (!confirm('この生徒を入塾にしますか？（入塾日は今日。体験の授業は無料のまま残り、調整中の授業は確定できるようになります）')) return true;
   const r = await ctx.call('admin/trials/enroll', { studentId: b.dataset.id });
   if (r.ok) { list = null; hub = null; hubFor = ''; ctx.say('入塾にしました。契約者の画面でメールを入れて招待してください', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
   return true;

@@ -15,9 +15,9 @@ async function world() {
   const fam = (await h.ok('admin/families/create', { auth, name: '架空家', guardianFamilyName: '架空', guardianGivenName: '花子', email: 'parent@example.invalid' })).family;
   const kid = (await h.ok('admin/students/create', { auth, familyId: fam.id, familyName: '架空', givenName: '太郎', baseRate30: 1500 })).student;
   // 授業を作って確定し、合意を記録して実施済みにする（受講計画書なしでも、授業ごとの合意があれば請求に入る。90 分 4,500 円）
-  const lesson = async (studentId, date, start = '17:00') => {
+  const lesson = async (studentId, date, start = '17:00', kind = '通常') => {
     const keep = h.clock; h.clock = at(date.slice(0, 8) + '01T09:00:00');
-    await h.ok('schedule/lessons/create', { auth, studentId, date, start, minutes: 90, subject: '数学', deliveryMode: 'in_person', force: true });
+    await h.ok('schedule/lessons/create', { auth, studentId, date, start, minutes: 90, subject: '数学', kind, deliveryMode: 'in_person', force: true });
     let l = h.rows('select * from lessons where studentId = ? and date = ? and start = ?', studentId, date, start)[0];
     if (l.status !== 'decided' && l.status !== 'done') { await h.ok('schedule/lessons/decide', { auth, id: l.id, version: l.version, force: true }); l = h.rows('select * from lessons where id = ?', l.id)[0]; }
     h.clock = keep;
@@ -55,7 +55,7 @@ test('referral link: the manager ties a trial family to who referred; trial mark
   assert.equal(r.referredBy.name, '架空 花子'); assert.deepEqual(r.referredBy.students, ['架空 太郎']);
   assert.equal((await h.call('admin/referrals/set', { auth, familyId: fam.id, referrerFamilyId: tr.familyId })).error.code, 'loop');
   // 体験の授業 2 回（10/6・10/13）→ 2 / 4、初回から 6 週間（11/17 まで）
-  await lesson(tr.studentId, '2026-10-06'); await lesson(tr.studentId, '2026-10-13');
+  await lesson(tr.studentId, '2026-10-06', '17:00', '体験'); await lesson(tr.studentId, '2026-10-13', '17:00', '体験');
   assert.deepEqual(h.rows('select kind from lessons where studentId = ?', tr.studentId).map(l => l.kind), ['体験', '体験']);
   r = await h.ok('admin/referrals/family', { auth, familyId: tr.familyId });
   assert.deepEqual(r.trials.map(t => [t.count, t.limit, t.first, t.until, t.why]), [[2, 4, '2026-10-06', '2026-11-17', 'referral']]);

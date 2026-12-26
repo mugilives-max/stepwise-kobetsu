@@ -41,7 +41,7 @@ test('見送ると案内・予約・QR が使えなくなり、何も送らず�
 
 test('先の体験授業が残っていれば止まる。過ぎた授業は残したまま見送れる', async () => {
   const { h, auth, studentId, offer, student } = await world(); await offer();
-  await h.ok('schedule/lessons/create', { auth, studentId, date: '2026-12-28', start: '18:00', minutes: 60, subject: '英語', deliveryMode: 'in_person' });
+  await h.ok('schedule/lessons/create', { auth, studentId, date: '2026-12-28', start: '18:00', minutes: 60, subject: '英語', kind: '体験', deliveryMode: 'in_person' });
   const r = await h.call('admin/trials/decline', { auth, studentId }); assert.equal(r.error.code, 'lessonsLeft'); assert.match(r.error.message, /12\/28 18:00/);
   assert.deepEqual([student().status, h.rows('select status from enrollmentOffers')[0].status], ['enrolled', 'offered'], '何も変わらない');
   h.clock = at('2026-12-29T09:00');
@@ -74,6 +74,6 @@ test('会話から: 下見では変えず、確認値で見送り・取り消し
   const run = { reason: '架空の理由', confirm: dry.confirm, requestId: 'req-dec-001' };
   assert.equal((await w(run)).ok, true); assert.equal((await w(run)).repeated, true); assert.equal(student().declinedOn, '2026-12-26');
   assert.equal((await h.call(R, { clerkKey: C, studentId, undo: true, dryRun: true })).ok, false);
-  const back = await w({ undo: true, dryRun: true }); assert.equal(back.action, '体験に戻す');
+  const back = await w({ undo: true, dryRun: true }); assert.equal(back.action, '入塾前に戻す');
   assert.equal((await w({ undo: true, confirm: back.confirm, requestId: 'req-dec-002' })).ok, true); assert.deepEqual([student().status, student().declinedOn], ['enrolled', '']);
 });

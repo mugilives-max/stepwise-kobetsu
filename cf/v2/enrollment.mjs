@@ -25,7 +25,7 @@ const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 const monthText = m => m ? Number(m.slice(0, 4)) + '年' + Number(m.slice(5, 7)) + '月' : '';
 const yen = n => Number(n || 0).toLocaleString('ja-JP') + '円';
 const KANA = /^[ぁ-ゖァ-ヺー・\s　]+$/;
-// 生徒の専用リンクの鍵（people.mjs と同じ作り）。MCP で登録した体験生の使えない鍵（off.）は、入塾のときに作り直す
+// 生徒の専用リンクの鍵（people.mjs と同じ作り）。MCP で登録した入塾前の生徒の使えない鍵（off.）は、入塾のときに作り直す
 const newLinkCode = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 const offerView = r => r ? ({ id: r.id, kind: r.kind || 'enroll', familyId: r.familyId, studentId: r.studentId, conditionId: r.conditionId, fromMonth: r.fromMonth, status: r.status,
@@ -199,7 +199,7 @@ export const enrollmentRoutes = {
     const t = await trialRoutes['admin/trials/create'](c, { ...b, note: '' }); // b.note は個別受講条件書の特記事項。生徒のメモには入れない
     return { studentId: t.studentId, ...(await enrollmentRoutes['admin/enrollment/offer'](c, { ...b, studentId: t.studentId, link: true })) };
   },
-  // ① 入塾の案内を送る（体験生）。保護者のメールと受講条件を入れる
+  // ① 入塾の案内を送る（入塾前の生徒）。保護者のメールと受講条件を入れる
   'admin/enrollment/offer': async (c, b) => {
     const me = await requireStaff(c, b, 'manager');
     const s = await getStudent(c, b.studentId);
@@ -244,7 +244,7 @@ export const enrollmentRoutes = {
     for (const x of list) {
       const s = await getStudent(c, x.studentId);
       if (s.familyId !== f.id) fail('notFound', '生徒が見つかりません', 404);
-      if (s.trial) fail('trial', `${fullName(s)}さんは体験生です。生徒の画面の「入塾の手続き」から案内してください`);
+      if (s.trial) fail('trial', `${fullName(s)}さんは入塾前です。生徒の画面の「入塾の手続き」から案内してください`);
       if (s.status === 'left') fail('left', `${fullName(s)}さんは退会しています`);
       picked.push({ s, cond: conditionFields({ ...x, fromMonth: b.fromMonth, studentContact: x.studentContact !== false }) });
     }

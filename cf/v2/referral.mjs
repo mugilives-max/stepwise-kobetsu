@@ -92,7 +92,7 @@ export async function rewardsFor(c, familyId, month, subtotal, ignoreInvoiceId =
   }
   return out;
 }
-// 体験の回数と期限（紹介の体験生・きょうだいは 4 回、初回から 6 週間。ほかは 1 回）
+// 体験の回数と期限（紹介・きょうだいは 4 回、初回から 6 週間。ほかは 1 回）
 async function trialMarks(c, familyId, referred) {
   const kids = (await c.db.prepare("select id, familyName, givenName, trial from students where familyId = ? order by createdAt").bind(familyId).all()).results;
   const sibling = kids.some(k => !k.trial), out = [];

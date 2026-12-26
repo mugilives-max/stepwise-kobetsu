@@ -13,7 +13,7 @@ import { familyTarget, targetRefs } from '../../assets/v2/family-target.js';
 //   ② 塾が日程を送り、保護者が保護者ページで「承認する」（send: 'ask'。締め切り・自動確定なし）
 //   受講計画書に入らない授業も、その授業への合意があれば請求する（cf/v2/lesson-plan.mjs。受講計画書には足さない。2026-10-27 本人「自動で受講計画に足すのはやめましょう」）
 // カレンダー・Meet と保護者へのメールは、切り替え（settings.live）まで実際には行わない（effects に held で残る）。
-import { leftWord, fail, newId, iso, audit, sha256Hex, selectIn, CONTRACTOR } from './util.mjs';
+import { isTrialKind, needKind, assertFirm, leftWord, fail, newId, iso, audit, sha256Hex, selectIn, CONTRACTOR } from './util.mjs';
 import { requireStaff, rolesOf } from './staff.mjs';
 import { requireFamily } from './family.mjs';
 import { isLive } from './accounts.mjs';
@@ -537,10 +537,11 @@ export async function pickedLessons(c, b, stages) {
   return { s, rows: rows.slice().sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start)), today };
 }
 const draftsLeft = async (c, sid) => Number((await c.db.prepare("select count(*) n from lessons where studentId = ? and status = 'held' and date >= ?").bind(sid, todayJst(c.now)).first()).n || 0);
-// 体験生の授業は確定にして Google カレンダーに入れる（保護者ページもメールもない）
+// 入塾前の生徒の「体験」の授業は、そのまま確定にして Google カレンダーに入れる（メールなし）
 async function decideTrial(c, s, rows) {
+  assertFirm(s, rows);
   for (const l of rows) {
-    const r = await c.db.prepare("update lessons set status = 'decided', kind = ?, confirmBy = '', askedAt = '', decidedAt = ?, decidedBy = ?, updatedAt = ?, version = version + 1 where id = ? and status in ('held', 'proposed')").bind('体験', iso(c.now), 'staff:' + c.actor.id, iso(c.now), l.id).run();
+    const r = await c.db.prepare("update lessons set status = 'decided', confirmBy = '', askedAt = '', decidedAt = ?, decidedBy = ?, updatedAt = ?, version = version + 1 where id = ? and status in ('held', 'proposed')").bind(iso(c.now), 'staff:' + c.actor.id, iso(c.now), l.id).run();
     if (!r.meta || !r.meta.changes) continue;
     const now = await getLesson(c, l.id);
     await c.db.prepare('update lessons set calendarEventId = ? where id = ?').bind(await calendarEffect(c, 'create', now, fullName(s)), l.id).run();
@@ -624,6 +625,7 @@ async function updateLesson(c, b, { collect = null, checked = false } = {}) {
   const done = settledOpen(l);
   if (!['held', 'proposed', 'decided'].includes(l.status) && !done) fail('badStatus', l.status === 'done' ? '請求・給与に入った実施済みの授業は直せません' : 'この授業は直せません');
   const n = lessonFields(b, l);
+  if (n.kind !== l.kind && ['decided', 'done'].includes(l.status)) assertFirm(await studentRow(c, l.studentId), [n]); // 入塾前の確定した体験を、ほかの種類に変えて確定のままにしない
   const moved = n.date !== l.date || n.start !== l.start || n.minutes !== l.minutes;
   if (l.ticketId) { const w = await ticketWhy(c, { ...n, studentId: l.studentId }, l.ticketId, l.id); if (w) fail('ticket', w + '。チケットを外してから直してください'); }
   if (done) {
@@ -822,8 +824,7 @@ export const scheduleRoutes = {
     if (s.status === 'left') fail('left', leftWord(s) + '生徒には授業を登録できません');
     const repeat = Number(b.repeat || 1);
     if (!Number.isInteger(repeat) || repeat < 1 || repeat > 12) fail('badRepeat', 'くり返しは1〜12回にしてください');
-    // 体験生（trial）の授業は、種類を選んでいても必ず「体験」にする（無料。請求・取消料に入らない）
-    const rows = [b, ...(Array.isArray(b.extra) ? b.extra.slice(0, 11) : [])].map(x => lessonFields({ ...x, date: b.date, ...(s.trial ? { kind: '体験' } : {}) }));
+    const rows = [b, ...(Array.isArray(b.extra) ? b.extra.slice(0, 11) : [])].map(x => { needKind(s, x.kind); return lessonFields({ ...x, date: b.date }); }); // 種類は授業ごとに選ぶ（「体験」は無料。請求・取消料に入らない）
     const today = todayJst(c.now);
     const candidates = [];
     for (let w = 0; w < repeat; w++) for (const x of rows) candidates.push({ ...x, studentId: s.id, date: addDays(b.date, w * 7) });
@@ -833,7 +834,8 @@ export const scheduleRoutes = {
     // 古い呼び出し（hold・done の印だけ。何もなければ今までの「今すぐ送る」）も受ける
     // decide: LINE・対面で合意した日時を確定で入れる（① 2026-10-27）
     const mode = b.done === true || b.send === 'done' ? 'done' : b.hold === true ? 'hold' : ['hold', 'show', 'ask', 'decide'].includes(b.send) ? b.send : 'ask';
-    const done = mode === 'done', trial = !!s.trial && !done && mode !== 'hold', decide = mode === 'decide' && !trial; // 体験生はお知らせ先がないので、そのまま確定
+    const done = mode === 'done', trial = !!s.trial && ['ask', 'decide'].includes(mode), decide = mode === 'decide' && !trial; // 入塾前の「体験」はお知らせ先がないので、そのまま確定
+    if (done || trial) assertFirm(s, rows);
     if (done && candidates.some(x => x.date > today)) fail('future', '実施済みで登録できるのは今日までの授業です');
     if (!done && candidates.some(x => x.date < today)) fail('past', '過去の日付には授業を作れません。実施した授業なら「実施済みとして登録」にしてください');
     candidates.forEach(x => { x.id = newId('ls'); });
@@ -880,11 +882,10 @@ export const scheduleRoutes = {
     await audit(c, hold ? 'lessonsHold' : ask ? 'lessonsAsk' : 'lessonsShow', s.id, { count: candidates.length });
     return { created: candidates.length, held: hold, shown: mode === 'show', asked: ask, confirmBy: bys.find(Boolean) || '', near: ask ? bys.filter(x => !x).length : 0, ...(ask ? { lineText: lineForLine(lineText) } : {}) };
   },
-  // 下書きを調整中として見せる（保護者・生徒のページに出す。締め切りなし・メールなし）。体験生は確定にする（お知らせ先がない）
+  // 下書きを調整中として見せる（保護者・生徒のページに出す。締め切りなし・メールなし）。入塾前の生徒も同じ（種類を問わない。2026-12-26）
   'schedule/lessons/show': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const { s, rows } = await pickedLessons(c, b, ['draft']);
-    if (s.trial) return decideTrial(c, s, rows);
     await c.db.batch(rows.map(l => c.db.prepare("update lessons set status = 'proposed', confirmBy = '', askedAt = '', updatedAt = ?, version = version + 1 where id = ? and status = 'held'").bind(iso(c.now), l.id)));
     await audit(c, 'lessonsShow', s.id, { count: rows.length });
     return { shown: rows.length, left: await draftsLeft(c, s.id) };
@@ -898,7 +899,7 @@ export const scheduleRoutes = {
     const fam = await c.db.prepare('select email from families where id = ?').bind(s.familyId).first();
     const line = await lineRecipients(c, s.familyId);
     const via = line.length ? lineLabel(line) : fam && fam.email ? 'メール（' + fam.email + '）' : '';
-    if (s.trial) return { via: '', trial: true, subject: '', text: '' };
+    if (s.trial) { assertFirm(s, rows); return { via: '', trial: true, subject: '', text: '' }; }
     const extras = await extrasFor(c.db, s.id, rows), bys = confirmByFor(rows.map(l => l.date), today, b.confirmBy || '');
     return { via, subject: '授業の日程の承認のお願い', text: askText(fullName(s), rows.map((l, i) => ({ ...l, confirmBy: bys[i], extraFee: (extras[l.id] || {}).fee || 0 }))) };
   },
@@ -919,7 +920,7 @@ export const scheduleRoutes = {
     const l = await getLesson(c, b.id); sameVersion(l, b);
     if (!['held', 'proposed'].includes(l.status)) fail('badStatus', '下書き・調整中・確認待ちの授業だけ確定できます');
     await assertFirmPairs(c, [l]);
-    const s = await studentRow(c, l.studentId);
+    const s = await studentRow(c, l.studentId); assertFirm(s, [l]);
     const over = s.trial ? [] : overPlanWarnings([l], await extrasFor(c.db, s.id, [l]));
     if (over.length && !b.force) fail('needForce', over.join('。') + '。それでも確定しますか？', 409, { needForce: true });
     const agreement = String(b.agreement || '').trim().slice(0, 200) || 'LINE・対面などで合意（塾が登録）';

@@ -1,7 +1,7 @@
-// 入塾見送り（0067_trial_declined.sql）。体験だけで入塾しなかった生徒を、退会とは別の区分で一覧・人数から外す。2026-12-26 本人
-// - 体験生（trial = 1）だけ。先の体験授業が残っていれば止まる（授業は自動で消さない）
+// 入塾見送り（0067_trial_declined.sql）。入塾の手続きをせずに終わった生徒（体験を受けたかどうかは問わない）を、退会とは別の区分で一覧・人数から外す。2026-12-26 本人
+// - 入塾前（trial = 1）の生徒だけ。先の授業が残っていれば止まる（授業は自動で消さない）
 // - 入塾の案内・招待の予約・渡した QR／リンクを使えなくする。保護者には何も送らない。連絡先・記録は残す
-// - 「体験に戻す」で体験生に戻る。前の案内は戻らないので、入塾するときは作り直す
+// - 「入塾前に戻す」で入塾前に戻る。前の案内は戻らないので、入塾するときは作り直す
 import { fail, iso, audit, sha256Hex } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { closeFamilyInvites } from './accounts.mjs';
@@ -18,7 +18,7 @@ async function checkDecline(c, s) {
   if (!s.trial) fail('notTrial', 'この生徒は入塾しています。やめるときは「退塾の手続き」から進めてください', 409);
   if (s.status === 'left') fail('left', 'もう退会になっています', 409);
   const ahead = (await c.db.prepare("select date, start from lessons where studentId = ? and status in ('held', 'proposed', 'decided') order by date, start").bind(s.id).all()).results.filter(l => Date.parse(l.date + 'T' + l.start + ':00+09:00') > c.now);
-  if (ahead.length) fail('lessonsLeft', `先の体験授業が残っています（${ahead.map(l => `${Number(l.date.slice(5, 7))}/${Number(l.date.slice(8))} ${l.start}`).join('・')}）。先に、受けるか取りやめるかを決めてください`, 409);
+  if (ahead.length) fail('lessonsLeft', `先の授業が残っています（${ahead.map(l => `${Number(l.date.slice(5, 7))}/${Number(l.date.slice(8))} ${l.start}`).join('・')}）。先に、行うか取りやめるかを決めてください`, 409);
 }
 async function decline(c, s, reason) {
   await checkDecline(c, s);
@@ -46,7 +46,7 @@ async function undo(c, s) {
 export const trialDeclineRoutes = {
   'admin/trials/decline': async (c, b) => { await requireStaff(c, b, 'manager'); return decline(c, await getStudent(c, b.studentId), reasonOf(b.reason)); },
   'admin/trials/undecline': async (c, b) => { await requireStaff(c, b, 'manager'); return undo(c, await getStudent(c, b.studentId)); },
-  // 会話から（代表だけ。事務員の鍵では通らない）。undo = true で体験に戻す。どちらも何も送らない
+  // 会話から（代表だけ。事務員の鍵では通らない）。undo = true で入塾前に戻す。どちらも何も送らない
   'mcp/trials/decline': async (c, b) => {
     if (c.clerk) fail('clerk', 'この操作は代表との会話からだけできます', 403);
     await requireStaff(c, b, 'manager');
@@ -56,9 +56,9 @@ export const trialDeclineRoutes = {
     if (back) checkUndo(s); else await checkDecline(c, s);
     const offer = back ? null : await c.db.prepare("select id from enrollmentOffers where studentId = ? and status = 'offered'").bind(s.id).first();
     const input = { studentId: s.id, undo: back, reason }, confirm = sha256Hex(JSON.stringify(['trialDecline', input, s.version, offer ? offer.id : ''])).slice(0, 32);
-    const shown = { student: fullName(s), action: back ? '体験に戻す' : '入塾見送り', ...(back ? { declinedOn: s.declinedOn } : { reason, offerWithdrawn: !!offer }), mails: 0 };
-    if (b.dryRun === true) return { dryRun: true, ...shown, confirm, note: back ? '体験生に戻ります。前の入塾の案内は戻りません（入塾するときは作り直す）。何も送りません'
-      : '生徒の一覧と人数から外れます。' + (offer ? '入塾の案内を取り消し、渡した QR・リンクは使えなくなります。' : '') + '連絡先と記録は残り、あとで体験に戻せます。保護者には何も送りません' };
+    const shown = { student: fullName(s), action: back ? '入塾前に戻す' : '入塾見送り', ...(back ? { declinedOn: s.declinedOn } : { reason, offerWithdrawn: !!offer }), mails: 0 };
+    if (b.dryRun === true) return { dryRun: true, ...shown, confirm, note: back ? '入塾前に戻ります。前の入塾の案内は戻りません（入塾するときは作り直す）。何も送りません'
+      : '生徒の一覧と人数から外れます。' + (offer ? '入塾の案内を取り消し、渡した QR・リンクは使えなくなります。' : '') + '連絡先と記録は残り、あとで入塾前に戻せます。保護者には何も送りません' };
     if (b.confirm !== confirm) fail('needConfirm', '内容が見せたときと違うか、確認値がありません。dryRun で見せ直してから confirm を付けてください（何も変えていません）', 409);
     await beginRequest(c, b.requestId, 'trialDecline', input);
     await (back ? undo(c, s) : decline(c, s, reason));
