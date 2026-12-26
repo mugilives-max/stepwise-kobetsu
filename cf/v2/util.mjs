@@ -68,6 +68,9 @@ export async function selectIn(db, sql, ids, { before = [], after = [], size = 8
 }
 
 // 監査の記録。お金・権限・ログインに関わる操作は必ず残す
+// 在籍の記号 'left' の読み方。体験だけで入塾しなかった生徒は「退会」と呼ばない（2026-12-26 本人。trial-decline.mjs）
+export const leftWord = s => s.declinedOn ? '入塾を見送った' : '退会した';
+
 export async function audit(c, action, target = '', detail = {}) {
   await c.db.prepare('insert into auditLog (at, actorKind, actorId, action, target, detail) values (?, ?, ?, ?, ?, ?)')
     .bind(iso(c.now), c.actor ? c.actor.kind : 'system', c.actor ? c.actor.id : '', action, String(target), JSON.stringify(detail)).run();

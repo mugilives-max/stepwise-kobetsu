@@ -14,7 +14,7 @@
 //  5. mcp/plans/send  … 選んだ下書きを保護者に送る（billing/plans/send。家族に 1 通）。dryRun の confirm が要る。会話の AI だけ（2026-12-01）
 //
 // 計画は補助（AGENTS.md）。ここは数えて見せるだけで、授業を止めたり、計画に自動で行を足したりしない。保護者に送るのは本人の「はい」で（管理画面か 5）。承諾の記録は 3（会話の AI が本人の「はい」で）。
-import { fail, iso, audit, sha256Hex } from './util.mjs';
+import { leftWord, fail, iso, audit, sha256Hex } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
 // 控えは LINE でつながった保護者には LINE にも届く（docs/LINE.md 9 章）。届け先を下見に出す
@@ -121,7 +121,7 @@ export const planUsageRoutes = {
     const prev = await repeatedRequest(c, b, 'planDraft'); if (prev) return prev;
     const s = await studentWithFamily(c, b.studentId); checkScope(c, s);
     if (s.trial) fail('trial', '体験生の計画は作りません');
-    if (s.status === 'left') fail('left', '退会した生徒の計画は作りません');
+    if (s.status === 'left') fail('left', leftWord(s) + '生徒の計画は作りません');
     const today = todayJst(c.now);
     if (!validMonth(b.month)) fail('badMonth', 'month を YYYY-MM で入れてください');
     if (b.month < today.slice(0, 7)) fail('pastMonth', '過ぎた月の計画は作りません（差は本人が決めます。請求に関わるため）');

@@ -29,7 +29,7 @@
 // 入口は Worker の別の鍵（V2_SERVICE_WRITE_KEY。読み取りの V2_SERVICE_KEY とは別）で、mcp/ の道だけを通す（cf/v2/service.mjs）。
 // 対象は V2_SERVICE_WRITE_SCOPE が 'all' でなければ「テスト用の生徒」（testOnly か名字が【テスト】）だけ。
 // 請求・料金・契約・同意の代行・支払い・削除・汎用の管理 API の直通は無い。既定のお知らせはしない（送るのは notices/send だけ）。
-import { fail, audit, newId, iso, sha256Hex, selectIn, CONTRACTOR } from './util.mjs';
+import { leftWord, fail, audit, newId, iso, sha256Hex, selectIn, CONTRACTOR } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { recordEffects } from './effects.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
@@ -112,7 +112,7 @@ async function judgeItem(c, item, accepted, today, dry) {
   let s;
   try { s = await studentWithFamily(c, item.studentId); } catch (e) { return { status: 'invalid', error: '生徒が見つかりません' }; }
   try { checkScope(c, s); } catch (e) { return { status: 'invalid', error: e.message }; }
-  if (s.status === 'left') return { status: 'invalid', error: '退会した生徒には登録できません' };
+  if (s.status === 'left') return { status: 'invalid', error: leftWord(s) + '生徒には登録できません' };
   if (item.staffId) try { await activeStaff(c, item.staffId); } catch (e) { return { status: 'invalid', error: e.message }; }
   let n;
   try { n = lessonFields({ date: item.date, start: item.start, minutes: item.minutes, subject: item.subject, kind: s.trial ? '体験' : item.kind, deliveryMode: item.deliveryMode || s.deliveryMode || 'in_person', staffId: item.staffId || c.actor.id }); }
@@ -285,7 +285,7 @@ export const mcpWriteRoutes = {
     if (l.status !== 'held') fail('notUnsent', '直せるのは未送信の授業だけです（送ったあとの変更は reschedule、生徒の付け替えは管理画面で）', 409);
     const before = await studentWithFamily(c, l.studentId); checkScope(c, before);
     const s = b.studentId ? await studentWithFamily(c, b.studentId) : before; checkScope(c, s);
-    if (s.status === 'left') fail('left', '退会した生徒には付け替えられません');
+    if (s.status === 'left') fail('left', leftWord(s) + '生徒には付け替えられません');
     if (b.staffId) await activeStaff(c, b.staffId);
     const n = lessonFields({ ...b, kind: s.trial ? '体験' : (b.kind ?? (before.trial && !s.trial ? '通常' : l.kind)) }, l);
     if (n.date < todayJst(c.now)) fail('past', '過去の日付にはできません');

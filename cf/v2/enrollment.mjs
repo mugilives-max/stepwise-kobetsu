@@ -8,10 +8,10 @@
 // 契約の更新（kind = renewal。2026-10-29 本人「新しい規約と契約書類に以前から利用している顧客に承認してもらう…入塾手続きを転用」。0036_offer_kind.sql）:
 //   在籍している生徒の家族に、生徒ごとの個別受講条件書の案と今の共通規約を 1 通で案内し、保護者は同じ申込みの画面で情報を確かめて同意する。
 //   入塾の印（体験・入塾日・専用リンク・家族の表示名）は変えない。同意するまでは今の決まりのまま（システムは切り替えない）
-import { fail, newId, iso, audit, normEmail, validEmail, sha256Hex } from './util.mjs';
+import { leftWord, fail, newId, iso, audit, normEmail, validEmail, sha256Hex } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { requireFamily } from './family.mjs';
-import { issueChallenge, keepOpenInvite } from './accounts.mjs';
+import { issueChallenge, keepOpenInvite, closeFamilyInvites } from './accounts.mjs';
 import { familyNotice, staffNotice, todayJst } from './schedule.mjs';
 import { currentTerms, termsConsentStatements, termsForVersion } from './terms.mjs';
 import { conditionDocHtml } from './condition-doc.mjs';
@@ -204,7 +204,7 @@ export const enrollmentRoutes = {
     const me = await requireStaff(c, b, 'manager');
     const s = await getStudent(c, b.studentId);
     if (!s.trial) fail('notTrial', 'この生徒はもう入塾しています');
-    if (s.status === 'left') fail('left', '退会した生徒には案内できません');
+    if (s.status === 'left') fail('left', leftWord(s) + '生徒には案内できません');
     const terms = await currentTerms(c.db);
     if (!terms.version) fail('needTerms', '先に「設定 → 共通規約」で、共通規約を使い始めてください。保護者は申込みのときに規約に同意します', 409);
     let f = await getFamily(c, s.familyId);
@@ -308,6 +308,7 @@ export const enrollmentRoutes = {
       c.db.prepare("update conditions set status = 'replaced', updatedAt = ? where id = ? and status = 'proposed'").bind(now, r.conditionId),
     ]);
     await cancelBooking(c, r.id, '案内を取り消しました');
+    if (r.kind !== 'renewal') await closeFamilyInvites(c, r.familyId, r.studentId);
     await audit(c, 'enrollmentWithdraw', r.id);
     return { enrollment: await studentEnrollment(c.db, r.studentId) };
   },

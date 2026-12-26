@@ -117,6 +117,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `set_guardian_email` | `mcp/families/email` | 保護者のメールアドレスを**登録するだけ**。メールは出ない（2026-12-25 本人「登録=送信のシステムがおかしい」）。保護者ページに登録する前の家族だけ。前に渡した QR・リンクは使えるまま（別のアドレスへ送ったリンクは無効）。画面では入塾の手続きの「保護者のメール」 | 0 |
 | `send_enrollment_invite` | `mcp/enrollment/invite` | 作ってある入塾の案内（申込み待ち）を保護者の**メール**へ送る（2026-12-25 本人「2つとも作って」）。受講条件は変えない。登録済みのアドレスにだけ送り、リンクを作り直す（前の QR・リンクは無効）。`email` を渡すと宛先の照合に使い、登録と違えば止まる。リンクは会話に返さない。`send_at`（日本時間・10 分きざみ・14 日先まで）を付けると、その時刻に送る予約になる。条件を決める・変えるのは管理画面。コードは `cf/v2/mcp-invites.mjs` | 1 |
 | `cancel_enrollment_invite` | `mcp/enrollment/unbook` | 招待の予約を取り消す。何も送らない | 0 |
+| `decline_trial` | `mcp/trials/decline` | 体験生を「入塾見送り」にする（案内・QR も使えなくなる）。`undo` で体験に戻す。何も送らない | 0 |
 | `send_staff_line_invite` | `mcp/staff/line-invite` | 登録済みの講師に、公式 LINE の友だち追加のリンクと合言葉を**メール**で送る（管理画面の「LINE の案内をメールで送る」と同じ。[LINE.md](LINE.md) 13 章）。代表との会話だけ。合言葉は会話に返さない | 1 |
 | `send_student_line` | `mcp/line/students` | LINE でつながった生徒本人に、まだ伝えていない授業の決定・変更・取りやめを 1 通で知らせる（ホームの「生徒への知らせ」と同じ。[LINE.md](LINE.md) 15 章）。代表との会話だけ。生徒を省いた dry_run は一覧。confirm が要る。保護者には届かない | LINE 1 |
 | `edit_plan_draft` | `mcp/plans/edit` | 受講計画の**下書き**の保護者への説明（お知らせの【備考】・書面の「授業の内容」）と回数を直す、または下書きを消す。お知らせ済み・承認済みは断る。dry_run で前後を見せる（2026-12-01） | 0 |

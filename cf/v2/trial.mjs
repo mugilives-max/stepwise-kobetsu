@@ -41,6 +41,7 @@ export const trialRoutes = {
     const s = await c.db.prepare('select * from students where id = ?').bind(String(b.studentId || '')).first();
     if (!s) fail('notFound', '生徒が見つかりません', 404);
     if (!s.trial) fail('notTrial', 'この生徒は体験生ではありません');
+    if (s.declinedOn) fail('declined', '入塾見送りになっています。先に「体験に戻す」を押してください', 409);
     const on = String(b.enrolledOn || todayJst(c.now));
     if (!validDate(on)) fail('badDate', '入塾日を確かめてください');
     await c.db.prepare('update students set trial = 0, enrolledOn = ?, updatedAt = ?, version = version + 1 where id = ?').bind(on, iso(c.now), s.id).run();

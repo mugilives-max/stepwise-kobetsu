@@ -13,7 +13,7 @@ import { familyTarget, targetRefs } from '../../assets/v2/family-target.js';
 //   ② 塾が日程を送り、保護者が保護者ページで「承認する」（send: 'ask'。締め切り・自動確定なし）
 //   受講計画書に入らない授業も、その授業への合意があれば請求する（cf/v2/lesson-plan.mjs。受講計画書には足さない。2026-10-27 本人「自動で受講計画に足すのはやめましょう」）
 // カレンダー・Meet と保護者へのメールは、切り替え（settings.live）まで実際には行わない（effects に held で残る）。
-import { fail, newId, iso, audit, sha256Hex, selectIn, CONTRACTOR } from './util.mjs';
+import { leftWord, fail, newId, iso, audit, sha256Hex, selectIn, CONTRACTOR } from './util.mjs';
 import { requireStaff, rolesOf } from './staff.mjs';
 import { requireFamily } from './family.mjs';
 import { isLive } from './accounts.mjs';
@@ -819,7 +819,7 @@ export const scheduleRoutes = {
   'schedule/lessons/create': async (c, b) => {
     await requireStaff(c, b, 'manager');
     const s = await studentRow(c, b.studentId);
-    if (s.status === 'left') fail('left', '退会した生徒には授業を登録できません');
+    if (s.status === 'left') fail('left', leftWord(s) + '生徒には授業を登録できません');
     const repeat = Number(b.repeat || 1);
     if (!Number.isInteger(repeat) || repeat < 1 || repeat > 12) fail('badRepeat', 'くり返しは1〜12回にしてください');
     // 体験生（trial）の授業は、種類を選んでいても必ず「体験」にする（無料。請求・取消料に入らない）
