@@ -109,7 +109,7 @@ async function syncOnce(env, db, now, fetcher) {
   // 生徒のテスト（今日以降に終わるもの）
   const tests = mode === 'off' ? [] : (await db.prepare(`select se.*, s.familyName, s.givenName from sharedEvents se join students s on s.id = se.studentId join families f on f.id = s.familyId
     where se.kind = 'test' and se.dateTo >= ? and se.date <= ? and f.testOnly = 0 and s.status <> 'left' order by se.date`).bind(today, until).all()).results;
-  const have = (await db.prepare("select t.*, l.date, l.start, l.minutes, se.dateTo evDateTo, e.status effectStatus from tentativeEvents t left join lessons l on l.id = t.lessonId left join sharedEvents se on ('ev:' || se.id) = t.lessonId left join effects e on e.id = t.effectId").all()).results;
+  const have = (await db.prepare("select t.*, l.date, l.start, l.minutes, se.dateTo evDateTo, e.status effectStatus, e.createdAt effectAt from tentativeEvents t left join lessons l on l.id = t.lessonId left join sharedEvents se on ('ev:' || se.id) = t.lessonId left join effects e on e.id = t.effectId").all()).results;
   const byLesson = new Map(have.map(r => [r.lessonId, r]));
   const groups = groupTests(tests);
   const wanted = new Set(want.map(l => l.id).concat(groups.map(g => g.key)));
@@ -126,6 +126,8 @@ async function syncOnce(env, db, now, fetcher) {
   for (const { key, body } of targets) {
     const l = { id: key }, hash = bodyHash(body), r = byLesson.get(key);
     if (r && r.hash === hash && r.effectStatus === 'sent') { counts.kept++; continue; }
+    // 送っている途中・続きを待っているものは作り直さない（2026-12-21: 切れた直後の写しが全件を作り直し、送るものが倍になった）
+    if (r && r.hash === hash && r.effectStatus === 'pending' && Date.parse(r.effectAt) > now - 30 * 60e3) { counts.kept++; continue; }
     if (r) {
       del(r.eventId); counts.recreated++;
       // 前の作成がまだ送れていない（失敗・待ち）なら取り下げる（あとの自動の送り直しで二重にしない）

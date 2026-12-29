@@ -1,5 +1,6 @@
 // 送れなかったメール・カレンダーを見て、送り直す・取り下げる（教室管理者）。effects 表（effects.mjs）。
 // 毎日の定期実行では、未送信と確認できたものだけ 3 回まで試す（retryFailedEffects）。
+// カレンダーは送り直しても二重にならないので、送信中・結果不明のまま止まったものも片付けて送り直す（tidyCalendarEffects・resumeCalendarEffects）。メール・LINE は自動で送り直さない。
 import { fail, audit } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { hideStaffCode } from './line-staff-code.mjs';
@@ -80,9 +81,16 @@ export const effectsAdminRoutes = {
 // 送れなかったカレンダーを片付ける（2026-10-29 本人「この送れなかったやつをそのまま放置されるシステムどうにかならないかな」）
 // - 授業の時間が過ぎた予定は、カレンダーに入れても役に立たないので送らない（取り下げ）
 // - ロックの混み合いで結果不明になったものは、予定を作る前に止まっているので未送信に直し、新しい送信 ID で自動の送り直しに乗せる
+// - 送信中・結果不明のまま 10 分たったもの（2026-12-21 に 144 件が残った）は、次のように決める。どれも二重にはならない
+//   ・作る：その予定 ID を台帳（授業・面談・調整中の写し）がもう指していなければ取り下げ、作れていたときのために消す頼みを 1 つ積む。
+//     指していれば送り直す（予定 ID はこちらで決めているので、もう作れていれば Google が断り、済みになる。effects.mjs の isAlreadyMade）
+//   ・直す：同じ予定へのあとの頼みがあれば取り下げ、なければ送り直す ・消す、Meet：送り直す（もう無ければ何も起きない）
+const inLedger = async (db, marker) => !!(await db.prepare(`select 1 from lessons where calendarEventId in (?1, ?2) union all select 1 from meetings where calendarEventId in (?1, ?2) union all select 1 from tentativeEvents where eventId in (?1, ?2) limit 1`).bind(marker, marker + '@google.com').first());
+const bare = id => String(id || '').split('@')[0];
 export async function tidyCalendarEffects(db, now) {
-  const rows = (await db.prepare("select id, kind, payload, status, deliveryState, error, attemptAt from effects where kind like 'calendar%' and (status in ('pending', 'failed') or deliveryState in ('unknown', 'sending')) and status <> 'sent' and status <> 'dismissed'").all()).results;
-  let dismissed = 0, reset = 0;
+  const rows = (await db.prepare("select id, createdAt, kind, payload, status, deliveryState, error, attemptAt from effects where kind like 'calendar%' and (status in ('pending', 'failed') or deliveryState in ('unknown', 'sending')) and status <> 'sent' and status <> 'dismissed'").all()).results;
+  let dismissed = 0, reset = 0, deletes = null;
+  const withdraw = async (r, why) => { await db.prepare("update effects set status = 'dismissed', error = ? where id = ? and status not in ('sent', 'dismissed') and deliveryState = ?").bind(why, r.id, r.deliveryState).run(); dismissed++; };
   for (const r of rows) {
     const p = parse(r.payload), end = Date.parse(p.body?.end?.dateTime || '');
     if (r.deliveryState === 'sending' && Date.parse(r.attemptAt || '') > now - STALE_MS) continue;
@@ -92,18 +100,46 @@ export async function tidyCalendarEffects(db, now) {
     } else if (r.deliveryState === 'unknown' && isLockTimeout(p, r.error)) {
       await db.prepare("update effects set status = 'failed', deliveryState = 'failed', deliveryKey = '', error = ? where id = ? and deliveryState = 'unknown'").bind(LOCK_BUSY, r.id).run();
       reset++;
+    } else if (Date.parse(r.attemptAt || r.createdAt) <= now - STALE_MS) {
+      const stuck = ['sending', 'unknown'].includes(r.deliveryState);
+      if (r.kind === 'calendarCreate') {
+        if (!p.body?.id) continue; // 予定 ID を決めていない昔の形は、二重になりうるので触らない
+        if (!(await inLedger(db, bare(p.marker)))) {
+          deletes ??= new Set((await db.prepare("select json_extract(payload, '$.eventId') eventId from effects where kind = 'calendarDelete' and status <> 'dismissed'").all()).results.map(x => bare(x.eventId)));
+          if (stuck && !deletes.has(p.body.id)) { deletes.add(p.body.id); await recordEffects(db, [{ kind: 'calendarDelete', eventId: p.body.id, audience: 'calendar', held: !!p.held }], now); }
+          await withdraw(r, 'もう要らない予定のため取り下げ');
+          continue;
+        }
+      } else if (r.kind === 'calendarPatch') {
+        const later = await db.prepare("select 1 from effects where id > ? and kind like 'calendar%' and status <> 'dismissed' and (json_extract(payload, '$.marker') = ? or json_extract(payload, '$.eventId') = ?) limit 1").bind(r.id, p.marker, p.marker).first();
+        if (later) { await withdraw(r, 'あとの変更があるため取り下げ'); continue; }
+      }
+      if (!stuck) continue;
+      // 送信 ID を新しくする（Apps Script は同じ ID の頼みに、前の「結果不明」を返すため）。送信中で切れたものは未着手に戻し、10 分ごとの続きに乗せる
+      await db.prepare("update effects set status = ?, deliveryState = ?, deliveryKey = '', error = ? where id = ? and deliveryState = ?")
+        .bind(...(r.deliveryState === 'sending' ? ['pending', '', ''] : ['failed', 'failed', '結果が分からなかったため、自動で送り直します（' + String(r.error || '').slice(0, 200) + '）']), r.id, r.deliveryState).run();
+      reset++;
     }
   }
   return { dismissed, reset };
 }
-// 定期実行: 48 時間以内の明確な未送信だけ、3 回まで試す
-export async function retryFailedEffects(env, db, now) {
+// 途中で切れたカレンダーの続きを送る（10 分ごと）。未着手のものだけ。断られた・結果不明だったものは朝の retryFailedEffects で
+export async function resumeCalendarEffects(env, db, now, fetcher = fetch) {
   await tidyCalendarEffects(db, now);
-  const since = new Date(now - 48 * 3600e3).toISOString(), stale = new Date(now - STALE_MS).toISOString();
+  const rows = (await db.prepare("select * from effects where kind like 'calendar%' and status = 'pending' and deliveryState not in ('unknown','sending') and attempts < 3 and createdAt < ? order by id limit 200").bind(new Date(now - SWEEP_AFTER_MS).toISOString()).all()).results;
+  if (!rows.length) return { resumed: 0, sent: 0 };
+  const r = await deliverEffects(env, db, rows.map(x => ({ id: x.id, item: parse(x.payload) })), fetcher, now);
+  return { resumed: rows.length, sent: r.sent };
+}
+// 定期実行: 明確な未送信だけ、3 回まで試す。メール・LINE は 48 時間以内、カレンダーは画面に出る 30 日以内
+export async function retryFailedEffects(env, db, now, fetcher = fetch) {
+  await tidyCalendarEffects(db, now);
+  const stale = new Date(now - STALE_MS).toISOString();
   // 未送信の失敗と、10分以上着手されなかったもの。送信中・結果不明は含めない。
-  const rows = (await db.prepare("select * from effects where attempts < 3 and deliveryState not in ('unknown','sending') and error <> '送っている途中' and createdAt >= ? and (status = 'failed' or (status = 'pending' and createdAt < ?)) order by id limit 50").bind(since, stale).all()).results;
+  const pick = async (cal, hours, limit) => (await db.prepare("select * from effects where kind " + (cal ? '' : 'not ') + "like 'calendar%' and attempts < 3 and deliveryState not in ('unknown','sending') and error <> '送っている途中' and createdAt >= ? and (status = 'failed' or (status = 'pending' and createdAt < ?)) order by id limit ?").bind(new Date(now - hours * 3600e3).toISOString(), stale, limit).all()).results;
+  const rows = [...await pick(false, 48, 50), ...await pick(true, 30 * 24, 200)];
   if (!rows.length) return { retried: 0, sent: 0 };
-  const r = await deliverEffects(env, db, rows.map(x => ({ id: x.id, item: parse(x.payload) })),fetch,now);
+  const r = await deliverEffects(env, db, rows.map(x => ({ id: x.id, item: parse(x.payload) })),fetcher,now);
   return { retried: rows.length, sent: r.sent };
 }
 // 止まったままの送信を、次の誰かの操作のついでに送る（応答のあとの送信は、deploy や Apps Script の遅さで切れることがある。2026-10-11）

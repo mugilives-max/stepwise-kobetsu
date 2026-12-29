@@ -28,7 +28,7 @@ import { withdrawalRoutes } from './withdrawal.mjs';
 import { lessonPlanRoutes } from './lesson-plan.mjs';
 import { monthlyRoutes } from './monthly.mjs';
 import { recordEffects, deliverEffects } from './effects.mjs';
-import { effectsAdminRoutes, retryFailedEffects, sweepStaleEffects } from './effects-admin.mjs';
+import { effectsAdminRoutes, retryFailedEffects, resumeCalendarEffects, sweepStaleEffects } from './effects-admin.mjs';
 import { termsRoutes } from './terms.mjs';
 import { serviceActor, serviceWriteActor, serviceClerkActor, SERVICE_READS, CLERK_WRITES } from './service.mjs';
 import { clerkRoutes } from './clerk.mjs';
@@ -85,11 +85,13 @@ export async function runV2Nightly(env, now = Date.now()) {
   return await syncTentativeCalendar(env, env.DB2, now);
 }
 
-// 10 分ごと: 時刻になった招待の予約を送る（invite-booking.mjs）。ほかのことはしない
+// 10 分ごと: 時刻になった招待の予約を送り（invite-booking.mjs）、途中で切れたカレンダーの続きを送る（effects-admin.mjs）。ほかのことはしない
 export async function runV2Bookings(env, now = Date.now()) {
   if (!env.DB2) return null;
   const c = { env, db: env.DB2, now, effects: [], actor: null, userAgent: 'scheduled' };
-  return runBookings(c, sendInviteNow, async () => { const items = c.effects.splice(0); return items.length ? deliverEffects(env, c.db, await recordEffects(c.db, items, now), fetch, now) : null; });
+  const booked = await runBookings(c, sendInviteNow, async () => { const items = c.effects.splice(0); return items.length ? deliverEffects(env, c.db, await recordEffects(c.db, items, now), fetch, now) : null; });
+  try { await resumeCalendarEffects(env, c.db, now); } catch (e) { console.error('calendar resume', String((e && e.message) || e).slice(0, 200)); }
+  return booked;
 }
 
 export async function runV2Scheduled(env, now = Date.now()) {
