@@ -9,7 +9,7 @@ import { gradeOptions } from '/assets/v2/grade-options.js?v=20261114-newformat';
 import { subjectFields, readSubjects } from '/assets/v2/subject-options.js?v=20261026-subjects';
 import { qrSvg } from '/assets/v2/qr.js?v=20261218-invite';
 import { renewalBox } from '/staff/families.js?v=20261226-bankauto';
-import { schedulePage } from '/staff/schedule.js?v=20261226-decline'; // app.js と同じ URL（同じ部品の状態を使う）
+import { schedulePage } from '/staff/schedule.js?v=20261229-feenotice'; // app.js と同じ URL（同じ部品の状態を使う）
 
 let list = null, query = '', hub = null, hubFor = '', noteEdit = false;
 let profEdit = false, goalEdit = '', mrEdit = ''; // 生徒のことの文章を書いている・志望校の行（id か 'new'）・面談の記録の行（記録 id・'m:'+面談 id・'new'）

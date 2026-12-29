@@ -30,7 +30,8 @@ async function world({ agreed = '2026-11' } = {}) {
   };
   const get = id => h.rows('select * from lessons where id = ?', id)[0];
   const fee = id => { const f = h.rows('select * from cancellationFees where lessonId = ?', id)[0]; return f ? { ...f, parts: JSON.parse(f.parts) } : null; };
-  return { h, auth, kid, parent, lesson, get, fee };
+  const k = new URL(kid.link).searchParams.get('k');
+  return { h, auth, kid, parent, k, lesson, get, fee };
 }
 
 test('the rate: free until 23:00 the day before, 25% until 3 hours before, then up by the minute to 100% at the start', async () => {
@@ -192,4 +193,76 @@ test('a late notice on an old-rule lesson records the late minutes only (no fee)
   assert.equal(get(a.id).lostMinutes, 15);
   assert.equal(fee(a.id), null);
   assert.equal(h.rows("select note from lessonRequests where lessonId = ?", a.id)[0].note, '15分遅れる：電車が遅れています');
+});
+
+// 取消料がかかる連絡は保護者にも必ず知らせる（規約 第12条4項。2026-12-29 本人「キャンセル料が発生するようなものに関しては連絡が行くように」）
+const toParent = h => h.mails().filter(m => m.to === 'parent@example.invalid');
+test('a cancel or a late notice sent by the student with a fee mails the parent once; free changes and the parent’s own notices add no mail', async () => {
+  const { h, parent, k, lesson, fee } = await world();
+  const a = await lesson('2026-11-10'), b = await lesson('2026-11-11'), c = await lesson('2026-11-12'), d = await lesson('2026-11-13');
+  h.clock = at('2026-11-09T12:00:00');
+  let n = toParent(h).length;
+  const free = await h.ok('student/lessons/request', { k, lessonId: d.id, kind: 'rest', note: '合宿' });
+  assert.deepEqual([toParent(h).length, free.familyTold], [n, undefined], '取消料のかからないお休みではメールを増やさない');
+  h.clock = at('2026-11-10T17:00:00');
+  const r = await h.ok('student/lessons/request', { k, lessonId: a.id, kind: 'cancel', note: '部活が長引きます' });
+  assert.deepEqual([r.fee.amount, r.familyTold, toParent(h).length], [3375, true, n + 1]);
+  const m = toParent(h).at(-1);
+  assert.equal(m.subject, '【ステップワイズ】キャンセルの連絡を受け付けました');
+  assert.match(m.body, /架空 一郎さんの授業（生徒さん本人からの連絡）[\s\S]*11\/10[\s\S]*部活が長引きます[\s\S]*キャンセル料 3,375円 は、次の請求に入ります。/);
+  h.clock = at('2026-11-11T17:00:00');
+  await h.ok('student/lessons/request', { k, lessonId: b.id, kind: 'late', lateMinutes: 30 });
+  assert.equal(toParent(h).length, n + 2);
+  assert.match(toParent(h).at(-1).body, /生徒さん本人からの連絡[\s\S]*遅れる30分の取消料は 1,125円です/);
+  h.clock = at('2026-11-12T17:00:00');
+  const p = await h.ok('family/login', { email: 'parent@example.invalid', password: 'family password 1' });
+  await h.ok('family/lessons/request', { auth: p.auth, lessonId: c.id, kind: 'cancel', note: '熱が出ました' });
+  assert.deepEqual([toParent(h).length, fee(c.id).amount], [n + 2, 3375], '保護者が自分で出した連絡ではメールを増やさない');
+  assert.ok(parent);
+});
+
+test('on an old-rule lesson the parent hears of the student’s cancel at once, before the classroom decides the amount', async () => {
+  const { h, k, lesson, fee } = await world({ agreed: '' });
+  const a = await lesson('2026-11-10'), b = await lesson('2026-11-11');
+  h.clock = at('2026-11-10T17:00:00');
+  const n = toParent(h).length;
+  const r = await h.ok('student/lessons/request', { k, lessonId: a.id, kind: 'cancel', note: '頭痛' });
+  assert.deepEqual([fee(a.id).decision, r.fee, r.familyTold, toParent(h).length], ['pending', undefined, true, n + 1]);
+  assert.match(toParent(h).at(-1).body, /キャンセル料の対象です。金額は塾で確かめてお知らせします。/);
+  h.clock = at('2026-11-11T17:00:00');
+  await h.ok('student/lessons/request', { k, lessonId: b.id, kind: 'late', lateMinutes: 15 });
+  assert.equal(toParent(h).length, n + 1, '取消料のかからない遅刻では送らない');
+});
+
+test('the fee mail to the parent is dropped if the student’s cancel was withdrawn before it went out', async () => {
+  const { h, k, lesson } = await world();
+  const { currentNotice } = await import(pathToFileURL(path.join(__dirname, '..', 'cf', 'v2', 'notice-policy.mjs')).href);
+  const a = await lesson('2026-11-10');
+  h.clock = at('2026-11-10T16:00:00');
+  const r = await h.ok('student/lessons/request', { k, lessonId: a.id, kind: 'cancel', note: '頭痛' });
+  const item = { ...toParent(h).at(-1), held: false, testOnly: false };
+  assert.equal(await currentNotice(h.db2, item, h.clock), true);
+  await h.ok('student/lessons/withdraw', { k, requestId: r.request.id });
+  assert.equal(await currentNotice(h.db2, item, h.clock), false);
+});
+
+test('lateness recorded by staff mails the parent the fee; the same record again, and a record set back to 0, send nothing', async () => {
+  const { h, auth, k, lesson, get } = await world();
+  const a = await lesson('2026-11-10'), b = await lesson('2026-11-11');
+  h.clock = at('2026-11-10T18:40:00');
+  const n = toParent(h).length, rec = (l, lateMinutes, receivedAt) => h.ok('schedule/lessons/tardy', { auth, id: l.id, version: get(l.id).version, lateMinutes, receivedAt });
+  await rec(a, 30, '2026-11-10T17:30');
+  assert.equal(toParent(h).length, n + 1);
+  assert.equal(toParent(h).at(-1).subject, '【ステップワイズ】遅刻の取消料のお知らせ');
+  assert.match(toParent(h).at(-1).body, /30分の遅刻のため、18:30〜19:30 の授業になりました。\n遅刻30分の取消料は 1,312円です（17:30 にご連絡、率 87.5%）。次の請求に入ります。/);
+  await rec(a, 30, '2026-11-10T17:30');
+  assert.equal(toParent(h).length, n + 1, '同じ内容をもう一度は送らない');
+  await rec(a, 0);
+  assert.equal(toParent(h).length, n + 1, '0分に戻しても送らない');
+  // 生徒の連絡で知らせた遅刻を、塾が同じ内容で記録し直しても送らない
+  h.clock = at('2026-11-11T17:00:00');
+  await h.ok('student/lessons/request', { k, lessonId: b.id, kind: 'late', lateMinutes: 30 });
+  h.clock = at('2026-11-11T18:40:00');
+  await rec(b, 30, '2026-11-11T17:00');
+  assert.equal(toParent(h).length, n + 2);
 });

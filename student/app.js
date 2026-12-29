@@ -11,7 +11,7 @@ import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/as
 import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261130-calign';
 import { referral, referralBanner, referralRow, referralPage, referralClick } from '/assets/v2/referral.js?v=20261206-referral8';
 import { tickets, ticketsBlock } from '/assets/v2/tickets.js?v=20261209-tickets2';
-import { EVENT_KIND } from '/assets/v2/schedule-view.js?v=20261130-latelabel';
+import { EVENT_KIND, lateQuote } from '/assets/v2/schedule-view.js?v=20261130-latelabel';
 import { lessonRows, dayRows, meetingSheet, meetingChip, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261221-schoolev';
 
 const app = document.getElementById('app'), nav = document.getElementById('nav');
@@ -67,9 +67,11 @@ function homeWeek() {
 }
 const upcoming = () => sched.lessons.filter(l => notOver(l, sched.today) && ['proposed', 'decided'].includes(l.status));
 
+// 取消料がかかる連絡は、保護者にも届く（cf/v2/schedule.mjs の lessonRequest。2026-12-29 本人）
+const feeNotice = (l, s) => l.kind !== '体験' && (s.pick === 'cancel' || (s.pick === 'late' && !!s.lateMin && Number(lateQuote(l, s.lateMin).amount || 0) > 0));
 function sheetHtml() {
   const s = sheetState; if (!s || !sched || sched.error) return '';
-  if (s.kind === 'lesson') { const l = findLesson(s.id); return l ? lessonSheet(l, s, { canRequest: sched.permissions.reschedule, busy, sendLabel: '先生に連絡する' }) : ''; }
+  if (s.kind === 'lesson') { const l = findLesson(s.id); return l ? lessonSheet(l, s, { canRequest: sched.permissions.reschedule, busy, sendLabel: feeNotice(l, s) ? '先生と保護者に連絡する' : '先生に連絡する' }) : ''; }
   if (s.kind === 'meeting') { const m = findMeeting(s.id); return m ? meetingSheet(m) : ''; }
   if (s.kind === 'event') return eventSheet([sched.me]);
   return '';
@@ -167,7 +169,7 @@ app.addEventListener('click', ev => {
   captureSheetInputs();
   run(async () => {
     let r;
-    if (a === 'send-change') { const s = sheetState; if (!s || s.kind !== 'lesson' || !s.pick) return; if (s.pick === 'late' && !s.lateMin) return say('遅れる分数を選んでください', 'error'); r = await call('student/lessons/request', { k, lessonId: s.id, kind: s.pick, note: (s.note || '').trim(), ...(s.pick === 'late' ? { lateMinutes: s.lateMin } : {}) }); if (r.ok) { closeSheet(); sched = null; calData = {}; return say('先生に連絡しました' + (r.fee ? `（キャンセル料 ${Number(r.fee.amount).toLocaleString('ja-JP')}円）` : ''), 'ok'); } }
+    if (a === 'send-change') { const s = sheetState; if (!s || s.kind !== 'lesson' || !s.pick) return; if (s.pick === 'late' && !s.lateMin) return say('遅れる分数を選んでください', 'error'); r = await call('student/lessons/request', { k, lessonId: s.id, kind: s.pick, note: (s.note || '').trim(), ...(s.pick === 'late' ? { lateMinutes: s.lateMin } : {}) }); if (r.ok) { closeSheet(); sched = null; calData = {}; return say((r.familyTold ? '先生と保護者に連絡しました' : '先生に連絡しました') + (r.fee ? `（キャンセル料 ${Number(r.fee.amount).toLocaleString('ja-JP')}円）` : ''), 'ok'); } }
     else if (a === 'withdraw') { if (!confirm('この連絡を取り下げますか？')) return; r = await call('student/lessons/withdraw', { k, requestId: b.dataset.id }); if (r.ok) { closeSheet(); sched = null; calData = {}; return say('連絡を取り下げました', 'ok'); } }
     else if (a === 'hw-done' || a === 'hw-undo') { r = await call('student/homework/report', { k, id: b.dataset.id, undo: a === 'hw-undo' }); if (r.ok) { learning = null; return say(a === 'hw-done' ? 'できたと先生に知らせました' : '取り消しました', 'ok'); } }
     else if (a === 'del-event') { r = await call('student/events/delete', { k, id: b.dataset.id }); if (r.ok) { sched = null; calData = {}; return say('消しました', 'ok'); } }
