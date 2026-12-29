@@ -4,7 +4,7 @@
 import { fail, audit } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { hideStaffCode } from './line-staff-code.mjs';
-import { deliverEffects, recordEffects, isLockTimeout, LOCK_BUSY } from './effects.mjs';
+import { deliverEffects, recordEffects, isLockTimeout, isAlreadyGone, LOCK_BUSY } from './effects.mjs';
 
 const LABEL = { mail: 'メール', line: 'LINE', calendarCreate: 'カレンダーに予定を作る', calendarUpdate: 'カレンダーの予定を直す', calendarDelete: 'カレンダーの予定を消す', calendarMeet: 'Meet のリンク' };
 const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
@@ -94,7 +94,10 @@ export async function tidyCalendarEffects(db, now) {
   for (const r of rows) {
     const p = parse(r.payload), end = Date.parse(p.body?.end?.dateTime || '');
     if (r.deliveryState === 'sending' && Date.parse(r.attemptAt || '') > now - STALE_MS) continue;
-    if (end && end < now) {
+    if (isAlreadyGone(p, r.error)) { // もう消えているので、送り直さずに済みにする
+      await db.prepare("update effects set status = 'sent', deliveryState = 'sent', error = '', sentAt = ? where id = ? and status not in ('sent', 'dismissed')").bind(new Date(now).toISOString(), r.id).run();
+      reset++;
+    } else if (end && end < now) {
       await db.prepare("update effects set status = 'dismissed', error = '授業の時間が過ぎたため、カレンダーには送らない' where id = ? and status <> 'sent'").bind(r.id).run();
       dismissed++;
     } else if (r.deliveryState === 'unknown' && isLockTimeout(p, r.error)) {

@@ -13,6 +13,8 @@ export const isLockTimeout = (item,err) => String(item?.kind||'').startsWith('ca
 export const CALENDAR_CHUNK = 10;
 // 予定 ID はこちらで決めて送る（body.id）。同じ ID がもうあると断られたら、前の送信で作れている
 export const isAlreadyMade = (item,err) => item?.kind==='calendarCreate' && !!item.body?.id && /identifier already exists/i.test(String(err||''));
+// 消す頼みに Google が「もう削除済み」と返したら、済み（2026-12-29: 25 件が失敗と数えられた。文の前半は言語が変わるので、英語で返る理由だけを見る）
+export const isAlreadyGone = (item,err) => item?.kind==='calendarDelete' && /resource has been deleted|already deleted/i.test(String(err||''));
 export async function recordEffects(db,items,now) {
   if (!items.length) return [];
   const at=new Date(now).toISOString();
@@ -134,6 +136,7 @@ async function deliverRelay(env,db,queued,fetcher,now) {
         for (const table of ['lessons','meetings']) await db.prepare('update '+table+' set calendarEventId = ? where calendarEventId = ?').bind(eventId,String(q.item.marker)).run();
         if (q.item.wantMeet) meets.push({kind:'calendarMeet',eventId,audience:'calendar'}); // Meet のリンクは書き戻せていないので取りに行く
       }
+      if (state!=='sent' && isAlreadyGone(q.item,err)) {state='sent';err='';}
       if (state==='unknown' && isLockTimeout(q.item,err)) {state='failed';err=LOCK_BUSY;await db.prepare("update effects set deliveryKey = '' where id = ?").bind(q.id).run();}
       const at=new Date(now).toISOString();
       await db.prepare("update effects set status = ?, deliveryState = ?, error = ?, sentAt = ? where id = ? and deliveryState = 'sending'")
