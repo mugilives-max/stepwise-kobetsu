@@ -333,15 +333,19 @@ async function lessonRequest(c, studentIds, who, b) {
   const when = `${l.date.slice(5).replace('-', '/')} ${l.start}〜（${l.subject}）`, from = who.kind === 'family' ? name + 'さんの保護者' : name + 'さん';
   const title = { move: '日時の変更のお願い', rest: 'お休みの連絡', late: '遅刻の連絡', cancel: 'キャンセル' }[kind];
   await staffNotice(c, `【${title}】${name}さん`, `${from}から${title}が届きました。\n${when}${l.status === 'proposed' ? (l.askedAt ? '（確認待ち）' : '（調整中）') : ''}\n${kind === 'late' ? `${lateMin}分遅れます。${lateStart}〜${endText(l.start, l.minutes)} の授業にしました（届いた時点で反映。終わりの時刻は変えない）。${fee ? `取消料 ${fee.amount.toLocaleString('ja-JP')}円。` : ''}${note ? '\n内容: ' + note : ''}` : note ? '内容: ' + note : ''}${kind === 'cancel' ? (fee ? `\n前日23時を過ぎた連絡です（キャンセル料 ${fee.amount.toLocaleString('ja-JP')}円）。` : '\n前日23時を過ぎた連絡です（キャンセル料の対象）。') : ''}`);
-  // 保護者に LINE で受け付けを返す（2026-11-30 本人「両方作る」。押した記録が LINE に残る。メールは増やさない）。生徒本人からの連絡も保護者に知らせる
+  // 保護者に LINE で受け付けを返す（2026-11-30 本人「両方作る」。押した記録が LINE に残る。メールは増やさない）。生徒本人からの連絡も保護者に知らせる。
+  // 生徒本人の連絡で取消料がかかるときだけは、LINE でつながっていない家族にもメールで必ず知らせる（規約 第12条4項。2026-12-29 本人「キャンセル料が発生するようなものに関しては連絡が行くように」）
+  // 今までの決まりの授業は、塾が金額を決める前（判断待ち）でも、連絡があったことをその時点で知らせる
+  const waiting = kind === 'cancel' && !fee ? await c.db.prepare("select amount from cancellationFees where lessonId = ? and decision = 'pending'").bind(l.id).first() : null;
+  const feeByStudent = who.kind === 'student' && Number((fee || waiting || {}).amount || 0) > 0;
   const ack = { move: ['日時の変更のお願いを受け付けました', '塾から代わりの日時をお知らせします。'], rest: ['お休みの連絡を受け付けました', 'この授業はお休みになりました。'], late: ['遅刻の連絡を受け付けました', `${lateStart}〜${endText(l.start, l.minutes)} の授業になります（終わりの時刻は変わりません）。${kind === 'late' && fee ? `\n遅れる${lateMin}分の取消料は ${fee.amount.toLocaleString('ja-JP')}円です（ご連絡の時刻の負担率 ${ratePct(fee.parts.find(p => p.reason === 'tardy').rate)}%）。次の請求に入ります。` : ''}`],
-    cancel: ['キャンセルの連絡を受け付けました', fee ? `キャンセル料 ${fee.amount.toLocaleString('ja-JP')}円 は、次の請求に入ります。` : '塾に伝わりました。'] }[kind];
-  await familyNotice(c, s.id, ack[0], `${name}さんの授業${who.kind === 'student' ? '（生徒さん本人からの連絡）' : ''}\n${lessonLine(l)}${kind === 'late' ? `\n${lateMin}分遅れる${note ? '：' + note : ''}` : note ? '\n内容：' + note : ''}\n\n${ack[1]}`,
-    familyTarget('schedule', { student: s.id, month: l.date.slice(0, 7), kind: 'lesson', refs: next.id + '.' + next.version }), { type: 'requestAck', targets: [{ id: l.id }] }, { lineOnly: true });
+    cancel: ['キャンセルの連絡を受け付けました', fee ? `キャンセル料 ${fee.amount.toLocaleString('ja-JP')}円 は、次の請求に入ります。` : feeByStudent ? '前日23時を過ぎたご連絡のため、キャンセル料の対象です。金額は塾で確かめてお知らせします。' : '塾に伝わりました。'] }[kind];
+  const told = await familyNotice(c, s.id, ack[0], `${name}さんの授業${who.kind === 'student' ? '（生徒さん本人からの連絡）' : ''}\n${lessonLine(l)}${kind === 'late' ? `\n${lateMin}分遅れる${note ? '：' + note : ''}` : note ? '\n内容：' + note : ''}\n\n${ack[1]}`,
+    familyTarget('schedule', { student: s.id, month: l.date.slice(0, 7), kind: 'lesson', refs: next.id + '.' + next.version }), { type: 'requestAck', targets: [{ id: l.id, ...(feeByStudent ? { version: next.version } : {}) }] }, { lineOnly: !feeByStudent });
   // 生徒本人が出した連絡なら、本人の LINE にも受け付けを返す（料金は書かない。line-student.mjs）
   if (who.kind === 'student') await studentAck(c, l, kind, ack[0], kind === 'late' ? `${lateStart}〜${endText(l.start, l.minutes)} の授業になります（終わりの時刻は変わりません）。` : kind === 'cancel' ? '塾に伝わりました。' : ack[1]);
   await audit(c, 'lessonRequest:' + kind, l.id, { request: id });
-  return { lesson: lessonView(next), request: { id, kind, status: ['rest', 'late'].includes(kind) ? 'done' : 'open' }, ...(kind === 'late' ? { late: { minutes: lateMin, start: lateStart, end: endText(l.start, l.minutes) } } : {}), ...(fee ? { fee: { amount: fee.amount } } : {}) };
+  return { lesson: lessonView(next), request: { id, kind, status: ['rest', 'late'].includes(kind) ? 'done' : 'open' }, ...(kind === 'late' ? { late: { minutes: lateMin, start: lateStart, end: endText(l.start, l.minutes) } } : {}), ...(fee ? { fee: { amount: fee.amount } } : {}), ...(feeByStudent ? { familyTold: told } : {}) };
 }
 // 取り下げ: 開始前なら、日時の変更・開始を遅らせたいのお願いを取り下げられる。お休み・キャンセルは授業を決定に戻す
 async function withdrawRequest(c, studentIds, b) {
@@ -1082,8 +1086,15 @@ export const scheduleRoutes = {
     const mins = Number(b.lateMinutes);
     if (!Number.isInteger(mins) || mins < 0 || mins >= Number(l.minutes)) fail('badMinutes', `遅れた分数は0〜${Number(l.minutes) - 1}分にしてください（来なかったときはキャンセルにします）`);
     const at = mins ? noticeAt(c, b, '') : '';
+    const tardyOf = f => (f ? parseParts(f) : []).find(p => p.reason === 'tardy');
+    const was = tardyOf(await c.db.prepare('select parts from cancellationFees where lessonId = ?').bind(l.id).first());
     const fee = await setRateFee(c, l, 'tardy', mins, at);
     const next = await setLesson(c, l, { lostMinutes: mins });
+    // 取消料がかかる遅刻は保護者に知らせる（2026-12-29 本人）。保護者・生徒の連絡で知らせたものと同じ分数・金額なら、もう一度は送らない
+    const part = fee && fee.parts.find(p => p.reason === 'tardy');
+    if (part && part.amount > 0 && !(was && was.amount === part.amount && Number(was.minutes) === mins)) await familyNotice(c, l.studentId, '遅刻の取消料のお知らせ',
+      `${fullName(await studentRow(c, l.studentId))}さんの授業\n${lessonLine(l)}\n\n${mins}分の遅刻のため、${endText(l.start, mins)}〜${endText(l.start, l.minutes)} の授業になりました。${feeText({ amount: part.amount, parts: [part] }, `遅刻${mins}分の取消料`)}次の請求に入ります。`,
+      familyTarget('schedule', { student: l.studentId, month: l.date.slice(0, 7), kind: 'lesson', refs: next.id + '.' + next.version }), { type: 'lesson', targets: [{ id: l.id, version: next.version }] });
     await audit(c, 'lessonTardy', l.id, { minutes: mins, ...(fee ? { amount: fee.amount } : {}) });
     return { lesson: lessonView(next), fee: fee ? { amount: fee.amount } : null };
   },

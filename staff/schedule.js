@@ -753,6 +753,8 @@ export async function scheduleSubmit(ctx, kind, el) {
     return true;
   }
   if (kind === 'sch-tardy') {
+    const l = lessonById(el.dataset.id) || {}, via = ((data && data.students || []).find(x => x.id === l.studentId) || {}).notifyVia || 'メール';
+    if (Number(v.lateMinutes || 0) > 0 && !confirm(`遅刻を記録して、保護者に取消料のお知らせを${via}で送りますか？`)) return true;
     const r = await ctx.call('schedule/lessons/tardy', { id: el.dataset.id, version: Number(el.dataset.version), lateMinutes: Number(v.lateMinutes || 0), receivedAt: v.receivedAt || '' });
     await after(ctx, r, r.ok ? (r.fee ? `遅刻を記録しました（取消料 ${yen(r.fee.amount)}）` : '遅刻の記録を取り消しました') : '');
     return true;
