@@ -146,7 +146,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 
 | ツール | Worker の道 | すること | メール |
 |---|---|---|---|
-| `write_clerk_notes` | `mcp/clerk/notes/write` | 実行記録（did）と、代表に決めてほしいこと（ask。管理画面の「事務員から」に出る） | 0 |
+| `write_clerk_notes` | `mcp/clerk/notes/write` | 実行記録（did）。代表に決めてほしいこと（ask）は 2026-12-29 から新しく書かず、Kura の「連絡」に置く（CLERK.md 5-2） | 0 |
 | `list_clerk_notes` | `mcp/clerk/notes/list` | 未済の ask と、近い日の実行記録 | 0 |
 | `close_clerk_notes` | `mcp/clerk/notes/close` | 片づいた ask を済みにする | 0 |
 | `answer_clerk_ask` | `mcp/clerk/notes/answer` | 本人が会話で答えた ask に、選んだ選択肢と本人の言葉を書く（`/mcp` だけ。事務員の鍵は Worker も断る。2026-11-29） | 0 |
