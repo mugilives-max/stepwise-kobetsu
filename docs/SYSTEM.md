@@ -84,7 +84,7 @@ MCP とは別に、代表の資金の見通し（Kura の Worker `kura`・`kura-
 |---|---|---|
 | `10 23 * * *` | 毎日 8:10 | `runV2Scheduled`（`cf/v2/index.mjs`）：台帳の控え → 控えの警告 → 終わった授業を実施済みに（`settlePastLessons`）→ 前日のテストの結果入力の依頼 → 送られなかったファイルの片付け → 送れなかったメール・カレンダーの送り直し |
 | `0 13 * * *` | 毎日 22:00 | `runV2Nightly`：調整中・確認待ちの授業を代表のカレンダーへ写す（`cf/v2/tentative-calendar.mjs`） |
-| `*/10 * * * *` | 10 分ごと | `runV2Bookings`：時刻になった入塾の招待の予約を送る（`cf/v2/invite-booking.mjs`）。それより前のコードは知らない cron を朝の処理として扱うので、前の版へ戻すときは `wrangler rollback` ではなく、前のコミットを `cf:deploy` で出し直す（cron の設定も一緒に戻る） |
+| `*/10 * * * *` | 10 分ごと | `runV2Bookings`：時刻になった入塾の招待の予約を送り（`cf/v2/invite-booking.mjs`）、途中で切れたカレンダーの送信を片付けて続きを送る（`resumeCalendarEffects`。カレンダーだけ。メール・LINE は送り直さない）。それより前のコードは知らない cron を朝の処理として扱うので、前の版へ戻すときは `wrangler rollback` ではなく、前のコミットを `cf:deploy` で出し直す（cron の設定も一緒に戻る） |
 
 夜中に保護者へメールを送らないよう、朝の処理は 8:10 にしてある。日程の締め切りでの自動確定と請求の自動確定は 2026-11-24 に外した（`9fba6a7`・`e06e3ca`）。決めるのは人（[AGENTS.md](../AGENTS.md) の「授業の日程と合意の考え方」）。
 

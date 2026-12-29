@@ -8,6 +8,11 @@ const skipReason = e => e.testOnly ? 'テスト用のため送らない' : e.hel
 // 結果不明のまま放っておかず、未送信として自動で送り直す（2026-10-29 本人「この送れなかったやつをそのまま放置されるシステムどうにかならないかな」）
 export const LOCK_BUSY = 'Google の処理が混み合って送れませんでした（未送信。自動で送り直します）';
 export const isLockTimeout = (item,err) => String(item?.kind||'').startsWith('calendar') && /ロックのタイムアウト|lock timeout|timed out waiting for lock/i.test(String(err||''));
+// カレンダーは少しずつ送る。操作のあとの送信（waitUntil）は 30 秒ほどで切られるので、途中で切れても「送信中」に残るのは最後の 1 束だけにする
+// （2026-12-21: 48 件と 96 件を先に全部「送信中」にしてから送り、切れて 144 件が残った）。残りは未着手のままなので resumeCalendarEffects が続きを送る
+export const CALENDAR_CHUNK = 10;
+// 予定 ID はこちらで決めて送る（body.id）。同じ ID がもうあると断られたら、前の送信で作れている
+export const isAlreadyMade = (item,err) => item?.kind==='calendarCreate' && !!item.body?.id && /identifier already exists/i.test(String(err||''));
 export async function recordEffects(db,items,now) {
   if (!items.length) return [];
   const at=new Date(now).toISOString();
@@ -35,6 +40,17 @@ async function claim(db,q,now){
     .bind(key,new Date(now).toISOString(),q.id).run();
   if(!r.meta?.changes) return null;
   return (await db.prepare('select deliveryKey from effects where id = ?').bind(q.id).first()).deliveryKey;
+}
+// 1 回の頼みにまとめる束。Apps Script の上限は 50 件、そのうちカレンダーは CALENDAR_CHUNK 件まで
+function chunks(queued){
+  const out=[]; let cur=[],cal=0;
+  for(const q of queued){
+    const isCal=String(q.item.kind).startsWith('calendar');
+    if(cur.length>=50||(isCal&&cal>=CALENDAR_CHUNK)){out.push(cur);cur=[];cal=0;}
+    cur.push(q);if(isCal)cal++;
+  }
+  if(cur.length)out.push(cur);
+  return out;
 }
 async function deliverLine(env,db,queued,fetcher,now){
   let sent=0,failed=0,unknown=0,dismissed=0,blocked=0,error=''; const mails=[];
@@ -68,8 +84,11 @@ async function deliverRelay(env,db,queued,fetcher,now) {
     for (const q of queued) await scheduleDelivery(db,q.item,'hold',new Date(now).toISOString());
     return {sent:0,failed:0,skipped:'GAS_URL / SYNC_KEY が未設定'};
   }
-  const mine=[]; let dismissed=0,blocked=0;
-  for (const q of queued) {
+  let sent=0,failed=0,unknown=0,dismissed=0,blocked=0,error=''; const meets=[],began=Date.now();
+  // 「送信中」にするのは、その束を送る直前。Every item keeps the same durable key across safe retries.
+  for (const chunk of chunks(queued)) {
+   const batch=[];
+   for (const q of chunk) {
     if(q.item.notice?.type==='schedule') {
       let hold=false;
       for(const t of q.item.notice.targets||[]) if(await db.prepare("select 1 from lessons where id = ? and askedAt = ? and noticeState = 'hold'").bind(t.id,t.askedAt).first())hold=true;
@@ -79,15 +98,10 @@ async function deliverRelay(env,db,queued,fetcher,now) {
       await db.prepare("update effects set status = 'dismissed', error = '対象が変更・完了・取消し済み、または送信対象外' where id = ? and status in ('pending','failed') and deliveryState not in ('unknown','sending')").bind(q.id).run();
       dismissed++; continue;
     }
-    const key=newId('delivery');
-    const r=await db.prepare("update effects set deliveryState = 'sending', deliveryKey = case when deliveryKey = '' then ? else deliveryKey end, attempts = attempts + 1, attemptAt = ? where id = ? and status in ('pending','failed') and deliveryState not in ('unknown','sending') and error <> '送っている途中'")
-      .bind(key,new Date(now).toISOString(),q.id).run();
-    if (r.meta?.changes) { const row=await db.prepare('select deliveryKey from effects where id = ?').bind(q.id).first(); mine.push({...q,key:row.deliveryKey}); }
-  }
-  let sent=0,failed=0,unknown=0,error='';
-  // Relay limit is 50. Every item keeps the same durable key across safe retries.
-  for (let start=0;start<mine.length;start+=50) {
-    const batch=mine.slice(start,start+50); let payload=null,transport='';
+    const key=await claim(db,q,now+Date.now()-began); if(key) batch.push({...q,key}); // 送り始めた時刻は束ごと（長い送信の途中を「止まった」と見ないため）
+   }
+    if(!batch.length) continue;
+    let payload=null,transport='';
     const attached=await Promise.all(batch.map(async q=>q.item.kind==='mail'&&Array.isArray(q.item.attachFiles)?(await Promise.all(q.item.attachFiles.slice(0,3).map(id=>mailAttachment(env,db,id).catch(()=>null)))).filter(Boolean):null));
     try {
       const res=await fetcher(env.GAS_URL,{method:'POST',headers:{'Content-Type':'application/json'},redirect:'follow',
@@ -114,6 +128,12 @@ async function deliverRelay(env,db,queued,fetcher,now) {
         else if (batch.length===1 && fs.length===1 && fs[0].kind===q.item.kind) {state=q.item.kind==='mail'?'unknown':'failed';err=fs[0].error||'送信に失敗しました';}
       }
       if (q.item.kind==='calendarCreate' && state==='sent' && !backs.some(w=>w.marker===q.item.marker)) {state='failed';err='カレンダーの予定 ID が返りませんでした';}
+      if (state!=='sent' && isAlreadyMade(q.item,err)) {
+        state='sent';err='';
+        const eventId=q.item.body.id+'@google.com';
+        for (const table of ['lessons','meetings']) await db.prepare('update '+table+' set calendarEventId = ? where calendarEventId = ?').bind(eventId,String(q.item.marker)).run();
+        if (q.item.wantMeet) meets.push({kind:'calendarMeet',eventId,audience:'calendar'}); // Meet のリンクは書き戻せていないので取りに行く
+      }
       if (state==='unknown' && isLockTimeout(q.item,err)) {state='failed';err=LOCK_BUSY;await db.prepare("update effects set deliveryKey = '' where id = ?").bind(q.id).run();}
       const at=new Date(now).toISOString();
       await db.prepare("update effects set status = ?, deliveryState = ?, error = ?, sentAt = ? where id = ? and deliveryState = 'sending'")
@@ -131,5 +151,6 @@ async function deliverRelay(env,db,queued,fetcher,now) {
       if(err)error=err;
     }
   }
+  if(meets.length){const m=await deliverRelay(env,db,await recordEffects(db,meets,now),fetcher,now);sent+=m.sent||0;failed+=m.failed||0;unknown+=m.unknown||0;error=error||m.error||'';}
   return {sent,failed,unknown,dismissed,blocked,error};
 }
