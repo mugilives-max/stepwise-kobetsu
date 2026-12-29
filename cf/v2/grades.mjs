@@ -86,7 +86,7 @@ const fileView = f => ({ id: f.id, studentId: f.studentId, examId: f.examId, nam
 const SHEETS = "select f.*, x.examId, x.status reviewStatus from examFiles x join files f on f.id = x.fileId where f.status = 'ready'";
 
 // 結果の入力待ちのテスト: 共有されたテストの予定が終わって60日以内で、試験（記録・結果なし）がまだないもの
-async function pendingTests(c, studentIds) {
+export async function pendingTests(c, studentIds) {
   if (!studentIds.length) return [];
   const today = todayJst(c.now), q = `(${studentIds.map(() => '?').join(', ')})`;
   const events = (await c.db.prepare(`select e.*, s.familyName, s.givenName from sharedEvents e join students s on s.id = e.studentId where e.kind = 'test' and e.studentId in ${q} and e.dateTo < ? and e.dateTo >= ? order by e.dateTo`).bind(...studentIds, today, addDays(today, -60)).all()).results;

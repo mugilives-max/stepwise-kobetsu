@@ -72,6 +72,8 @@ MCP のサーバーは別の Worker `stepwise-mcp`（`https://stepwise-mcp.stepw
 
 MCP とは別に、代表の資金の見通し（Kura の Worker `kura`・`kura-mcp`）が、月謝の入金の見込みを読む口がある（2026-12-20）。`cf/worker/index.mjs` の `KuraEntrypoint.incomeOutlook` で、中身は `cf/v2/income.mjs`。同じ Cloudflare アカウントの service binding からしか呼べず、インターネットには出ない。鍵は無い。返すのは月・家族の名字と ID・額・支払期限・入金待ちかどうかだけで、何も書かない。この口の名前か返す形を変えるときは、Kura の `money/lib/tuition.ts` も直す。台帳は、要る表を 1 回の往復（batch・11 本）でまとめて読み、請求と同じ計算（`monthPreview` など）にはその行から答える（2026-12-27。家族 × 月の数だけ問い合わせていて、本番で 5 秒かかった）。請求の側（`billing.mjs`・`plan-calc.mjs`・`lesson-plan.mjs`・`plan-usage.mjs`・`specials.mjs`）で問い合わせの文を変えたら、`income.mjs` の `ANSWERS` の同じ文も合わせる（合わせ忘れても結果は正しいままで、遅くなる。`test/v2-income-same.test.cjs` が知らせる）。
 
+同じ入口に、まだ終わっていない用件を読む口もある（2026-12-29。`KuraEntrypoint.openItems`、中身は `cf/v2/open-items.mjs`）。代表が見る用件は Kura の「連絡」1 か所に集める形にしたため（2026-12-29 本人「ステップワイズ管理システムは箱であって、実行機能はKura側に寄せる」）。返すのは、返していない LINE・問い合わせ・授業の連絡・送っていない下書き・5 日以内の未確定の授業・受講計画の送信と承認・キャンセル料の判断・期限を過ぎた入金・結果待ちのテスト・事務員のメモなどで、金額と連絡先は返さず、何も書かない。台帳で済めば次に読んだとき消える。形を変えるときは Kura の `task/lib/desk.ts` も直す。
+
 ツールの一覧・鍵の替え方・確かめ方は [MCP_OPERATIONS.md](MCP_OPERATIONS.md)、事務員の仕事と線引きは [CLERK.md](CLERK.md)。
 
 ## 5. 定時の処理
