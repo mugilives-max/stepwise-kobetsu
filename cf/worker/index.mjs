@@ -10,6 +10,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { health } from "./health.mjs";
 import { handleV2, runV2Scheduled, runV2Nightly, runV2Bookings } from "../v2/index.mjs";
 import { incomeOutlook } from "../v2/income.mjs";
+import { openItems } from "../v2/open-items.mjs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
@@ -37,7 +38,7 @@ const MOVED = {
   errorCode: 'movedToV2', moveTo: { family: '/family/', student: '/student/', staff: '/staff/' },
 };
 
-// Kura（代表の資金の見通し。Worker の kura と kura-mcp）だけが service binding で呼ぶ、読むだけの口（2026-12-20）。
+// Kura（代表の資金の見通しと「連絡」。Worker の kura と kura-mcp）だけが service binding で呼ぶ、読むだけの口（2026-12-20）。
 // 名前つきの入口は、同じ Cloudflare アカウントの binding からしか呼べない（インターネットには出ない）。返すものは cf/v2/income.mjs の頭に書いた
 export class KuraEntrypoint extends WorkerEntrypoint {
   async incomeOutlook(until) {
@@ -45,6 +46,8 @@ export class KuraEntrypoint extends WorkerEntrypoint {
     const now = Date.now(), max = new Date(now + 400 * 86400e3).toISOString().slice(0, 10);
     return incomeOutlook({ env: this.env, db: this.env.DB2, now }, { until: until < max ? until : max });
   }
+  // まだ終わっていない用件（2026-12-29。cf/v2/open-items.mjs）
+  async openItems() { return openItems({ env: this.env, db: this.env.DB2, now: Date.now() }); }
 }
 
 export default {
