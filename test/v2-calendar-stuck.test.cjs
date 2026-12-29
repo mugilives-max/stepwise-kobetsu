@@ -100,6 +100,23 @@ test('要らなくなった作成は、消す頼みを 1 つ積んで取り下�
   assert.notEqual(g.requests.flat().find(x => x.eventId === 'v2t0').deliveryId, key);
 });
 
+test('消す頼みに「もう削除済み」と返ったら済みにする。前に失敗と数えたものも、送り直さずに済みにする', async () => {
+  const w = await world(0), { h, g, fx } = w;
+  const GONE = 'Podczas wywoływania metody calendar.events.delete przez interfejs API wystąpił błąd: Resource has been deleted';
+  const del = id => ({ kind: 'calendarDelete', eventId: id, audience: 'calendar' });
+  const [a, b, c] = await fx.recordEffects(h.env.DB2, [del('v2ta'), del('v2tb'), del('v2tc')], h.clock);
+  const reply = error => async (_u, init) => ({ ok: true, json: async () => ({ ok: true, done: 0, writebacks: [], failed: [], results: JSON.parse(init.body).items.map(i => ({ id: i.deliveryId, status: 'unknown', error })) }) });
+  const state = id => h.rows("select status || '/' || deliveryState || '/' || error s from effects where id = ?", id)[0].s;
+  await fx.deliverEffects(GAS, h.env.DB2, [{ id: a.id, item: a.item }], reply(GONE), h.clock);
+  assert.equal(state(a.id), 'sent/sent/');
+  await fx.deliverEffects(GAS, h.env.DB2, [{ id: c.id, item: c.item }], reply('Backend Error'), h.clock);
+  assert.match(state(c.id), /^failed\/unknown\//, 'ほかの理由は済みにしない');
+  h.db2._sqlite.prepare("update effects set status = 'failed', deliveryState = 'failed', attempts = 3, attemptAt = createdAt, error = ? where id = ?").run('自動で送り直します（' + GONE + '）', b.id);
+  await w.resume();
+  assert.equal(state(b.id), 'sent/sent/');
+  assert.equal(g.requests.length, 0, '送り直していない');
+});
+
 test('確定の授業の作成が切れていても、入っていれば済みにして予定 ID を書き戻し、Meet を取りに行く', async () => {
   const w = await world(0), { h, g, base, auth } = w;
   await h.ok('schedule/lessons/create', { ...base, deliveryMode: 'online', date: '2026-10-12', start: '18:00' });
