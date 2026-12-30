@@ -4,7 +4,8 @@
 // - 料金・請求・契約・受講計画は生徒に送らない。生徒の行は familyId が空なので、家族あての知らせ（line-send.mjs の lineRecipients）には入らない
 // - 保護者は保護者ページの「アカウント」でいつでも止められる
 //  admin/line/student/code   … 代表：合言葉を作る（consent＝保護者の了解の記録が要る）
-//  admin/line/student        … 代表：その生徒のつながり
+//  admin/line/student        … 代表：その生徒のつながりと、選べる友だち（まだだれともつながっていない人）
+//  admin/line/student/link   … 代表：友だちを選んでつなぐ（だれの LINE か分かっているとき。合言葉は要らない。2026-12-30 本人「手動で判断する場合は合言葉なんてやる必要がない」）
 //  admin/line/student/unlink … 代表：外す　　family/line/student/unlink … 保護者：止める
 //  line/students/list・send  … 代表：まだ伝えていない授業を生徒ごとに見て送る
 //  mcp/line/students         … 代表との会話：同じことを dryRun の confirm つきで
@@ -106,26 +107,49 @@ export async function studentAck(c, l, kind, title, tail) {
     text: `【ステップワイズ】${title}\n\n${line(l)}\n\n${tail}`, ...(['rest', 'cancel'].includes(kind) ? { told: { set: [], del: [l.id] } } : {}) });
 }
 
+// つなぐ前の確かめ（合言葉を出すとき・友だちを選んでつなぐときの両方）
+async function linkable(c, b) {
+  if (!lineReady(c.env || {}) || !addFriendUrl(c.env || {})) fail('lineClosed', '公式 LINE がまだ使えません');
+  const s = await c.db.prepare('select s.*, f.status familyStatus from students s join families f on f.id = s.familyId where s.id = ?').bind(String(b.studentId || '')).first();
+  if (!s) fail('notFound', '生徒が見つかりません', 404);
+  if (s.status !== 'enrolled' || s.familyStatus !== 'active') fail('badStatus', '在籍中で、保護者ページに登録済みの家族の生徒だけ、LINE とつなげます', 409);
+  const consent = String(b.consent || '').trim();
+  if (consent.length < 4 || consent.length > 200) fail('needConsent', '保護者の了解を、いつ・どうやってもらったか書いてください（例：12/26 LINE で了解）');
+  if (await contactOf(c.db, s.id)) fail('already', 'この生徒はもう LINE とつながっています。替えるときは、先に外してください', 409);
+  return { s, consent };
+}
+const saveConsent = (c, s, consent, codeHash, expiresAt, usedAt) => c.db.prepare('insert into lineStudentCodes (codeHash, studentId, consent, expiresAt, usedAt, createdBy, createdAt) values (?, ?, ?, ?, ?, ?, ?)').bind(codeHash, s.id, consent, expiresAt, usedAt, 'staff:' + c.actor.id, iso(c.now));
+
 export const lineStudentRoutes = {
   'admin/line/student': async (c, b) => {
     await requireStaff(c, b, 'manager');
-    const id = String(b.studentId || ''), r = await contactOf(c.db, id), last = r ? await c.db.prepare("select consent from lineStudentCodes where studentId = ? order by createdAt desc limit 1").bind(id).first() : null;
-    return { ready: lineReady(c.env || {}) && !!addFriendUrl(c.env || {}), contact: r ? { id: r.id, displayName: r.displayName, linkedAt: r.linkedAt, consent: last ? last.consent : '' } : null };
+    const id = String(b.studentId || ''), r = await contactOf(c.db, id), last = r ? await c.db.prepare("select consent from lineStudentCodes where studentId = ? order by createdAt desc, rowid desc limit 1").bind(id).first() : null;
+    const friends = r ? [] : (await c.db.prepare("select id, displayName, createdAt from lineContacts where kind = 'user' and status = 'pending' order by createdAt desc").all()).results;
+    return { ready: lineReady(c.env || {}) && !!addFriendUrl(c.env || {}), contact: r ? { id: r.id, displayName: r.displayName, linkedAt: r.linkedAt, consent: last ? last.consent : '' } : null, friends: friends.map(x => ({ id: x.id, displayName: x.displayName, addedAt: x.createdAt })) };
   },
   'admin/line/student/code': async (c, b) => {
     await requireStaff(c, b, 'manager');
-    if (!lineReady(c.env || {}) || !addFriendUrl(c.env || {})) fail('lineClosed', '公式 LINE がまだ使えません');
-    const s = await c.db.prepare('select s.*, f.status familyStatus from students s join families f on f.id = s.familyId where s.id = ?').bind(String(b.studentId || '')).first();
-    if (!s) fail('notFound', '生徒が見つかりません', 404);
-    if (s.status !== 'enrolled' || s.familyStatus !== 'active') fail('badStatus', '在籍中で、保護者ページに登録済みの家族の生徒だけ、LINE とつなげます', 409);
-    const consent = String(b.consent || '').trim();
-    if (consent.length < 4 || consent.length > 200) fail('needConsent', '保護者の了解を、いつ・どうやってもらったか書いてください（例：12/26 LINE で了解）');
-    if (await contactOf(c.db, s.id)) fail('already', 'この生徒はもう LINE とつながっています。替えるときは、先に外してください', 409);
+    const { s, consent } = await linkable(c, b);
     const code = newCode(), expiresAt = iso(c.now + CODE_HOURS * 3600e3);
     await closeStudentCodes(c, s.id);
-    await c.db.prepare('insert into lineStudentCodes (codeHash, studentId, consent, expiresAt, createdBy, createdAt) values (?, ?, ?, ?, ?, ?)').bind(sha256Hex(code), s.id, consent, expiresAt, 'staff:' + c.actor.id, iso(c.now)).run();
+    await saveConsent(c, s, consent, sha256Hex(code), expiresAt, '').run();
     await audit(c, 'lineStudentCode', s.id, { consent });
     return { code: code.slice(0, 4) + '-' + code.slice(4), expiresAt, addUrl: addFriendUrl(c.env) };
+  },
+  // 本人には何も届かない（授業の知らせは、ホームの「生徒への知らせ」で文を見て送る）
+  'admin/line/student/link': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const { s, consent } = await linkable(c, b), now = iso(c.now);
+    const row = await c.db.prepare("select * from lineContacts where id = ? and kind = 'user'").bind(String(b.contactId || '')).first();
+    if (!row) fail('notFound', 'その LINE が見つかりません。画面を読み直してください', 404);
+    if (row.status !== 'pending') fail('badStatus', 'この LINE は、もうほかの方とつながっているか、ブロックされたか、つなぎを外したものです', 409);
+    const r = await c.db.prepare("update lineContacts set studentId = ?, familyId = '', staffId = '', status = 'linked', linkedAt = ?, updatedAt = ? where id = ? and status = 'pending' and not exists (select 1 from lineContacts x where x.studentId = ? and x.status = 'linked')").bind(s.id, now, now, row.id, s.id).run();
+    if (!r.meta || !r.meta.changes) fail('conflict', 'ほかの操作で変わりました。画面を読み直してください', 409);
+    await closeStudentCodes(c, s.id);
+    await saveConsent(c, s, consent, sha256Hex('link:' + newCode() + newCode()), now, now).run(); // 了解の記録だけ（合言葉としては使えない）
+    await c.db.prepare("update lineClaims set usedAt = ? where contactId = ? and usedAt = ''").bind(now, row.id).run(); // あいさつで届いた保護者用のリンクは使えなくする
+    await audit(c, 'lineLinked', s.id, { kind: 'student', contact: row.id, by: 'staff', consent });
+    return { displayName: row.displayName };
   },
   'admin/line/student/unlink': async (c, b) => { await requireStaff(c, b, 'manager'); return unlink(c, String(b.id || ''), String(b.studentId || ''), 'staff'); },
   'family/line/student/unlink': async (c, b) => {

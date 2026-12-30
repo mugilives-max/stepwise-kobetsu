@@ -335,7 +335,10 @@ function studentLineBox(ctx, x) {
   let b;
   if (c) b = `<div class="row"><span style="flex:1">${esc(c.displayName || '名前なし')}</span><button class="small-btn" data-action="stl-unlink" data-id="${esc(c.id)}" data-student="${esc(s.id)}" data-name="${esc(s.name)}"${ctx.dis()}>外す</button></div>${c.consent ? `<p class="small muted">保護者の了解：${esc(c.consent)}</p>` : ''}`;
   else if (k) b = `<div style="text-align:center;margin:8px 0"><div style="width:min(220px,70vw);margin:0 auto">${qrSvg(k.addUrl, '公式 LINE を友だち追加する QR コード')}</div><p class="small" style="margin:8px 0 0">1. 生徒のスマートフォンで読み取り、友だち追加する<br>2. トークに、この合言葉を送る</p><p class="serif" style="font-size:28px;letter-spacing:.12em;margin:6px 0">${esc(k.code)}</p><p class="small muted">24 時間・1 回だけ使えます。保護者用のあいさつが届きますが、そのリンクは使いません。</p><button class="small-btn" data-action="stl-check"${ctx.dis()}>つながったか確かめる</button></div>`;
-  else b = `<form data-form="st-line" data-id="${esc(s.id)}"><label>保護者の了解（いつ・どうやって）<input name="consent" maxlength="200" placeholder="12/26 LINE で了解" value="${esc(stLine.consent || '')}" required></label><button class="small-btn"${ctx.dis()}>QR と合言葉を出す</button></form><p class="small muted">つなぐと、授業の決定・変更と前の日のお知らせが本人にも届きます。料金・請求・契約は届きません。</p>`;
+  else {
+    const day = v => { const d = new Date(Date.parse(v) + 9 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; }, free = stLine.friends || [];
+    b = `<form data-form="st-line" data-id="${esc(s.id)}" data-name="${esc(s.name)}"><label>保護者の了解（いつ・どうやって）<input name="consent" maxlength="200" placeholder="12/26 LINE で了解" value="${esc(stLine.consent || '')}" required></label>${free.length ? `<label style="display:block;margin-top:10px">つなぐ LINE<select name="contactId"><option value="">選んでください</option>${free.map(f => `<option value="${esc(f.id)}"${stLine.pick === f.id ? ' selected' : ''}>${esc(f.displayName || '名前なし')}（${day(f.addedAt)} 追加）</option>`).join('')}</select></label><button class="small-btn" style="margin-top:10px" value="link"${ctx.dis()}>つなぐ</button>` : ''}<details style="margin-top:10px"${free.length ? '' : ' open'}><summary class="small">${free.length ? '一覧にない・だれの LINE か分からないとき' : 'QR と合言葉でつなぐ'}</summary><p class="small muted">QR と合言葉を出し、生徒本人に送ってもらいます。</p><button class="small-btn" value="code"${ctx.dis()}>QR と合言葉を出す</button></details></form><p class="small muted">つなぐと、授業の決定・変更と前の日のお知らせが本人にも届きます。料金・請求・契約は届きません。</p>`;
+  }
   return `<h2>生徒本人の公式 LINE</h2>${b}`;
 }
 function basic(ctx, x) {
@@ -559,9 +562,19 @@ async function leaveClick(ctx, a, b) {
 }
 
 // ---------- 入塾前の生徒 ----------
-export async function studentsSubmit(ctx, kind, el) {
+export async function studentsSubmit(ctx, kind, el, sub) {
   if (kind === 'st-line') {
-    const consent = String(new FormData(el).get('consent') || '').trim(), r = await ctx.call('admin/line/student/code', { studentId: el.dataset.id, consent });
+    const fd = new FormData(el), consent = String(fd.get('consent') || '').trim(), link = !!(sub && sub.value === 'link'), contactId = String(fd.get('contactId') || '');
+    if (stLine) { stLine.consent = consent; stLine.pick = contactId; }
+    if (link) {
+      const f = ((stLine && stLine.friends) || []).find(x => x.id === contactId);
+      if (!f) { ctx.say('つなぐ LINE を選んでください', 'error'); return true; }
+      if (!confirm(`${el.dataset.name}さんと、LINE「${f.displayName || '名前なし'}」をつなぎますか？\n\nこれからの授業のお知らせが、この LINE に届くようになります。つないだだけでは何も届きません。`)) return true;
+      const r = await ctx.call('admin/line/student/link', { studentId: el.dataset.id, contactId, consent });
+      if (r.ok) { stLine = null; ctx.say('つながりました。ホームの「生徒への知らせ」から、決まっている授業を送れます', 'ok'); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+      return true;
+    }
+    const r = await ctx.call('admin/line/student/code', { studentId: el.dataset.id, consent });
     if (stLine) stLine.consent = consent; // 出せなかったときも、書いた了解を残す
     if (r.ok) { stLine = { ...stLine, code: r }; ctx.say(''); } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
     return true;

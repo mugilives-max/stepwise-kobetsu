@@ -87,6 +87,30 @@ test('保護者・講師の LINE は生徒とつながらず、生徒の LINE �
   assert.equal((await h.call('admin/line/student/code', { auth, studentId: kid.id, consent: '了解をもらった' })).error.code, 'already');
 });
 
+test('だれの LINE か分かっていれば、友だちを選んで合言葉なしでつなげる。了解の記録は要り、本人には何も届かない', async () => {
+  const { h, auth, fam, kid, code, say, hook, parent, contact, pushes, replies, famAuth, lesson, news } = await world();
+  parent(); await hook([{ type: 'follow', replyToken: 'r', source: { type: 'user', userId: 'US' } }]); await say('U2', 'こんにちは');
+  const token = replies.find(t => /line-link=/.test(t)).match(/line-link=([\w-]+)/)[1], old = await code(), sent = [pushes.length, replies.length];
+  const R = 'admin/line/student/link', id = contact('US').id, w = { auth, studentId: kid.id, contactId: id, consent: '12/30 LINE で了解' };
+  const list = (await h.ok('admin/line/student', { auth, studentId: kid.id })).friends;
+  assert.deepEqual(list.map(x => x.id).sort(), [id, contact('U2').id].sort(), 'つながっている保護者は出ない');
+  assert.equal(JSON.stringify(list).includes('"US"'), false, 'LINE の ID は返さない');
+  assert.equal((await h.call(R, { ...w, consent: '' })).error.code, 'needConsent');
+  assert.equal((await h.call(R, { ...w, contactId: contact('UP').id })).error.code, 'badStatus');
+  assert.equal((await h.call(R, { ...w, contactId: 'lc_x' })).error.code, 'notFound');
+  assert.equal((await h.call(R, { ...w, auth: await h.staffWith(auth, ['teacher'], 'teacher@example.invalid') })).ok, false);
+  assert.equal(contact('US').status, 'pending');
+  await h.ok(R, w);
+  assert.deepEqual([contact('US').studentId, contact('US').familyId, contact('US').status], [kid.id, '', 'linked']);
+  assert.deepEqual([pushes.length, replies.length], sent, 'つないだだけでは何も届かない');
+  const now = await h.ok('admin/line/student', { auth, studentId: kid.id });
+  assert.deepEqual([now.contact.consent, now.friends], ['12/30 LINE で了解', []]);
+  assert.equal((await h.call(R, { ...w, contactId: contact('U2').id })).error.code, 'already');
+  assert.deepEqual(await say('U2', old.code), ['badCode'], '前に出した合言葉は使えない');
+  assert.equal((await h.call('family/line/claim', { auth: await famAuth(), token })).error.code, 'badLink');
+  await lesson('2026-10-10'); assert.equal((await news()).length, 1);
+});
+
 test('決まった・変わった・なくなった授業を、代表が押したときだけ生徒に送る。保護者には届かず、料金は書かない', async () => {
   const { h, auth, kid, lesson, connect, parent, news, send, pushes, row } = await world();
   parent(); const a = await lesson('2026-10-10'), b = await lesson('2026-10-12');
