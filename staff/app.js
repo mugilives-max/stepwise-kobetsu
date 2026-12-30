@@ -10,7 +10,7 @@ import { familiesPage, familyDetailPage, familyBar, familiesBar, familiesSubmit,
 import { schedulePage, scheduleAskPage, scheduleRequestsPage, scheduleSubmit, scheduleClick, resetSchedule, schedulePick, scheduleCreateChange, scheduleMeetingChange, scheduleIgnores } from '/staff/schedule.js?v=20261229-feenotice';
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261205-site';
 import { plansPage, planFamilyPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261226-bankauto';
-import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261229-feenotice';
+import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261230-linepick';
 import { todayPage, todayBar, todayClick, homeSubmit, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, studentLinePage, resetStudentLines, payRemindPage, resetPayRemind, lineInboxPage, resetLineInbox, captureLineInputs, postSlot, postNavItem } from '/staff/home.js?v=20261226-studentline';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { schoolsPage, schoolsSubmit, schoolsClick, resetSchools } from '/staff/schools.js?v=20261221-schoolev';
@@ -359,7 +359,7 @@ app.addEventListener('submit', ev => {
   const submitter = ev.submitter;
   captureRecordInputs(); // 記録の画面の書きかけを、描き直す前に覚えておく
   run(async () => {
-    if (await homeSubmit(ctx, kind, el) || await testsSubmit(ctx, kind, el) || await schoolsSubmit(ctx, kind, el) || await rulesSubmit(ctx, kind, el) || await bankSubmit(ctx, kind, el) || await employmentSubmit(ctx, kind, el) || await studentsSubmit(ctx, kind, el) || await extrasSubmit(ctx, kind, el) || await familiesSubmit(ctx, kind, el) || await scheduleSubmit(ctx, kind, el) || await recordsSubmit(ctx, kind, el, { submitter }) || await billingSubmit(ctx, kind, el) || await gradesSubmit(ctx, kind, el) || await payrollSubmit(ctx, kind, el)) return;
+    if (await homeSubmit(ctx, kind, el) || await testsSubmit(ctx, kind, el) || await schoolsSubmit(ctx, kind, el) || await rulesSubmit(ctx, kind, el) || await bankSubmit(ctx, kind, el) || await employmentSubmit(ctx, kind, el) || await studentsSubmit(ctx, kind, el, submitter) || await extrasSubmit(ctx, kind, el) || await familiesSubmit(ctx, kind, el) || await scheduleSubmit(ctx, kind, el) || await recordsSubmit(ctx, kind, el, { submitter }) || await billingSubmit(ctx, kind, el) || await gradesSubmit(ctx, kind, el) || await payrollSubmit(ctx, kind, el)) return;
     let r;
     if (kind === 'login') { r = await call('staff/login', v); if (r.ok) return signedIn(r); }
     else if (kind === 'forgot') { r = await call('staff/reset/request', v); if (r.ok) return say(r.message, 'ok'); }
