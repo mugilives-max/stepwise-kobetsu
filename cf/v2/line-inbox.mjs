@@ -9,10 +9,11 @@
 //  mcp/line/messages/draft    … 会話の AI・事務員：返事の下書きを書く（送らない）
 // こちらから送る（docs/LINE.md 12 章。0054_line_outbox.sql）。2026-12-04 本人「面談のお願いを公式ラインから送れるように準備しておきたい」
 // - 届いた文が無い家族にも、LINE でつながった保護者（kind user・linked）へ代表が自由な文を 1 通送れる。グループには送らない。つながっていない家族には送らない（メールは増やさない）
-// - 会話の AI・事務員は家族ごとに下書きを 1 つ置くだけ。送るのは代表が画面で届け先と本文を見て押したときだけ
-//  admin/line/outbox/send     … 代表：送る（届け先と下書きの confirm が今と合うときだけ）
-//  admin/line/outbox/drop     … 代表：下書きを消す（何も送らない）
-//  mcp/line/outbox/draft      … 会話の AI・事務員：家族あての下書きを置く（送らない）
+// - 会話の AI・事務員は下書きを置く・直すだけ。送るのは代表が画面で届け先と本文を見て押したときだけ
+// - 下書きは家族ごとに何通でも（用件ごとに 1 通。0068_line_outbox_many.sql）。1 通を送っても消しても、ほかの用件の下書きは残る。2027-01-02 本人「下書きを一つしか持っておけない状態を改めた方がいい」
+//  admin/line/outbox/send     … 代表：1 通を送る（その下書きの confirm が今と合うときだけ）
+//  admin/line/outbox/drop     … 代表：1 通の下書きを消す（何も送らない）
+//  mcp/line/outbox/draft      … 会話の AI・事務員：家族あての下書きを足す・1 通を直す（送らない）
 import { fail, audit, newId, iso, sha256Hex, CONTRACTOR } from './util.mjs';
 import { requireStaff } from './staff.mjs';
 import { isLive } from './accounts.mjs';
@@ -45,13 +46,14 @@ async function listMessages(c, b) {
 // ---- 相手ごとのトーク（代表の画面 #line。docs/LINE.md 8 章。2026-12-04 本人「もっと使いやすい表示にならないかな。一般的なメッセージアプリみたいに」） ----
 // 相手は家族（LINE でつながった保護者）か、まだ結びついていない方（体験・相談）。届いた文（in）と、こちらが送った文（out：返事・こちらから送った連絡・日程などの知らせ）を時刻の順に 1 本に並べる
 // グループ LINE に送ったものは出さない（グループの会話は残していないので、流れにならない）
-// send は、この相手に今送れる道（届いた文への返事 reply か、こちらから送る out）。confirm はそれぞれの道のもの（古い画面・二度押しでは送れない）
+// 下書き（drafts。新しい順）は 1 通ずつ自分の送る道（send）を持つ：届いた文への返事 reply か、こちらから送る out。write は下書きを使わずに書くときの道。confirm はそれぞれのもの（古い画面・二度押しでは送れない）
+// draft・send は、いちばん新しい下書きとその道（前の画面を開いたままの人のため）
 const OWN_TYPES = new Set(['lineReply', 'lineMessage']); // 返事・こちらから送った文は、それぞれの台帳から出す（送信の控えからは出さない）
 async function threads(c, fams) {
   const msgs = (await c.db.prepare(LIST_SQL + ' order by m.receivedAt desc, m.rowid desc limit 500').all()).results.reverse();
   const outs = (await c.db.prepare(`select o.familyId, o.sentText, o.sentAt, ${CONTRACTOR('f')} familyName from lineOutbox o left join families f on f.id = o.familyId where o.status = 'sent' order by o.sentAt desc limit 300`).all()).results;
   const by = new Map();
-  const get = (id, init) => { let t = by.get(id); if (!t) by.set(id, t = { id, who: 'inquiry', name: '', students: [], to: '', items: [], waiting: new Map(), unread: 0, replyDraft: null, fam: null, ...init }); return t; };
+  const get = (id, init) => { let t = by.get(id); if (!t) by.set(id, t = { id, who: 'inquiry', name: '', students: [], to: '', items: [], waiting: new Map(), unread: 0, replies: new Map(), fam: null, ...init }); return t; };
   for (const f of fams) get(f.familyId, { who: 'family', name: f.family, students: f.students, to: f.to, fam: f });
   for (const m of msgs) {
     const fid = m.studentId ? '' : m.familyId || (m.contactStatus === 'linked' ? m.contactFamilyId : '');
@@ -59,7 +61,7 @@ async function threads(c, fams) {
     const open = ['new', 'drafted'].includes(m.status);
     t.items.push({ dir: 'in', text: m.text, at: m.receivedAt, from: m.displayName || '名前なし', ...(open ? { open: true } : {}) });
     if (m.replyText) t.items.push({ dir: 'out', text: m.replyText, at: m.repliedAt });
-    if (open) { t.unread++; t.waiting.set(m.contactId, m); if (m.draft) t.replyDraft = m; }
+    if (open) { t.unread++; t.waiting.set(m.contactId, m); if (m.draft) t.replies.set(m.contactId, m); }
   }
   for (const o of outs) get(o.familyId, { who: 'family', name: o.familyName || '' }).items.push({ dir: 'out', text: o.sentText, at: o.sentAt });
   // 日程・請求・前日の知らせなど、Stepwise が保護者 1 人ずつの LINE に送ったものも同じ流れに出す
@@ -72,17 +74,19 @@ async function threads(c, fams) {
     const t = by.get(p.familyId) || by.get(who[0].id); if (!t) continue;
     t.items.push({ dir: 'out', text: String(p.text || ''), at: e.sentAt });
   }
-  const list = [...by.values()].map(({ waiting, replyDraft, fam, ...t }) => {
+  const list = [...by.values()].map(({ waiting, replies, fam, ...t }) => {
     t.items.sort((x, y) => x.at < y.at ? -1 : x.at > y.at ? 1 : 0);
     const wait = [...waiting.values()], target = wait.filter(m => m.contactStatus !== 'left').at(-1);
-    // 下書きは 1 つだけ欄に出す。返事の下書きと、こちらから送る下書きの両方があれば新しい方（古い方は、新しい方を送るか消したあとに出る）。
-    // 送る道は欄に出した下書きに合わせる（こちらから送る下書きなら out。届いた連絡が済んでいなくても同じ）。前は、届いた連絡が済んでいない間こちらから送る下書きを隠していて、置いた下書きが欄に出なかった（2026-12-05）
-    const rd = target && replyDraft ? { kind: 'reply', text: replyDraft.draft, by: replyDraft.draftBy, at: replyDraft.draftAt } : null;
-    const od = fam && fam.draft ? { kind: 'out', text: fam.draft, by: fam.draftBy, at: fam.draftAt } : null;
-    const draft = rd && od ? (od.at > rd.at ? od : rd) : rd || od;
+    // 返事の下書きは人ごとに 1 つ。送る道は、その人のいちばん新しい文への返事（前の文もまとめて済む）
+    const toReply = m => ({ kind: 'reply', id: m.id, to: m.displayName || '名前なし', confirm: view(m).confirm });
+    const drafts = [
+      ...[...replies.values()].filter(m => m.contactStatus !== 'left').map(m => ({ id: m.id, kind: 'reply', subject: '', text: m.draft, by: m.draftBy, at: m.draftAt, send: toReply(waiting.get(m.contactId)) })),
+      ...(fam ? fam.drafts : []).map(d => ({ id: d.id, kind: 'out', subject: d.subject, text: d.draft, by: d.draftBy, at: d.draftAt, send: { kind: 'out', id: d.id, to: fam.to, confirm: d.confirm } })),
+    ].sort((x, y) => x.at < y.at ? 1 : x.at > y.at ? -1 : 0);
+    // 下書きを使わずに書く文：届いた文が済んでいなければ、その返事。返事の下書きがもう置いてあるなら、返事はそちらで、ここは別の連絡（結びついていない方には送れないので無し）
+    const write = target && !drafts.some(d => d.kind === 'reply' && d.send.id === target.id) ? toReply(target) : fam ? { kind: 'out', to: fam.to, confirm: fam.fresh } : null;
     return { ...t, lastAt: t.items.length ? t.items.at(-1).at : '', done: wait.map(m => m.id), blocked: wait.length > 0 && !target,
-      send: target && !(draft && draft.kind === 'out') ? { kind: 'reply', id: target.id, to: target.displayName || '名前なし', confirm: view(target).confirm } : fam ? { kind: 'out', to: fam.to, confirm: fam.confirm } : null,
-      draft };
+      drafts, write, draft: drafts[0] || null, send: drafts[0] ? drafts[0].send : write };
   });
   list.push(...await webThreads(c)); // ホームページのフォームから届いた相談も同じ並びに（返す欄は無い。連絡先へ返して「済み」）
   // 並び：まだ済んでいない連絡のある相手、下書きのある相手、あとは新しいやり取りの順。やり取りの無い家族は名前の順で下に
@@ -92,26 +96,26 @@ async function threads(c, fams) {
 }
 
 // ---- こちらから送る ----
-// LINE でつながった保護者（kind user）がいる家族。下書きがあれば付ける。confirm は届け先・下書きの版・前に送った数から作る（どれかが変われば古い画面からは送れない）
+// LINE でつながった保護者（kind user）がいる家族。置いてある下書き（drafts。新しい順）を付ける。
+// confirm は下書き 1 通ずつ：届け先とその下書きの版から作る（ほかの下書きを直しても・送っても変わらない）。下書きを使わずに書く文の confirm（fresh）は、届け先と前に送った数から作る
 async function outboxFamilies(c, familyId = '') {
   if (!lineReady(c.env || {})) return [];
   const rows = (await c.db.prepare(`select l.familyId, l.lineId, l.displayName, ${CONTRACTOR('f')} familyName, f.testOnly from lineContacts l join families f on f.id = l.familyId where l.kind = 'user' and l.status = 'linked'${familyId ? ' and l.familyId = ?' : ''} order by familyName, l.linkedAt`).bind(...(familyId ? [familyId] : [])).all()).results;
   if (!rows.length) return [];
-  const drafts = (await c.db.prepare("select * from lineOutbox where status = 'draft'").all()).results;
+  const drafts = (await c.db.prepare("select * from lineOutbox where status = 'draft' order by draftAt desc, rowid desc").all()).results;
   const sent = (await c.db.prepare("select familyId, count(*) n, max(sentAt) at from lineOutbox where status = 'sent' group by familyId").all()).results;
   const kids = (await c.db.prepare("select familyId, familyName, givenName from students where status <> 'left' order by createdAt").all()).results;
   const by = [];
   for (const r of rows) { let f = by.find(x => x.familyId === r.familyId); if (!f) by.push(f = { familyId: r.familyId, family: r.familyName || '', testOnly: !!r.testOnly, list: [] }); f.list.push(r); }
-  return by.map(f => { const d = drafts.find(x => x.familyId === f.familyId) || null, s = sent.find(x => x.familyId === f.familyId) || { n: 0, at: '' };
-    return { familyId: f.familyId, family: f.family, students: kids.filter(k => k.familyId === f.familyId).map(k => [k.familyName, k.givenName].filter(Boolean).join(' ')), testOnly: f.testOnly, to: lineLabel(f.list),
-      draft: d ? d.draft : '', draftBy: d ? d.draftBy : '', draftAt: d ? d.draftAt : '', lastSentAt: s.at || '',
-      ids: f.list.map(x => x.lineId), names: f.list.map(x => x.displayName || ''), row: d,
-      confirm: sha256Hex(JSON.stringify(['outbox', f.familyId, f.list.map(x => x.lineId), d ? d.id : '', d ? d.version : 0, Number(s.n), s.at || ''])).slice(0, 24) }; });
+  return by.map(f => { const ids = f.list.map(x => x.lineId), s = sent.find(x => x.familyId === f.familyId) || { n: 0, at: '' }, sign = (...v) => sha256Hex(JSON.stringify(['outbox', f.familyId, ids, ...v])).slice(0, 24);
+    return { familyId: f.familyId, family: f.family, students: kids.filter(k => k.familyId === f.familyId).map(k => [k.familyName, k.givenName].filter(Boolean).join(' ')), testOnly: f.testOnly, to: lineLabel(f.list), lastSentAt: s.at || '',
+      drafts: drafts.filter(x => x.familyId === f.familyId).map(d => ({ id: d.id, subject: d.subject, draft: d.draft, draftBy: d.draftBy, draftAt: d.draftAt, version: d.version, confirm: sign(d.id, d.version) })),
+      fresh: sign('', Number(s.n), s.at || ''), ids, names: f.list.map(x => x.displayName || '') }; });
 }
-const outView = ({ ids, names, row, ...f }) => f;
+const outView = ({ ids, names, ...f }) => f;
 async function outbox(c, b) {
   const all = await outboxFamilies(c);
-  if (c.serviceWrite) return { outbox: all.filter(f => f.draft).map(({ confirm, ...f }) => outView(f)) }; // 会話の AI・事務員には、置いてある下書きだけ
+  if (c.serviceWrite) return { outbox: all.flatMap(({ drafts, fresh, ids, names, ...f }) => drafts.map(({ confirm, version, ...d }) => ({ ...f, ...d }))) }; // 会話の AI・事務員には、置いてある下書きだけ（1 通 1 件）
   const sent = b.recent === false ? [] : (await c.db.prepare(`select o.id, o.familyId, o.sentText, o.sentTo, o.sentAt, ${CONTRACTOR('f')} familyName from lineOutbox o left join families f on f.id = o.familyId where o.status = 'sent' order by o.sentAt desc limit 5`).all()).results;
   return { families: all.map(outView), sent: sent.map(r => ({ id: r.id, family: r.familyName || '', to: r.sentTo, text: r.sentText, sentAt: r.sentAt })), threads: await threads(c, all) };
 }
@@ -129,12 +133,15 @@ export async function lineInboxWaiting(c) {
   const drafts = lineReady(c.env || {}) ? Number((await c.db.prepare("select count(*) n from lineOutbox o where o.status = 'draft' and exists (select 1 from lineContacts l where l.familyId = o.familyId and l.kind = 'user' and l.status = 'linked')").first()).n || 0) : 0;
   return Number((await c.db.prepare("select count(*) n from lineMessages where status in ('new', 'drafted')").first()).n || 0) + drafts;
 }
-// 送ったら、その相手に残っている下書きを消す（2026-12-05 本人「送信したら下書きは自動で消されるようにするといいと思います」。同じ文を返事として送ったあと、こちらから送る下書きが残って欄にまた出た）
-// 消すのは、その家族あての こちらから送る下書き と、その家族の保護者（結びついていない方はその人）からのまだ済んでいない文に付いた返事の下書き。届いた文そのものは消さない（済んでいない印は残る）。送った文と違う下書きも消す（数を返し、画面に出す）
-async function clearDrafts(c, { familyId = '', contactId = '' }) {
-  let n = 0;
-  if (familyId) n += Number((await c.db.prepare("update lineOutbox set status = 'dropped', version = version + 1 where familyId = ? and status = 'draft'").bind(familyId).run()).meta?.changes || 0);
-  n += Number((await c.db.prepare(`update lineMessages set status = 'new', draft = '', draftBy = '', draftAt = '', version = version + 1 where status = 'drafted' and (contactId = ?${familyId ? " or contactId in (select id from lineContacts where familyId = ? and kind = 'user' and status = 'linked')" : ''})`).bind(contactId, ...(familyId ? [familyId] : [])).run()).meta?.changes || 0);
+// 送った文と同じ文の下書きが別の置き場に残っていたら消す（2026-12-05 本人「送信したら下書きは自動で消されるようにするといいと思います」。下書きの文を返事として送ったあと、同じ文の下書きが残って欄にまた出た）
+// 文の違う下書きは別の用件なので残す（2027-01-02 から。前は、その家族に残っている下書きを全部消していた）。texts は送った文と、そのもとの下書き
+const same = v => String(v || '').replace(/\s+/g, '');
+async function dropSame(c, { familyId = '', contactId = '', texts }) {
+  const hit = new Set(texts.map(same).filter(Boolean)), is = r => hit.has(same(r.draft)); let n = 0;
+  const run = async (sql, r) => { n += Number((await c.db.prepare(sql).bind(r.id, r.version).run()).meta?.changes || 0); };
+  if (familyId) for (const r of (await c.db.prepare("select id, draft, version from lineOutbox where familyId = ? and status = 'draft'").bind(familyId).all()).results.filter(is)) await run("update lineOutbox set status = 'dropped', version = version + 1 where id = ? and version = ? and status = 'draft'", r);
+  const mine = (await c.db.prepare(`select id, draft, version from lineMessages where status = 'drafted' and (contactId = ?${familyId ? " or contactId in (select id from lineContacts where familyId = ? and kind = 'user' and status = 'linked')" : ''})`).bind(contactId, ...(familyId ? [familyId] : [])).all()).results;
+  for (const r of mine.filter(is)) await run("update lineMessages set status = 'new', draft = '', draftBy = '', draftAt = '', version = version + 1 where id = ? and version = ? and status = 'drafted'", r);
   return n;
 }
 async function getMessage(c, id) { const r = await c.db.prepare(LIST_SQL + ' where m.id = ?').bind(String(id || '')).first(); if (!r) fail('notFound', '届いた文が見つかりません', 404); return r; }
@@ -159,7 +166,7 @@ export const lineInboxRoutes = {
     // 同じ人からのまだ済んでいない前の文も、この返事で済みにする（まとめて返すことが多い）
     await c.db.prepare("update lineMessages set status = 'replied', repliedAt = ?, repliedBy = ?, version = version + 1 where contactId = ? and status in ('new', 'drafted') and receivedAt <= ?").bind(now, 'staff:' + c.actor.id, r.contactId, r.receivedAt).run();
     await c.db.prepare('update lineMessages set effectId = ? where id = ?').bind(queued[0].id, r.id).run();
-    const droppedDrafts = await clearDrafts(c, { familyId: r.familyId || (r.contactStatus === 'linked' ? r.contactFamilyId : ''), contactId: r.contactId });
+    const droppedDrafts = await dropSame(c, { familyId: r.familyId || (r.contactStatus === 'linked' ? r.contactFamilyId : ''), contactId: r.contactId, texts: [text, r.draft] });
     await audit(c, 'lineReply', r.contactId, { message: r.id, droppedDrafts });
     return { sent: true, to: r.displayName || '', effectId: queued[0].id, droppedDrafts };
   },
@@ -187,13 +194,14 @@ export const lineInboxRoutes = {
     if (!text) fail('needText', '送る文を書いてください');
     if (text.length > 2000) fail('tooLong', '文は 2000 字までにしてください');
     const STALE = 'ほかの操作で変わりました。画面を読み直してください（何も送っていません）';
-    if (String(b.confirm || '') !== f.confirm) fail('stale', STALE, 409);
-    const now = iso(c.now), fresh = !f.row;
-    // 下書きが無いときは、その場で行を作ってから送る（家族ごとに開いた行は 1 つ。同じ画面から二度押しても 1 通）
-    if (fresh) await c.db.prepare("insert or ignore into lineOutbox (id, familyId, status, version, createdAt) values (?, ?, 'draft', 0, ?)").bind(newId('lo'), f.familyId, now).run();
-    const row = await c.db.prepare("select id from lineOutbox where familyId = ? and status = 'draft'").bind(f.familyId).first();
-    const u = row ? await c.db.prepare("update lineOutbox set status = 'sent', sentText = ?, sentTo = ?, sentAt = ?, sentBy = ?, version = version + 1 where id = ? and version = ? and status = 'draft'").bind(text, f.to, now, 'staff:' + c.actor.id, row.id, fresh ? 0 : f.row.version).run() : null;
-    if (!u || !u.meta || !u.meta.changes) fail('stale', STALE, 409);
+    // どの下書きを送るかは confirm で決まる（id が付いていれば、それとも合うこと）。下書きを使わない文は fresh
+    const confirm = String(b.confirm || ''), d = f.drafts.find(x => x.confirm === confirm) || null, fresh = !d && confirm === f.fresh;
+    if ((!d && !fresh) || (b.id && (!d || d.id !== String(b.id)))) fail('stale', STALE, 409);
+    // 下書きを使わない文は、行の ID を confirm から作る（同じ画面から同時に二度押しても、行は 1 つ＝ 1 通）
+    const now = iso(c.now), by = 'staff:' + c.actor.id, row = { id: d ? d.id : 'lo_' + confirm };
+    const u = d ? await c.db.prepare("update lineOutbox set status = 'sent', sentText = ?, sentTo = ?, sentAt = ?, sentBy = ?, version = version + 1 where id = ? and version = ? and status = 'draft'").bind(text, f.to, now, by, d.id, d.version).run()
+      : await c.db.prepare("insert or ignore into lineOutbox (id, familyId, status, sentText, sentTo, sentAt, sentBy, version, createdAt) values (?, ?, 'sent', ?, ?, ?, ?, 1, ?)").bind(row.id, f.familyId, text, f.to, now, by, now).run();
+    if (!u.meta || !u.meta.changes) fail('stale', STALE, 409);
     const item = { kind: 'line', to: f.ids, names: f.names, familyId: f.familyId, text, notice: { type: 'lineMessage', targets: [{ id: row.id }] }, audience: 'line', held: !(await isLive(c)) };
     const queued = await recordEffects(c.db, [item], c.now);
     if (!queued.length) {
@@ -203,32 +211,51 @@ export const lineInboxRoutes = {
     }
     c.queued = (c.queued || []).concat(queued);
     await c.db.prepare('update lineOutbox set effectId = ? where id = ?').bind(queued[0].id, row.id).run();
-    const droppedDrafts = await clearDrafts(c, { familyId: f.familyId }); // 残っている返事の下書きも消す（送った行はもう sent なので数えない）
-    // 届け先の人からのまだ済んでいない文も、この連絡で済みにする（返事を送ったときと同じ。同じ文を返事としてもう一度送らせない）
-    await c.db.prepare(`update lineMessages set status = 'done', repliedAt = ?, repliedBy = ?, version = version + 1 where status in ('new', 'drafted') and lineId in (${f.ids.map(() => '?').join(',')})`).bind(now, 'staff:' + c.actor.id, ...f.ids).run();
+    const droppedDrafts = await dropSame(c, { familyId: f.familyId, texts: [text, d ? d.draft : ''] });
+    // 届け先の人からのまだ済んでいない文も、この連絡で済みにする（返事を送ったときと同じ）。別の返事の下書きが置いてある人の文は、その返事がまだなので残す
+    await c.db.prepare(`update lineMessages set status = 'done', repliedAt = ?, repliedBy = ?, version = version + 1 where status = 'new' and lineId in (${f.ids.map(() => '?').join(',')}) and contactId not in (select contactId from lineMessages where status = 'drafted')`).bind(now, by, ...f.ids).run();
     await audit(c, 'lineMessage', f.familyId, { outbox: row.id });
     return { sent: true, to: f.to, family: f.family, effectId: queued[0].id, droppedDrafts };
   },
   'admin/line/outbox/drop': async (c, b) => {
     await requireStaff(c, b, 'manager');
-    const u = await c.db.prepare("update lineOutbox set status = 'dropped', version = version + 1 where familyId = ? and status = 'draft'").bind(String(b.familyId || '')).run();
-    if (!u.meta || !u.meta.changes) fail('already', '下書きはもうありません', 409);
+    // id が無いのは前の画面。下書きが 1 通のときだけ、その 1 通のこととする（どれか分からないまま消さない）
+    const rows = (await c.db.prepare("select id, version from lineOutbox where familyId = ? and status = 'draft'").bind(String(b.familyId || '')).all()).results;
+    if (!b.id && rows.length > 1) fail('stale', '下書きがいくつかあります。画面を読み直してください（何も消していません）', 409);
+    const r = b.id ? rows.find(x => x.id === String(b.id)) : rows[0];
+    if (!r) fail('already', '下書きはもうありません', 409);
+    // 見ていた文と違う文になっていたら消さない（confirm は一覧のもの）
+    if (b.confirm && !(await outboxFamily(c, b.familyId)).drafts.some(d => d.id === r.id && d.confirm === String(b.confirm))) fail('stale', 'ほかの操作で変わりました。画面を読み直してください（何も消していません）', 409);
+    const u = await c.db.prepare("update lineOutbox set status = 'dropped', version = version + 1 where id = ? and version = ? and status = 'draft'").bind(r.id, r.version).run();
+    if (!u.meta || !u.meta.changes) fail('stale', 'ほかの操作で変わりました。画面を読み直してください（何も消していません）', 409);
     return { dropped: true };
   },
-  // 会話の AI・事務員：家族（か生徒）を指定して下書きを置く。保護者には何も届かない。同じ家族の前の下書きは置き換える
+  // 会話の AI・事務員：家族（か生徒）を指定して下書きを置く。保護者には何も届かない。
+  // id が無ければ新しく足す（同じ家族のほかの下書きはそのまま。others で返す）。id があれば、その 1 通だけを直す。まったく同じ文がもうあれば足さない（同じ呼び出しの繰り返し）
   'mcp/line/outbox/draft': async (c, b) => {
     await requireStaff(c, b, 'manager');
+    const id = String(b.id || ''), old = id ? await c.db.prepare('select * from lineOutbox where id = ?').bind(id).first() : null;
+    if (id && !old) fail('notFound', 'その下書きが見つかりません（何も変えていません）', 404);
+    if (old && old.status !== 'draft') fail('already', `その下書きはもう${old.status === 'sent' ? '送られています' : '消されています'}（何も変えていません）`, 409);
     let familyId = String(b.familyId || '');
     if (!familyId && b.studentId) { const s = await c.db.prepare('select familyId from students where id = ?').bind(String(b.studentId)).first(); if (!s) fail('notFound', '生徒が見つかりません', 404); familyId = s.familyId; }
-    const draft = String(b.draft || '').trim();
+    if (old && familyId && familyId !== old.familyId) fail('otherFamily', 'その下書きは別の家族のものです（何も変えていません）', 409);
+    if (old) familyId = old.familyId;
+    const draft = String(b.draft || '').trim(), subject = b.subject === undefined ? (old ? old.subject : '') : String(b.subject || '').trim();
     if (!draft) fail('needDraft', '下書きの文を書いてください');
+    if (subject.length > 40) fail('tooLong', '用件の名前は 40 字までにしてください');
     if (draft.length > 2000) fail('tooLong', '下書きは 2000 字までにしてください');
     const f = await outboxFamily(c, familyId);
     if (c.serviceWrite && String(c.env.V2_SERVICE_WRITE_SCOPE || '') !== 'all' && !f.testOnly && !/^【テスト】/.test(f.family)) fail('outOfScope', 'いまはテスト用の家族だけに下書きを置けます（V2_SERVICE_WRITE_SCOPE）', 403);
     const now = iso(c.now), by = c.clerk ? 'clerk' : 'ai';
-    if (f.row) await c.db.prepare("update lineOutbox set draft = ?, draftBy = ?, draftAt = ?, version = version + 1 where id = ? and status = 'draft'").bind(draft, by, now, f.row.id).run();
-    else await c.db.prepare("insert into lineOutbox (id, familyId, status, draft, draftBy, draftAt, version, createdAt) values (?, ?, 'draft', ?, ?, ?, 1, ?)").bind(newId('lo'), f.familyId, draft, by, now, now).run();
-    return { familyId: f.familyId, family: f.family, students: f.students, to: f.to, state: 'draft', replaced: !!(f.row && f.row.draft),
-      note: '下書きを置きました。保護者には何も届いていません。送るのは代表が Stepwise の画面（ホームの「LINE の連絡」→ その家族のトーク）で届け先と本文を見て「送る」を押したときだけです' };
+    const twin = old ? null : f.drafts.find(d => same(d.draft) === same(draft)), rowId = old ? old.id : twin ? twin.id : newId('lo');
+    if (old) {
+      const u = await c.db.prepare("update lineOutbox set draft = ?, subject = ?, draftBy = ?, draftAt = ?, version = version + 1 where id = ? and version = ? and status = 'draft'").bind(draft, subject, by, now, old.id, old.version).run();
+      if (!u.meta || !u.meta.changes) fail('stale', 'ほかの操作で変わりました。読み直してください（何も変えていません）', 409);
+    } else if (!twin) await c.db.prepare("insert into lineOutbox (id, familyId, status, draft, subject, draftBy, draftAt, version, createdAt) values (?, ?, 'draft', ?, ?, ?, ?, 1, ?)").bind(rowId, f.familyId, draft, subject, by, now, now).run();
+    // key は Kura の「連絡」とつなぐ鍵（open-items.mjs と同じ）。replaced は前の形の名残（足すときは何も置き換えない）
+    return { id: rowId, key: 'draft:' + rowId, familyId: f.familyId, family: f.family, students: f.students, to: f.to, state: 'draft', subject: twin ? twin.subject : subject, added: !old && !twin, replaced: !!old, ...(old ? { before: old.draft } : {}),
+      others: f.drafts.filter(d => d.id !== rowId).map(d => ({ id: d.id, subject: d.subject, draft: d.draft, draftAt: d.draftAt })),
+      note: (old ? '下書きを直しました。' : twin ? '同じ文の下書きがもうあるので、足していません。' : '下書きを置きました。') + '保護者には何も届いていません。送るのは代表が Stepwise の画面（ホームの「LINE の連絡」→ その家族のトーク）で届け先と本文を見て「送る」を押したときだけです' };
   },
 };

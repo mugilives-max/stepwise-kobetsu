@@ -24,7 +24,7 @@ export async function openItems(c) {
     all("select m.contactId, m.familyId, m.text, m.receivedAt, l.displayName, l.status contactStatus, l.familyId contactFamilyId, l.studentId from lineMessages m left join lineContacts l on l.id = m.contactId where m.status in ('new', 'drafted') order by m.receivedAt, m.rowid"),
     all("select id, name, grade, message, receivedAt from webInquiries where status = 'new' order by receivedAt"),
     all("select r.id, r.studentId, r.kind, r.note, r.receivedAt, l.date, l.start, l.subject from lessonRequests r join lessons l on l.id = r.lessonId where r.status = 'open' order by r.receivedAt"),
-    all("select familyId, draft, draftAt from lineOutbox where status = 'draft'"),
+    all("select id, familyId, subject, draft, draftAt from lineOutbox where status = 'draft' order by draftAt, rowid"),
     all("select studentId, date, start, subject, createdAt from lessons where status = 'proposed' and date <= ? order by date, start, rowid", addDays(today, 5)),
     all("select studentId, status, startDate, endDate, proposedAt, createdAt from planLines where status = 'proposed' or (status = 'draft' and endDate >= ?) order by startDate, rowid", today),
     all("select f.id, f.studentId, f.decision, f.createdAt, f.reliefRequestedAt, l.date, l.subject from cancellationFees f join lessons l on l.id = f.lessonId where f.decision = 'pending' or f.reliefStatus = 'pending'"),
@@ -48,7 +48,7 @@ export async function openItems(c) {
   }
   for (const r of web) add('web', r.id, 'owner', { family: r.name }, { title: `ホームページの問い合わせ（${r.grade}）`, since: r.receivedAt, detail: cut(r.message) });
   for (const r of requests) { const w = ofStudent(r.studentId); if (w) add('request', r.id, 'owner', w, { title: `${REQUEST[r.kind] || '授業の連絡'}（${md(r.date)} ${r.start} ${r.subject}）`, since: r.receivedAt, due: r.date, detail: cut(r.note) }); }
-  for (const r of outbox) add('draft', r.familyId, 'owner', ofFamily(r.familyId), { title: '送っていない LINE の下書き', since: r.draftAt, detail: cut(r.draft) });
+  for (const r of outbox) add('draft', r.id, 'owner', ofFamily(r.familyId), { title: '送っていない LINE の下書き' + (r.subject ? `（${r.subject}）` : ''), since: r.draftAt, detail: cut(r.draft) });
   for (const [k, rs] of group(lessons, r => kid.has(r.studentId) ? kid.get(r.studentId).familyId + ':' + r.date : '')) {
     const names = [...new Set(rs.map(r => kid.get(r.studentId).givenName))];
     add('lesson', k, 'owner', { ...ofFamily(kid.get(rs[0].studentId).familyId), student: names.join('・') }, { title: `${md(rs[0].date)} の授業 ${rs.length} コマの確定`, since: rs.reduce((a, r) => r.createdAt < a ? r.createdAt : a, rs[0].createdAt), due: rs[0].date, detail: rs.map(r => `${r.start} ${r.subject}`).join('、'), count: rs.length });
