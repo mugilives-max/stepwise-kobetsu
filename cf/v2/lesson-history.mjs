@@ -59,6 +59,7 @@ export async function historyOf(c, lessons) {
       else {
         const to = TO[r.action] || r.d.to;
         if (!to) return; // 状態が変わらない取り下げなど
+        if (r.action === 'lessonAutoDone' && cur === 'done') return; // 同時に開いた画面が、同じ自動の実施済みを二重に残すことがある
         changes = [{ k: 'status', from: r.d.from || cur || (r.action === 'lessonAutoDone' ? 'decided' : ''), to }];
         cur = to;
         if (to === 'done') autoDone = r.action === 'lessonAutoDone'; // 人が押した・戻したものは自動と言わない

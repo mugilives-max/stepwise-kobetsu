@@ -80,8 +80,11 @@ test('前の状態を残していなかったころのお休みも、前の記�
   h.clock = at('2026-09-16T10:00:00'); await view(l.id);
   await ok('rest', l.id);
   h.db2._sqlite.prepare("update auditLog set detail = '{}' where action = 'lessonRest'").run();
+  // 同時の操作で、自動の実施済みが二重に残っていても 1 行にする
+  h.db2._sqlite.prepare("update auditLog set id = id + 1000 where action = 'lessonRest'").run();
+  h.db2._sqlite.prepare("insert into auditLog (id, at, actorKind, actorId, action, target, detail) select id + 500, at, actorKind, actorId, action, target, detail from auditLog where action = 'lessonAutoDone'").run();
   const v = await view(l.id);
-  assert.deepEqual([steps(v)[1], v.undoTo], [['done', 'rested'], 'done']);
+  assert.deepEqual([steps(v), v.undoTo], [[['decided', 'done'], ['done', 'rested']], 'done']);
   await ok('unrest', l.id); assert.equal(w.row(l.id).status, 'done');
 });
 
