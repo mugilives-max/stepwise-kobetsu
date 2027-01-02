@@ -42,11 +42,11 @@ export async function markStudentTold(db, item, at) {
   if (q.length) await db.batch(q);
 }
 export const QUOTA_OUT = '今月の LINE の通数を使い切ったため送れませんでした';
-// 前日の知らせの届け先：その家族のグループ LINE があればグループ（保護者に見えることに意味がある連絡。11/28 の決まり）、なければ保護者 1 人ずつ
+// 前日・当日の朝の知らせの届け先：代表が「授業のお知らせも送る」にしたグループ LINE があればグループ（lessonNotice。つないだだけでは送らない。line-group.mjs）、なければ保護者 1 人ずつ
 export async function remindRecipients(c, familyId) {
   if (!lineReady(c.env || {}) || !familyId) return { kind: '', list: [] };
-  const rows = (await c.db.prepare("select kind, lineId, displayName from lineContacts where familyId = ? and status = 'linked' order by linkedAt").bind(familyId).all()).results;
-  const groups = rows.filter(r => r.kind === 'group');
+  const rows = (await c.db.prepare("select kind, lineId, displayName, lessonNotice from lineContacts where familyId = ? and status = 'linked' order by linkedAt").bind(familyId).all()).results;
+  const groups = rows.filter(r => r.kind === 'group' && Number(r.lessonNotice) === 1).slice(0, 1); // LINE の multicast はグループに使えない。送るのは 1 つのグループだけ
   return groups.length ? { kind: 'group', list: groups } : { kind: 'user', list: rows.filter(r => r.kind === 'user') };
 }
 export const remindLabel = r => r.list.length ? (r.kind === 'group' ? 'グループ LINE（' : 'LINE（') + r.list.map(x => x.displayName || '名前なし').join('・') + '）' : '';

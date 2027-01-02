@@ -19,6 +19,7 @@ async function world({ open = true } = {}) {
     sent.push({ url: String(url), body: init.body ? JSON.parse(init.body) : null });
     if (String(url).includes('/profile/')) return new Response(JSON.stringify({ displayName: '青木 花子' }));
     if (String(url).includes('/summary')) return new Response(JSON.stringify({ groupName: '青木さんと塾' }));
+    if (String(url).endsWith('/members/count')) return new Response(JSON.stringify({ count: 4 }));
     return new Response('{}');
   };
   const hook = async (events, sig) => {
@@ -165,6 +166,9 @@ test('stage 3: tomorrow reminder goes to the family group (preferred over the pa
   }
   const home = await h.ok('home/today', { auth });
   assert.equal(home.todo.find(x => x.key === 'remind').count, 1);
+  // つないだだけのグループには送らない（保護者 1 人へ）。代表が「授業のお知らせも送る」にしたらグループへ
+  assert.equal((await h.ok('line/remind/list', { auth })).families[0].via, 'user');
+  await h.ok('admin/line/group/notice', { auth, contactId: h.rows("select id from lineContacts where kind = 'group'")[0].id, on: true });
   list = await h.ok('line/remind/list', { auth });
   const f = list.families[0];
   assert.deepEqual([f.via, f.to, f.sent], ['group', 'グループ LINE（青木さんと塾）', false]);
@@ -201,6 +205,11 @@ test('morning: on a lesson day the morning job sends that day\'s notice to a lin
   assert.equal(sent.slice(before).filter(x => x.url.endsWith('/message/push')).length, 0);
   // グループがつながる → その日の朝に 1 回
   { const { code } = await h.ok('family/line/code', { auth: fauth }); await hook([{ type: 'message', replyToken: 'b', source: { type: 'group', groupId: 'C1', userId: 'U1' }, message: { type: 'text', text: code } }]); }
+  // つないだだけでは自動で送らない。代表が「授業のお知らせも送る」にした家族だけ
+  before = sent.length;
+  assert.deepEqual((await runV2Scheduled(h.env, morning)).lineRemind, []);
+  assert.equal(sent.slice(before).filter(x => x.url.endsWith('/message/push')).length, 0);
+  await h.ok('admin/line/group/notice', { auth, contactId: h.rows("select id from lineContacts where kind = 'group'")[0].id, on: true });
   before = sent.length;
   r = await runV2Scheduled(h.env, morning);
   assert.deepEqual(r.lineRemind.map(x => x.sent), [true]);

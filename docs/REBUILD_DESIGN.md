@@ -155,6 +155,7 @@ PR #79を `ba1865edb6aa3139de58cafd2c2774c8e82ecd73` で統合し、[Pages 38849
 | `planLines` | 計画の行（科目・種類・回数・1回の時間・1回の料金） |
 | `planUnits` | 計画の内訳（単元）。今の「計画の内訳」 |
 | `approvals` | 保護者の承認・回数の調整・見送り。LINE・電話での承諾の記録を含む |
+| `lineContacts`・`lineOutbox` | 公式 LINE の届け先（保護者・グループ・講師・生徒）と、代表がこちらから送る連絡・下書き。`lineOutbox.contactId` が空なら保護者 1 人ずつ、あればその家族のグループ（[LINE.md](LINE.md) 12・16 章） |
 | `invoices` | 請求。**家族ごと・月ごと**。状態（確定待ち・確定・入金連絡あり・入金済み・取消） |
 | `invoiceItems` | 請求の内訳（生徒ごとの授業・キャンセル料） |
 | `payments` | 入金の記録 |

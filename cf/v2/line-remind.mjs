@@ -1,5 +1,5 @@
 // 授業の前日の知らせ（docs/LINE.md 段 3。0047_line_reminds.sql）。2026-11-29 本人「段 3 に進む」
-// - 明日の確定した授業を家族ごとにまとめ、公式 LINE で知らせる。グループ LINE がつながっていればグループへ（保護者に見えることに意味がある。11/28 の決まり）、なければ保護者 1 人ずつ
+// - 明日の確定した授業を家族ごとにまとめ、公式 LINE で知らせる。代表が「授業のお知らせも送る」にしたグループ LINE があればグループへ、なければ保護者 1 人ずつ
 // - 押して送る段（段 4 で自動にするまでは代表が押す）。ホームの「明日の知らせ」→ #remind で、家族ごとに届け先と本文を見てから「送る」
 // - メールでは送らない（今までも前日の知らせはメールで送っていない）。LINE のつながっていない家族は「LINE なし」と出すだけ
 // - 同じ授業・同じ日時には二度送らない（lineReminds）。送る直前に、授業がまだ確定で同じ版か・つながりが外れていないかを確かめる（notice-policy.mjs）
@@ -7,7 +7,7 @@
 //  line/remind/send … 1 家族に送る（list の confirm が今と合うときだけ）
 // - 面談も入れる（2026-11-29 本人「面談の日のリマインドとか…事務側に回していきたい」→「両方足して」）。家族の登録がある予定の面談だけ。面談の名前は塾の中のメモを含むので出さず「面談」とだけ書く
 //   lineReminds の lessonId には面談の ID（mt_）も入る
-// - 当日の朝の自動の知らせ（2026-12-02 本人「授業がある日のリマインド」→ 当日の朝・毎朝自動で送る）。グループ LINE がつながった家族にだけ、
+// - 当日の朝の自動の知らせ（2026-12-02 本人「授業がある日のリマインド」→ 当日の朝・毎朝自動で送る）。「授業のお知らせも送る」にしたグループ LINE がある家族にだけ、
 //   Worker の朝の定時（8:10）にその日の分を送る（autoRemindToday）。保護者 1 人ずつの家族は今までどおり代表が押す。送る決まり（確定・同じ版・二度送らない）は押すときと同じ
 import { fail, audit, iso, sha256Hex, CONTRACTOR } from './util.mjs';
 import { requireStaff } from './staff.mjs';
@@ -15,6 +15,7 @@ import { todayJst, addDays, lessonLine } from './schedule.mjs';
 import { isLive } from './accounts.mjs';
 import { recordEffects } from './effects.mjs';
 import { remindRecipients, remindLabel, lineReady } from './line-send.mjs';
+import { groupInfo } from './line-group.mjs';
 
 const fullName = s => [s.familyName, s.givenName].filter(Boolean).join(' ');
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
@@ -95,10 +96,10 @@ export async function autoRemindToday(c) {
 }
 
 async function sendRemind(c, f, date, by) {
-    const now = iso(c.now);
+    const now = iso(c.now), members = f.via === 'group' ? (await groupInfo(c.env, f.ids[0])).members : null; // グループは人数分で数える
     const ins = await c.db.batch(f.lessons.map(l => c.db.prepare('insert or ignore into lineReminds (lessonId, at, familyId, createdBy, createdAt) values (?, ?, ?, ?, ?)').bind(l.id, l.date + ' ' + l.start, f.familyId, by, now)));
     if (ins.some(r => !r.meta || !r.meta.changes)) fail('already', 'ほかの操作で送られました（二度は送りません）', 409);
-    const item = { kind: 'line', to: f.ids, names: f.names, familyId: f.familyId, text: f.text, notice: { type: 'remind', targets: f.lessons.map(l => ({ id: l.id, version: l.version, ...(l.meeting ? { meeting: true } : {}) })) }, audience: 'family', held: !(await isLive(c)) };
+    const item = { kind: 'line', to: f.ids, names: f.names, ...(f.via === 'group' ? { group: true, ...(members ? { members } : {}) } : {}), familyId: f.familyId, text: f.text, notice: { type: 'remind', targets: f.lessons.map(l => ({ id: l.id, version: l.version, ...(l.meeting ? { meeting: true } : {}) })) }, audience: 'family', held: !(await isLive(c)) };
     const queued = await recordEffects(c.db, [item], c.now);
     c.queued = (c.queued || []).concat(queued);
     const effectId = queued[0] ? queued[0].id : null;

@@ -162,7 +162,7 @@ Worker か Cloudflare が止まったときだけ、`config.toml` にコメン�
 | `start_inbox_upload` | `mcp/inbox/upload` | 外のファイルを提出箱に入れる送る鍵（10 分・1 回）。**`/mcp` だけ**（Kura 側のエージェントが使う。事務員の入口には出さず、Worker も事務員の鍵では断る。2026-11-28、[MATERIALS.md](MATERIALS.md) 5 章） | 0 |
 | `list_line_messages` | `mcp/line/messages/list` | 公式 LINE の個別のトークに届いた連絡（open・recent）と、家族あてに置いてある下書き（`outbox`）を読む（[LINE.md](LINE.md) 8・12 章） | 0 |
 | `draft_line_reply` | `mcp/line/messages/draft` | 届いた連絡に返事の下書きを置く。保護者には届かない。送るのは代表が画面で | 0 |
-| `draft_line_message` | `mcp/line/outbox/draft` | 届いた文が無い家族にも、家族（生徒か家族の ID）あての連絡の下書きを足す（`id` を付けるとその 1 通だけを直す。用件ごとに何通でも）。保護者には届かない。代表が画面（ホームの「LINE の連絡」→ その家族のトーク）で届け先と本文を見て「送る」を押したときだけ届く。LINE でつながっていない家族は `noLine`（2026-12-04） | 0 |
+| `draft_line_message` | `mcp/line/outbox/draft` | 届いた文が無い家族にも、家族（生徒か家族の ID）あての連絡の下書きを足す（`id` を付けるとその 1 通だけを直す。用件ごとに何通でも）。保護者には届かない。代表が画面（ホームの「LINE の連絡」→ その家族のトーク）で届け先と本文を見て「送る」を押したときだけ届く。届け先は `to`：省くと保護者 1 人ずつ、`group` は家族とつないだグループ LINE（2027-01-02。いくつもあれば `contact_id`。[LINE.md](LINE.md) 16 章）。つながっていない家族は `noLine`・`noGroup`（2026-12-04） | 0 |
 
 ### 2-4. 事務員の入口（`/clerk/mcp`）に出るもの
 

@@ -12,7 +12,7 @@ const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 const mailCopy = (r, p) => r.kind === 'mail' && typeof p.body === 'string' ? hideStaffCode(p.body).replace(/(https?:\/\/\S*?[?#&][\w-]+=)[^&#\s]+/g, '$1…').replace(/([?&][\w-]+=)[^&#\s]+/g, '$1…') : '';
 const view = r => { const p = parse(r.payload); const body = p.body && typeof p.body === 'object' ? p.body : {};
   return { id: r.id, createdAt: r.createdAt, kind: r.kind, label: LABEL[r.kind] || r.kind, status: r.status, deliveryState: r.error === '送っている途中' ? 'unknown' : r.deliveryState, canRetry: p.notice?.type !== 'schedule' && r.error !== '送っている途中' && !['unknown','sending'].includes(r.deliveryState), scheduleNotice: p.notice?.type === 'schedule', attempts: r.attempts, error: r.error, sentAt: r.sentAt,
-    to: r.kind === 'line' ? 'LINE（' + (p.names || []).join('・') + '）' : p.to || '', subject: p.subject || body.summary || (r.kind === 'line' ? String(p.text || '').split(/\r?\n/)[0] : ''), body: r.kind === 'line' ? String(p.text || '') : mailCopy(r, p), audience: p.audience || '', held: !!p.held, testOnly: !!p.testOnly }; };
+    to: r.kind === 'line' ? (p.group ? 'グループ LINE（' : 'LINE（') + (p.names || []).join('・') + (p.group && p.members ? `・${p.members}人` : '') + '）' : p.to || '', subject: p.subject || body.summary || (r.kind === 'line' ? String(p.text || '').split(/\r?\n/)[0] : ''), body: r.kind === 'line' ? String(p.text || '') : mailCopy(r, p), audience: p.audience || '', held: !!p.held, testOnly: !!p.testOnly }; };
 const STALE_MS = 10 * 60e3;
 
 export const effectsAdminRoutes = {

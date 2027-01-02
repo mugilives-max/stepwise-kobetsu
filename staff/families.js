@@ -82,9 +82,12 @@ function lineRow(ctx, f, row, cell) {
   if (lineAll.loading || !lineAll.ready) return '';
   const mine = lineAll.contacts.filter(c => c.familyId === f.id && c.status === 'linked');
   const free = f.status === 'active' ? lineAll.contacts.filter(c => c.status === 'pending') : [];
-  const pick = free.length ? `<select id="ln-pick" aria-label="つなぐ LINE">${free.map(c => `<option value="${ctx.esc(c.id)}">${c.kind === 'group' ? 'グループ' : '個人'}：${ctx.esc(c.displayName || '名前なし')}</option>`).join('')}</select><button class="small-btn" data-action="ln-link"${ctx.dis()}>この家族とつなぐ</button>` : '';
+  const pick = free.length ? `<select id="ln-pick" aria-label="つなぐ LINE" style="flex:1 1 180px;width:auto;min-width:0;margin:0">${free.map(c => `<option value="${ctx.esc(c.id)}">${c.kind === 'group' ? 'グループ' : '個人'}：${ctx.esc(c.displayName || '名前なし')}</option>`).join('')}</select><button class="small-btn" data-action="ln-link"${ctx.dis()}>この家族とつなぐ</button>` : '';
   const send = mine.some(c => c.kind !== 'group') ? `<a class="small-btn" href="#line=${encodeURIComponent(f.id)}">LINE を送る</a>` : ''; // こちらから送る（docs/LINE.md 12 章。保護者 1 人ずつにつながった家族だけ）
-  return row('LINE', cell(mine.length ? mine.map(c => `${c.kind === 'group' ? 'グループ' : '個人'}：${ctx.esc(c.displayName || '名前なし')}`).join('<br>') : 'つながっていません', send + pick));
+  const people = mine.filter(c => c.kind !== 'group'), groups = mine.filter(c => c.kind === 'group');
+  // グループは 1 つずつ。送る・授業のお知らせの切り替え・外す（docs/LINE.md 16 章）
+  const gline = groups.map((c, i) => `<div${i || people.length ? ' style="margin-top:10px"' : ''}>${cell(`グループ：${ctx.esc(c.displayName || '名前なし')}${c.lessonNotice ? '<br><span class="small muted">授業のお知らせも届く</span>' : ''}`, `<a class="small-btn" href="#line=${encodeURIComponent(c.id)}">LINE を送る</a><button class="small-btn" data-action="ln-notice" data-id="${ctx.esc(c.id)}"${ctx.dis()}>${c.lessonNotice ? '授業のお知らせを止める' : '授業のお知らせも送る'}</button><button class="small-btn" data-action="ln-unlink" data-id="${ctx.esc(c.id)}"${ctx.dis()}>グループを外す</button>`)}</div>`).join('');
+  return row('LINE', (people.length || !groups.length ? cell(people.length ? people.map(c => `個人：${ctx.esc(c.displayName || '名前なし')}`).join('<br>') : 'つながっていません', send) : '') + gline + (pick ? `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px">${pick}</div>` : ''));
 }
 export function familyDetailPage(ctx, id, tab = 'basic', kind = '') {
   const { esc } = ctx;
@@ -348,9 +351,25 @@ export async function familiesClick(ctx, a, b) {
   }
   if (a === 'ln-link') {
     const c = lineAll && lineAll.contacts ? lineAll.contacts.find(x => x.id === b.dataset.pick) : null; if (!c) return true;
-    if (!confirm(`${c.kind === 'group' ? 'グループ' : '個人'}の LINE「${c.displayName || '名前なし'}」を、${contractorOf(detail)}さんの家族とつなぎますか？\n\nつなぐと、この家族へのお知らせ（日程・前日のお知らせ・請求など）がこの LINE に届くようになります。つながったことを知らせる 1 通をこの LINE に送ります。`)) return true;
+    if (c.kind === 'group') { // つなぐ前に、今のグループ名・人数と、この家族・別の家族の人がいるかを LINE に聞いて見せる
+      const g = await ctx.call('admin/line/group', { contactId: c.id, familyId: detail.id, check: true });
+      if (!g.ok) { if (!ctx.handleAuth(g)) ctx.say(g.error.message, 'error'); return true; }
+      const seen = g.others.length ? `【注意】別の家族（${g.others.join('、')}さん）の方が、このグループにいます。` : g.mine.length ? `この家族の方（${g.mine.join('、')}）が、このグループにいます。` : g.known ? '【注意】この家族でつながっている LINE の方は、このグループにいません。' : 'この家族でつながっている LINE の方がいないため、グループの顔ぶれは確かめられません。';
+      if (!confirm(`${g.to}を、${contractorOf(detail)}さんの家族とつなぎますか？\n\n${seen}\nグループ名が、この家族のものか確かめてください。\n\nつなぐだけでは、グループには何も届きません。`)) return true;
+    } else if (!confirm(`個人の LINE「${c.displayName || '名前なし'}」を、${contractorOf(detail)}さんの家族とつなぎますか？\n\nつなぐと、この家族へのお知らせ（日程・前日のお知らせ・請求など）がこの LINE に届くようになります。つながったことを知らせる 1 通をこの LINE に送ります。`)) return true;
     r = await ctx.call('admin/line/link', { contactId: c.id, familyId: detail.id });
-    if (r.ok) { lineAll = null; detail = null; ctx.say(r.notified ? 'LINE とつなぎました。つながったことを LINE で知らせました' : 'LINE とつなぎました（切り替え前のため、知らせは送っていません）'); return true; }
+    if (r.ok) { lineAll = null; detail = null; ctx.say(c.kind === 'group' ? 'グループ LINE とつなぎました（グループには何も送っていません）' : r.notified ? 'LINE とつなぎました。つながったことを LINE で知らせました' : 'LINE とつなぎました（切り替え前のため、知らせは送っていません）'); return true; }
+  } else if (a === 'ln-unlink' || a === 'ln-notice') {
+    const c = lineAll && lineAll.contacts ? lineAll.contacts.find(x => x.id === b.dataset.id) : null; if (!c) return true;
+    const name = `グループ LINE「${c.displayName || '名前なし'}」`, on = !c.lessonNotice;
+    if (a === 'ln-unlink') {
+      if (!confirm(`${name}を、${contractorOf(detail)}さんの家族から外しますか？\n\n管理画面からこのグループに送れなくなります。グループには何も届きません。あとでつなぎ直せます。`)) return true;
+      r = await ctx.call('admin/line/unlink', { id: c.id });
+    } else {
+      if (!confirm(on ? `${name}に、授業のお知らせも送りますか？\n\n授業がある日の朝 8:10 に、自動でグループに届きます（LINE の通数を、1 回ごとに人数分使います）。前日の「明日の知らせ」も、グループあてになります。` : `${name}への授業のお知らせを止めますか？`)) return true;
+      r = await ctx.call('admin/line/group/notice', { contactId: c.id, on });
+    }
+    if (r.ok) { lineAll = null; ctx.say(a === 'ln-unlink' ? 'グループを外しました' : on ? '授業のお知らせも、このグループに送ります' : '授業のお知らせを止めました', 'ok'); return true; }
   } else if (a === 'fam-invite') {
     if (!confirm(`${detail.email} に保護者ページの招待メールを送りますか？`)) return true;
     r = await ctx.call('admin/families/invite', { id: detail.id });

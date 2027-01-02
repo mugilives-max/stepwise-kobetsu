@@ -24,7 +24,7 @@ export async function openItems(c) {
     all("select m.contactId, m.familyId, m.text, m.receivedAt, l.displayName, l.status contactStatus, l.familyId contactFamilyId, l.studentId from lineMessages m left join lineContacts l on l.id = m.contactId where m.status in ('new', 'drafted') order by m.receivedAt, m.rowid"),
     all("select id, name, grade, message, receivedAt from webInquiries where status = 'new' order by receivedAt"),
     all("select r.id, r.studentId, r.kind, r.note, r.receivedAt, l.date, l.start, l.subject from lessonRequests r join lessons l on l.id = r.lessonId where r.status = 'open' order by r.receivedAt"),
-    all("select id, familyId, subject, draft, draftAt from lineOutbox where status = 'draft' order by draftAt, rowid"),
+    all("select id, familyId, subject, draft, draftAt from lineOutbox o where status = 'draft' and (contactId = '' or exists (select 1 from lineContacts l where l.id = o.contactId and l.familyId = o.familyId and l.status = 'linked')) order by draftAt, rowid"),
     all("select studentId, date, start, subject, createdAt from lessons where status = 'proposed' and date <= ? order by date, start, rowid", addDays(today, 5)),
     all("select studentId, status, startDate, endDate, proposedAt, createdAt from planLines where status = 'proposed' or (status = 'draft' and endDate >= ?) order by startDate, rowid", today),
     all("select f.id, f.studentId, f.decision, f.createdAt, f.reliefRequestedAt, l.date, l.subject from cancellationFees f join lessons l on l.id = f.lessonId where f.decision = 'pending' or f.reliefStatus = 'pending'"),
