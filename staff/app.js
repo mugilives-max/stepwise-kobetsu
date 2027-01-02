@@ -11,7 +11,7 @@ import { schedulePage, scheduleAskPage, scheduleRequestsPage, scheduleSubmit, sc
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261205-site';
 import { plansPage, planFamilyPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261226-bankauto';
 import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20270102-closed';
-import { todayPage, todayBar, todayClick, homeSubmit, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, studentLinePage, resetStudentLines, payRemindPage, resetPayRemind, lineInboxPage, resetLineInbox, captureLineInputs, postSlot, postNavItem } from '/staff/home.js?v=20270102-linebook';
+import { todayPage, todayBar, todayClick, homeSubmit, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, studentLinePage, resetStudentLines, payRemindPage, resetPayRemind, lineInboxPage, resetLineInbox, captureLineInputs, postSlot, postNavItem, lineSlot, lineNavItem } from '/staff/home.js?v=20270103-linenav';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { schoolsPage, schoolsSubmit, schoolsClick, resetSchools } from '/staff/schools.js?v=20261221-schoolev';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261221-schoolev';
@@ -135,7 +135,7 @@ function renderBack(r) {
   document.body.classList.toggle('has-bar', !!info);
   // ポスト（事務員から）は上の帯の右端に、どの画面にも（教室管理者だけ。記録を書く画面では出さない）
   bar.querySelectorAll('.post-slot').forEach(x => x.remove());
-  if (me && me.roles.includes('manager') && me.employmentAccess !== false && r.page !== 'record') bar.insertAdjacentHTML('beforeend', postSlot(ctx));
+  if (me && me.roles.includes('manager') && me.employmentAccess !== false && r.page !== 'record') bar.insertAdjacentHTML('beforeend', lineSlot(ctx, r.page === 'line') + postSlot(ctx)); // LINE はポストの左
 }
 // 左のメニューを畳む・開く（PC）
 try { if (localStorage.getItem('sw2_side_closed') === '1') document.body.classList.add('side-closed'); } catch {}
@@ -144,12 +144,12 @@ nav.addEventListener('click', ev => { if (!ev.target.closest('[data-side-toggle]
 const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
 function renderNav() {
   if (!me) { nav.innerHTML = ''; document.body.classList.remove('has-tabs'); return; }
-  const pg = route().page, on = pg === 'clerk' ? 'clerk' : tabOf(pg);
+  const pg = route().page, on = ['clerk', 'line'].includes(pg) ? pg : tabOf(pg);
   // PC では左の帯（Kura と同じ形。2026-11-27 本人「PC 版は上のバーではなく横に出てくるやつ。今のクラのシステムと同じような感じで」）。いちばん上に名前
   // 畳むボタン（アイコンだけの細い帯にする。選んだ形はこの端末に覚える。2026-11-27 本人「畳めるようにも」）。ポストは PC のときだけ左に（スマホ・タブレットは上の帯）
   const closed = document.body.classList.contains('side-closed');
   const head = `<div class="side-brand"><span class="side-name">ステップワイズ<small>スタッフ</small></span><button type="button" class="side-toggle" data-side-toggle aria-label="${closed ? 'メニューを開く' : 'メニューを畳む'}" title="${closed ? 'メニューを開く' : 'メニューを畳む'}" aria-expanded="${!closed}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>${closed ? '<path d="M13 10l2 2-2 2"/>' : '<path d="M16 10l-2 2 2 2"/>'}</svg></button></div>`;
-  const post = me.roles.includes('manager') && me.employmentAccess !== false ? postNavItem(ctx, on === 'clerk') : '';
+  const post = me.roles.includes('manager') && me.employmentAccess !== false ? postNavItem(ctx, on === 'clerk') + lineNavItem(ctx, on === 'line') : '';
   nav.innerHTML = head + post + navItems().map(([k, label, icon]) => `<a href="#${k}" class="${on === k ? 'on' : ''}"${on === k ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon || k] || ''}</svg><span>${label}</span></a>`).join('');
   document.body.classList.add('has-tabs');
 }

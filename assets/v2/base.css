@@ -1354,6 +1354,8 @@ body:is(.staff-a, .family-a, .student-a) button.wk-go:hover { background: #e3e6e
    上の帯は出さない（2026-11-27 本人「そしたらもうヘッダーはいらない」）: 戻る・画面の名前・右のボタンは本文の頭に、地のまま置く。畳むとアイコンだけの細い帯 */
 .side-brand, .side-post, .side-acct { display: none; }
 .post-slot { margin-left: auto; flex: none; }
+.line-slot + .post-slot { margin-left: 0; } /* LINE とポストは右端に並べる */
+@media (max-width: 959px) { .top .in:has(.line-slot) .bar-right:empty { display: none; } } /* 右のボタンが無い画面は、その場所を画面の名前に回す */
 body.focus .post-slot { display: none; }
 @media (min-width: 960px) {
   body:is(.staff-a, .family-a, .student-a).has-tabs { padding-left: 224px; transition: padding-left .2s; }
@@ -1373,7 +1375,8 @@ body.focus .post-slot { display: none; }
   body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-acct { display: flex; margin-top: auto; }
   body.family-a.has-tabs #acct { display: none; } /* アカウントは左のメニューのいちばん下 */
   body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav a:focus-visible, body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-toggle:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-post { display: flex; margin-bottom: 10px; }
+  body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-post { display: flex; }
+  body.staff-a.has-tabs nav#nav .side-post + a:not(.side-post) { margin-top: 10px; } /* ポストと LINE のまとまりのあと */
   body:is(.staff-a, .family-a, .student-a).has-tabs nav#nav .side-n { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #b23a2a; color: #fff; font-size: 11.5px; font-weight: 700; line-height: 20px; text-align: center; }
   /* 畳んだとき: アイコンだけ。件数はアイコンの右上の丸 */
   body:is(.staff-a, .family-a, .student-a).has-tabs.side-closed nav#nav { width: 68px; padding-left: 10px; padding-right: 10px; }
