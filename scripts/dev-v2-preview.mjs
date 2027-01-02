@@ -40,7 +40,7 @@ for (const k of ['LINE_CHANNEL_SECRET', 'LINE_CHANNEL_ACCESS_TOKEN', 'LINE_OA_ID
 if (process.env.LINE_CHANNEL_ACCESS_TOKEN) { const real = globalThis.fetch; globalThis.fetch = async (url, init = {}) => {
   if (!String(url).startsWith('https://api.line.me/')) return real(url, init);
   if (init.body) console.log('[LINE]', String(url).replace('https://api.line.me/v2/bot/', ''), JSON.stringify(JSON.parse(init.body).messages || '').slice(0, 2000));
-  return new Response(JSON.stringify(String(url).includes('/profile/') ? { displayName: '架空 花子（LINE）' } : String(url).includes('/summary') ? { groupName: '架空家と塾' } : {}), { headers: { 'content-type': 'application/json' } });
+  return new Response(JSON.stringify(String(url).includes('/profile/') ? { displayName: '架空 花子（LINE）' } : String(url).includes('/summary') ? { groupName: '架空家と塾' } : String(url).endsWith('/members/count') ? { count: 4 } : /\/member\/[^/]+$/.test(String(url)) ? { userId: decodeURIComponent(String(url).split('/').pop()), displayName: '架空 花子（LINE）' } : /\/message\/quota$/.test(String(url)) ? { type: 'limited', value: 200 } : String(url).endsWith('/consumption') ? { totalUsage: 5 } : {}), { headers: { 'content-type': 'application/json' } });
 }; }
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');

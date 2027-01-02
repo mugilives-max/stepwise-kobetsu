@@ -53,7 +53,7 @@ export async function quotaView(c, s) {
   const by = {}; let recent = 0;
   for (const r of rows) {
     let p; try { p = JSON.parse(r.payload); } catch { continue; }
-    const n = Array.isArray(p.to) ? p.to.length : 1;
+    const n = p.group && p.members > 0 ? p.members : Array.isArray(p.to) ? p.to.length : 1; // グループは送ったときの人数分
     if (r.sentAt >= since) recent += n;
     if (r.sentAt >= from) { const k = LABEL[p.notice && p.notice.type] || 'そのほか'; by[k] = (by[k] || 0) + n; }
   }
