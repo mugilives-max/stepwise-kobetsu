@@ -1242,6 +1242,15 @@ main:has(.ln-app), body.has-tabs main:has(.ln-app) { padding-bottom: 0; }
 .ln-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; } /* 置いてある下書き。選んだ 1 通が下の欄に入る */
 .ln-pick { min-height: 44px; max-width: 100%; margin: 0; padding: 6px 14px; border: 1px solid var(--ha-line); border-radius: 22px; background: none; color: var(--ha-ink); font: inherit; font-size: 14px; line-height: 1.4; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .ln-pick[aria-pressed="true"] { border-color: var(--ha-ai); background: #eef0f6; color: var(--ha-ai); font-weight: 700; }
+.ln-msg.out.ln-booked .ln-bubble { border: 1px dashed var(--ha-ai); background: #fffdf8; }
+.ln-when { margin: 0 0 6px; font-weight: 700; color: var(--ha-ai); }
+.ln-when small { display: block; font-weight: 400; color: var(--ha-muted); }
+.ln-bubble .ln-bad { margin: 0 0 6px; }
+.ln-app .ln-bad { color: var(--ha-shu); font-weight: 700; }
+.ln-acts, .ln-at { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.ln-at { margin-top: 8px; }
+.ln-at input { flex: 1 1 200px; max-width: 280px; min-width: 0; margin: 0; }
+.ln-later { min-height: 44px; margin: 0; padding: 6px 0; border: 0; background: none; color: var(--ha-ai); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ln-row { display: flex; align-items: flex-end; gap: 10px; }
 .ln-reply { flex: 1; min-width: 0; margin: 0; font: inherit; font-size: 14px; line-height: 1.6; max-height: 40vh; resize: none; }
 /* 画面の残りの高さいっぱいに置き、中（一覧・トーク）だけが動く。送った・止まったの知らせが出たら、その分だけ縮む */
