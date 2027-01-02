@@ -1,6 +1,7 @@
 // 生徒・保護者のホームの「今週の授業」（2026-11-27 本人「生徒、保護者の画面にも、スタッフのホームに追加した 1 週間の予定のようなものを」）。
 // スタッフのホーム・生徒の概要と同じ 7 日のカレンダー（日曜始まり、‹ › で週を動かす）。授業を押すと、予定の画面と同じ下から出る画面が開く（data-action="lesson"）。
 // 下書きとお休み・取り消しは出さない。調整中（まだ決まっていない）は枠だけの印、実施済みは薄く。
+import { holidayName, holidayTag } from '/assets/v2/holidays.js?v=20270102-holiday';
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
 const SHOWN = ['proposed', 'decided', 'done'];
@@ -21,7 +22,7 @@ export function portalWeekBox(esc, today, w = {}, names = null, next = null) {
   // 面談（w.meetings）は授業と同じ並びに、時刻の順で。押すと日時・形式（オンラインは Meet）が出る（data-action="meeting"）。コマの数には入れない
   const mchip = m => `<button type="button" class="wk-l mt" data-action="meeting" data-id="${esc(m.id)}"><b>${esc(m.start)}</b>面談${names && names[m.studentId] ? `<small>${esc(names[m.studentId])}</small>` : ''}</button>`;
   const chips = d => list.filter(l => l.date === d).map(l => [l.start, 0, chip(l)]).concat((w.meetings || []).filter(m => m.date === d).map(m => [m.start, 1, mchip(m)])).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2]).join('');
-  const day = (d, i) => `<div class="wk-d${d === today ? ' today' : ''}${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}"><div class="wk-h"><span>${WD[i]}</span>${md(d)}</div>${chips(d)}</div>`;
+  const day = (d, i) => `<div class="wk-d${d === today ? ' today' : ''}${holidayName(d) ? ' hol' : i === 0 ? ' sun' : i === 6 ? ' sat' : ''}"><div class="wk-h"><span>${WD[i]}</span>${md(d)}</div>${holidayTag(d)}${chips(d)}</div>`;
   const move = (n, mark, label) => `<button type="button" class="wk-go" data-action="pwk-move" data-n="${n}" aria-label="${label}">${mark}</button>`;
   const bar = `<div class="wk-bar">${move(-1, '‹', '1週間前')}<div class="wk-range"><b>${md(days[0])}〜${md(days[6])}</b>${off ? '<button type="button" class="small-btn" data-action="pwk-move" data-n="0">今週</button>' : ''}</div>${move(1, '›', '1週間後')}</div>`;
   const open = list.filter(tent).length;

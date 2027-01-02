@@ -8,6 +8,7 @@ import { STATUS, REQUEST, EVENT_KIND, mdw, endOf, statusTag, requestTags, stageL
 import { nowLocal } from '/assets/v2/cancel-rate.js?v=20261028-r16b';
 import { spanMark, spanBar, spanName, spanUntil, SPAN_LABEL } from '/assets/v2/event-span.js?v=20261221-schoolev';
 import { RANK, startChips } from '/assets/v2/month-chips.js?v=20261120-mixpair';
+import { dayNum, holidayTag, holidayLabel, holidayGap } from '/assets/v2/holidays.js?v=20270102-holiday';
 
 let month = null, data = null, sel = null, sheet = null, families = null, loadedFor = '';
 let wantPublish = null; // アラート（未公開）から来たとき、読み込みのあとでその授業だけの画面を開く（2026-11-27 本人「押すと下書きが全部出る画面に移るのは感覚と違う。価値もない」）
@@ -119,11 +120,10 @@ function monthPage(ctx, me, r) {
     const chips = startChips(ls, l => only ? l.subject : short[l.studentId] || '', esc);
     // マスに出す行の数（2026-10-27 本人「授業が多すぎて表示がうまくできない」）: パソコンは5つ、スマホは2つまで出し、それより多いときは「+n」（途中で切らない）
     const lines = bars.concat(chips), cap = phone() ? 3 : 6, shown = lines.length > cap ? lines.slice(0, cap - 1) : lines, more = lines.length - shown.length;
-    const wd = new Date(d + 'T00:00:00Z').getUTCDay();
-    h += `<button class="cell${ymOf(d) !== month ? ' out' : ''}${d === sel ? ' sel' + (shownSel && shownSel !== sel ? ' enter' : '') : ''}${d === data.today ? ' today' : ''}" data-action="sch-day" data-date="${d}" aria-label="${mdw(d)} 授業${ls.length}件">`
-      + `<span class="num${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}">${Number(d.slice(8))}</span>${shown.join('')}${more > 0 ? `<span class="more">+${more}</span>` : ''}</button>`;
+    h += `<button class="cell${ymOf(d) !== month ? ' out' : ''}${d === sel ? ' sel' + (shownSel && shownSel !== sel ? ' enter' : '') : ''}${d === data.today ? ' today' : ''}" data-action="sch-day" data-date="${d}" aria-label="${mdw(d)}${holidayLabel(d)} 授業${ls.length}件">`
+      + `${dayNum(d)}${shown.join('')}${more > 0 ? `<span class="more">+${more}</span>` : ''}</button>`;
   }
-  h += '</div></div>';
+  h += '</div></div>' + holidayGap(month);
   if (!calOpen || !phone()) h += `<div class="cal-handle" role="separator" aria-label="押すか下へ引くと月全体に戻る"><span></span></div>`; // 取っ手: 下へ引くか、押すと閉じる（月全体へ）
   const changed = shownSel && shownSel !== sel; shownSel = sel;
   const showDay = !calOpen || !phone(), leaving = calOpen && !wasOpen && phone();
@@ -254,8 +254,8 @@ function dayPanel(ctx, me, manager, nameOf, staffOf, agenda = false) {
 function oneDay(ctx, me, manager, nameOf, staffOf, d, first) {
   const { esc } = ctx;
   const ls = data.lessons.filter(l => l.date === d).sort((a, b) => a.start.localeCompare(b.start)), offs = data.unavailability.filter(o => o.date === d), evs = groupEvents(data.events.filter(e => e.date <= d && d <= e.dateTo && spanMark(e, d) !== 'mid'), gradeOf), mts = data.meetings.filter(m => m.date === d);
-  let h = first ? `<div class="day-title"><strong>${mdw(d)}</strong><span style="flex:1"></span>${manager ? `<button class="small-btn" data-action="sch-sheet" data-k="create" data-date="${d}">${d < data.today ? '＋ 実施した授業を登録' : '＋ この日に授業'}</button>` : ''}</div>`
-    : `<button class="day-band" data-action="sch-day" data-date="${d}">${mdw(d)}</button>`;
+  let h = first ? `<div class="day-title"><strong>${mdw(d)}</strong>${holidayTag(d)}<span style="flex:1"></span>${manager ? `<button class="small-btn" data-action="sch-sheet" data-k="create" data-date="${d}">${d < data.today ? '＋ 実施した授業を登録' : '＋ この日に授業'}</button>` : ''}</div>`
+    : `<button class="day-band" data-action="sch-day" data-date="${d}">${mdw(d)}${holidayTag(d)}</button>`;
   // 長い期間（冬休みなど）の間の日は、選んだ日にだけ薄い 1 行で「冬休み（1/7 まで）4人」
   if (d === sel) groupEvents(data.events.filter(e => spanMark(e, d) === 'mid' && e.date <= d && d <= e.dateTo)).forEach(g => { h += `<p class="muted small" style="margin:6px 2px">${esc(spanUntil(g))}${only ? '' : g.items.length > 1 ? ` ${g.items.length}人` : ' ' + esc(g.items[0].studentName || '')}</p>`; });
   if (!ls.length && !offs.length && !evs.length && !mts.length) return h + `<p class="muted small"${first ? '' : ' style="margin:4px 2px 8px"'}>予定はありません。</p>`;
