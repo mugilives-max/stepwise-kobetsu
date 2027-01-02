@@ -1,6 +1,7 @@
 // 生徒の概要の「今週の授業」。7 日分のカレンダーに授業を置き、合計と科目ごとのコマ数を上に出す（2026-11-05 本人「ぱっと見で分からない」）。
 // 週は月の予定表と同じ日曜始まり。お休みと取り消しは数えない。
 // ‹ › は予定表の頭に、週の日付を挟んで置く（2026-11-07 本人「一目見てこれがカレンダーの移動に効くんだってわかるのが大事」）。今週は生徒の画面の答えから、ほかの週は w.lessons（読んだ週の授業）から出す。
+import { holidayName, holidayTag } from '/assets/v2/holidays.js?v=20270102-holiday';
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
 const ACTIVE = ['held', 'proposed', 'decided', 'done'];
@@ -33,7 +34,7 @@ export function classWeekBox(esc, today, w = {}) {
   const groups = []; for (const l of list) { const g = groups.find(x => x.date === l.date && x.start === l.start); if (g) g.items.push(l); else groups.push({ date: l.date, start: l.start, items: [l] }); }
   const open = list.filter(tentative).length;
   const chip = g => `<a class="wk-l${g.items.every(l => l.status === 'done') ? ' done' : g.items.some(tentative) ? ' tent' : ''}" href="#schedule/day=${g.date}"><b>${esc(g.start)}</b>${esc(g.items.map(l => short[l.studentId] || '').join('・'))}</a>`;
-  const day = (d, i) => `<div class="wk-d${d === today ? ' today' : ''}${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}"><div class="wk-h"><span>${WD[i]}</span>${md(d)}</div>${groups.filter(g => g.date === d).map(chip).join('')}</div>`;
+  const day = (d, i) => `<div class="wk-d${d === today ? ' today' : ''}${holidayName(d) ? ' hol' : i === 0 ? ' sun' : i === 6 ? ' sat' : ''}"><div class="wk-h"><span>${WD[i]}</span>${md(d)}</div>${holidayTag(d)}${groups.filter(g => g.date === d).map(chip).join('')}</div>`;
   const sum = w.error ? `<p class="notice error">${esc(w.error)}</p>` : !w.lessons ? '<p class="muted small">読み込んでいます…</p>'
     : `<span class="wk-n"><strong>${list.length}</strong>コマ</span>${open ? `<span class="tag warn">調整中 ${open}</span>` : ''}`;
   return `<div class="sec-title">${weekName(off)}の授業</div><div class="sheet wk"><div class="wk-sum">${sum}</div><div class="wk-cal">${weekBar(days, off, 'hwk-move')}<div class="wk-days">${days.map(day).join('')}</div></div></div>`;
@@ -44,7 +45,7 @@ export function weekBox(esc, x, w = {}) {
   const bySubject = {}; for (const l of list) bySubject[l.subject] = (bySubject[l.subject] || 0) + 1;
   const open = list.filter(tentative).length;
   const chip = l => `<a class="wk-l${l.status === 'done' ? ' done' : tentative(l) ? ' tent' : ''}" href="${href}"><b>${esc(l.start)}</b>${esc(l.subject)}${l.kind && l.kind !== '通常' ? `<small>${esc(l.kind)}</small>` : ''}</a>`;
-  const day = (d, i) => `<div class="wk-d${d === x.today ? ' today' : ''}${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}"><div class="wk-h"><span>${WD[i]}</span>${md(d)}</div>${list.filter(l => l.date === d).map(chip).join('')}</div>`;
+  const day = (d, i) => `<div class="wk-d${d === x.today ? ' today' : ''}${holidayName(d) ? ' hol' : i === 0 ? ' sun' : i === 6 ? ' sat' : ''}"><div class="wk-h"><span>${WD[i]}</span>${md(d)}</div>${holidayTag(d)}${list.filter(l => l.date === d).map(chip).join('')}</div>`;
   // 次の授業はいつも、目立つ形で（2026-11-27 本人「ちょこっと記述があるだけで全然目立たない。一目で目立つように」）。調整中・確認待ち・下書きも印つきで
   const next = (x.upcoming || []).filter(l => ['held', 'proposed', 'decided'].includes(l.status)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0] || null;
   const bar = weekBar(days, off, 'wk-move');
