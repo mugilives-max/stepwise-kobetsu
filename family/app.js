@@ -10,7 +10,7 @@ import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enroll
 // ログイン・招待・再設定、アカウント（右上）。切り替える前は「準備中」の案内を出す（health の cutover.live で決める）。
 import { call, session, esc, liveState } from '/assets/v2/api.js';
 import { sideHead, wireSide } from '/assets/v2/side-nav.js?v=20261128-portalside';
-import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
+import { moveView } from '/assets/v2/motion.js?v=20270102-switch';
 import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20270102-closed';
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20270102-holiday';
