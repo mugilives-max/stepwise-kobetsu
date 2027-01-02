@@ -79,13 +79,14 @@ export function lessonRows(lessons, { names = {}, today = '', emptyText = 'こ�
 }
 // 予定表の「選んだ日」の 1 日分: テスト・行事と授業を 1 つの白い枠に
 // meetings: 面談（授業と同じ並びに、時刻の順で）
-export function dayRows(date, lessons, events, { names = {}, canDelete = () => false, pick = null, meetings = [], chosen = false } = {}) {
+export function dayRows(date, lessons, events, { names = {}, canDelete = () => false, pick = null, meetings = [], closures = [], chosen = false } = {}) {
   const ls = lessons.filter(l => l.date === date), ms = meetings.filter(m => m.date === date), on = events.filter(e => e.date <= date && date <= e.dateTo), evs = on.filter(e => spanMark(e, date) !== 'mid');
   // 長い期間の行事（冬休みなど）の間の日は、選んだ日にだけ薄い 1 行
   const mids = chosen ? [...new Set(on.filter(e => spanMark(e, date) === 'mid').map(spanUntil))].map(t => `<p class="muted small" style="margin:4px 2px">${esc(t)}</p>`).join('') : '';
   const timed = ls.map(l => [l.start, 0, lessonRows([l], { names, bare: true, pick })]).concat(ms.map(m => [m.start, 1, meetingRow(m, { names })])).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2]).join('');
-  if (!ls.length && !ms.length && !evs.length) return mids + '<p class="muted small" style="margin:4px 2px 10px">予定はありません。</p>';
-  return mids + '<div class="group">' + evs.map(e => `<div class="evrow"><span class="t"><small>${e.start ? e.start + '〜' + e.end : '終日'}</small></span><span class="b"><span class="nm">${esc(e.title || EVENT_KIND[e.kind])}${spanMark(e, date) ? ' ' + SPAN_LABEL[spanMark(e, date)] : ''}</span><small>${[names[e.studentId] ? esc(given(names[e.studentId])) : '', e.title ? EVENT_KIND[e.kind] : ''].filter(Boolean).join('・')}</small></span>${canDelete(e) ? `<button type="button" class="x" data-action="del-event" data-id="${esc(e.id)}" aria-label="消す">${picon('x')}</button>` : '<span></span>'}</div>`).join('') + timed + '</div>';
+  const closed = closures.includes(date) ? '<div class="evrow"><span class="t"><small>終日</small></span><span class="b"><span class="nm">休校</span></span><span></span></div>' : ''; // 教室全体の休み
+  if (!ls.length && !ms.length && !evs.length && !closed) return mids + '<p class="muted small" style="margin:4px 2px 10px">予定はありません。</p>';
+  return mids + '<div class="group">' + closed + evs.map(e => `<div class="evrow"><span class="t"><small>${e.start ? e.start + '〜' + e.end : '終日'}</small></span><span class="b"><span class="nm">${esc(e.title || EVENT_KIND[e.kind])}${spanMark(e, date) ? ' ' + SPAN_LABEL[spanMark(e, date)] : ''}</span><small>${[names[e.studentId] ? esc(given(names[e.studentId])) : '', e.title ? EVENT_KIND[e.kind] : ''].filter(Boolean).join('・')}</small></span>${canDelete(e) ? `<button type="button" class="x" data-action="del-event" data-id="${esc(e.id)}" aria-label="消す">${picon('x')}</button>` : '<span></span>'}</div>`).join('') + timed + '</div>';
 }
 // ---- 面談 ----
 // 保護者・生徒の予定に出す面談（2026-12-04 本人「保護者から見れるように」「加えて生徒からも見える必要がありますね」）。
@@ -99,6 +100,8 @@ export function meetingSheet(m, { names = {} } = {}) {
   if (m.deliveryMode === 'online' && m.meetUrl) body += `<a class="btn wide" href="${esc(m.meetUrl)}" target="_blank" rel="noopener">${picon('video')} Meet に参加する</a>`;
   return sheet(esc, `${mdw(m.date)} ${m.start}〜${endOf(m.start, m.minutes)}`, body, 'close-sheet');
 }
+// 月の表のマスに出す休校（教室全体の休み。管理画面の表と同じ形）
+export const closedBar = (closures, date) => (closures || []).includes(date) ? ['<span class="bar off">休校</span>'] : [];
 // 月の表のマスに出す面談（授業と同じ形で、時刻と「面談」）
 export const meetingChip = m => `<span class="nm t2 mt"><small class="tm">${m.start}</small><b>面談</b></span>`;
 // 次の授業（ホームの一番上）。押すと同じ下から出る画面

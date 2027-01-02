@@ -462,9 +462,14 @@ async function portalMeetings(c, familyId, from, to, onlyStudentId = '') {
   return rows.filter(m => !onlyStudentId || !m.studentId || m.studentId === onlyStudentId)
     .map(m => ({ id: m.id, studentId: m.studentId || '', date: m.date, start: m.start, minutes: m.minutes, deliveryMode: m.deliveryMode, meetUrl: m.meetUrl || '' }));
 }
+// 休校（2027-01-02 本人「塾の休みっていうか休校ですよね」）: 教室全体・終日の休みの日付だけを、保護者・生徒の予定に出す。
+// 講師ひとりの休み・時間帯だけの休み・メモ（理由）は塾の中のことなので出さない
+async function closedDates(c, from, to) {
+  return (await c.db.prepare("select distinct date from staffUnavailability where staffId = '' and start = '' and date between ? and ? order by date").bind(from, to).all()).results.map(r => r.date);
+}
 async function familyScheduleOf(c, studentIds, from, to, familyId = '', onlyStudentId = '') {
-  const meetings = await portalMeetings(c, familyId, from, to, onlyStudentId);
-  if (!studentIds.length) return { lessons: [], events: [], requests: [], meetings };
+  const meetings = await portalMeetings(c, familyId, from, to, onlyStudentId), closures = await closedDates(c, from, to);
+  if (!studentIds.length) return { lessons: [], events: [], requests: [], meetings, closures };
   const q = `(${studentIds.map(() => '?').join(', ')})`;
   const lessons = (await c.db.prepare(`select * from lessons where studentId in ${q} and date between ? and ? and status <> 'held' and voidedAt = '' order by date, start`).bind(...studentIds, from, to).all()).results;
   const events = (await c.db.prepare(`select * from sharedEvents where studentId in ${q} and dateTo >= ? and date <= ? order by date`).bind(...studentIds, from, to).all()).results
@@ -483,6 +488,7 @@ async function familyScheduleOf(c, studentIds, from, to, familyId = '', onlyStud
     lessons: lessons.map(l => { const v = lessonView(l, { choices: choicesFor(l, c.now), requests: requests.filter(r => r.lessonId === l.id).map(requestView), ...(l.id in quote ? { feeBase: quote[l.id] } : {}), ...(extra[l.id] && extra[l.id].fee ? { extraFee: extra[l.id].fee, ...(extra[l.id].inPeriod ? { overPlan: true } : {}) } : {}), ...(extra[l.id] && extra[l.id].pending ? { planPending: true } : {}), ...(offers[l.id] ? { offer: offers[l.id] } : {}) }); delete v.staffId; return v; }),
     events: events.map(eventView),
     meetings,
+    closures,
   };
 }
 function range(b, today) {

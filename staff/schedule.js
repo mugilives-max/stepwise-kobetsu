@@ -114,7 +114,7 @@ function monthPage(ctx, me, r) {
       if (g.kind === 'test') return g.items.length === 1 && n.length ? ' ' + esc(n[0]) : '';
       return n.length && n.length <= 2 ? ' ' + esc(n.join('・')) : g.items.length > 1 ? `（${g.items.length}）` : ''; };
     const bars = groupEvents(data.events.filter(e => e.date <= d && d <= e.dateTo && e.kind !== 'unavailable'), gradeOf).filter(g => spanMark(g, d) !== 'mid').map(g => g.kind === 'event' ? (spanMark(g, d) ? spanBar(esc(spanName(g.title)), spanMark(g, d)) : spanBar(esc(bandLabel(g)) + whose(g), '')) : `<span class="bar ${g.kind}">${esc(bandLabel(g))}${whose(g)}</span>`)
-      .concat(data.unavailability.filter(o => o.date === d).map(o => `<span class="bar off">${o.staffId ? '休み' : '休校'}</span>`))
+      .concat(data.unavailability.filter(o => o.date === d && !(o.staffId && data.unavailability.some(x => x.date === d && !x.staffId && !x.start))).map(o => `<span class="bar off">${o.staffId ? '休み' : '休校'}</span>`))
       .concat(data.meetings.filter(m => m.date === d).map(m => `<span class="bar meeting">面談${m.withLabel ? ' ' + esc(String(m.withLabel).split(/[\s　]/)[0]) : ''}</span>`));
     // 開始時刻と名前だけ。同じ開始時刻は1行に「13:00 一郎・佐藤」。色は授業ごとの段階（assets/v2/month-chips.js）
     const chips = startChips(ls, l => only ? l.subject : short[l.studentId] || '', esc);
@@ -269,7 +269,7 @@ function oneDay(ctx, me, manager, nameOf, staffOf, d, first) {
     if (school) { h += manager ? `<a class="ev event" href="#schools" style="text-decoration:none"><span class="t">終日</span><span class="b">${body}</span><span class="go">›</span></a>` : `<div class="ev event"><span class="t">終日</span><span class="b">${body}</span><span></span></div>`; return; }
     if (g.kind === 'event') { h += `<div class="ev event"><span class="t">${g.start ? g.start + '〜' : '終日'}</span><span class="b">${body}</span>${manager ? `<button class="x" data-action="sch-ev-del" data-ids="${esc(g.items.map(e => e.id).join(','))}" data-n="${g.items.length}" aria-label="消す"${ctx.dis()}>×</button>` : ''}</div>`; return; }
     h += `<div class="ev ${g.kind}"><span class="t">${g.start ? g.start + '〜' : '終日'}</span><span class="b">${EVENT_KIND[g.kind]}：${esc(names.join('・'))} ${esc(g.title)}</span>${manager ? `<button class="x" data-action="sch-ev-del" data-ids="${esc(g.items.map(e => e.id).join(','))}" data-n="${g.items.length}" aria-label="消す"${ctx.dis()}>×</button>` : ''}</div>`; });
-  offs.forEach(o => { h += `<div class="ev off"><span class="t">${o.start ? o.start + '〜' + o.end : '終日'}</span><span class="b">休み：${esc(o.staffId ? staffOf[o.staffId] || '' : '教室全体')} ${esc(o.note)}</span>${manager || o.staffId === me.id ? `<button class="x" data-action="sch-off-del" data-id="${esc(o.id)}" aria-label="消す"${ctx.dis()}>×</button>` : ''}</div>`; });
+  offs.forEach(o => { h += `<div class="ev off"><span class="t">${o.start ? o.start + '〜' + o.end : '終日'}</span><span class="b">${o.staffId ? '休み：' + esc(staffOf[o.staffId] || '') : o.start ? '休み：教室全体' : '休校'} ${esc(o.note)}</span>${manager || o.staffId === me.id ? `<button class="x" data-action="sch-off-del" data-id="${esc(o.id)}" aria-label="消す"${ctx.dis()}>×</button>` : ''}</div>`; });
   // 面談は授業の行と同じ形：時刻は 2 段、1 行目は相手と「面談」、2 行目に題名（2026-11-27 本人「見た目が整っていない」）
   mts.forEach(m => {
     const note = String(m.title || '').replace(/^面談\s*/, '').replace(/^[（(](.*)[）)]$/, '$1');
@@ -573,7 +573,7 @@ function tardyForm(ctx, l) {
     <div class="row"><button class="primary"${ctx.dis()}>記録する</button><button type="button" data-action="sch-edit-cancel">やめる</button></div></form>`;
 }
 function offForm(ctx, me, manager) {
-  return `<form class="stack" data-form="sch-off" style="margin:0">${manager ? `<label>だれの休み<select name="staffId"><option value="">教室全体</option>${data.staff.map(s => `<option value="${ctx.esc(s.id)}"${s.id === me.id ? ' selected' : ''}>${ctx.esc(s.name)}</option>`).join('')}</select></label>` : ''}
+  return `<form class="stack" data-form="sch-off" style="margin:0">${manager ? `<label>だれの休み<select name="staffId"><option value="">教室全体（休校。家庭にも表示）</option>${data.staff.map(s => `<option value="${ctx.esc(s.id)}"${s.id === me.id ? ' selected' : ''}>${ctx.esc(s.name)}</option>`).join('')}</select></label>` : ''}
     <div class="row"><label style="flex:1">日付<input type="date" name="date" value="${sel || ''}" required></label><label style="flex:1">開始（終日なら空）<input type="time" name="start"></label><label style="flex:1">終了<input type="time" name="end"></label></div>
     <label>メモ（生徒には見せない）<input name="note" maxlength="100"></label><div class="row"><button class="primary"${ctx.dis()}>登録する</button></div></form>`;
 }
