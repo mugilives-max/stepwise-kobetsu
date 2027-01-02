@@ -229,3 +229,19 @@ test('MCP: 請求書に入った授業は下見で止まり、理由が出る。
   h.db2._sqlite.prepare("update families set testOnly = 0 where id = ?").run(fam.id);
   assert.equal((await w('mcp/lessons/void', { lessonId: l.id, version: row(l.id).version, dryRun: true })).error.code, 'outOfScope');
 });
+
+test('仮置き（調整中）の取り消しは予定表と生徒のページに出ない。承認をお願いした授業の取り消しは「取り消し」で残る', async () => {
+  const { h, auth, me, kid, row } = await world();
+  const make = async (date, send) => {
+    await h.ok('schedule/lessons/create', { auth, studentId: kid.id, date, start: '17:00', minutes: 60, subject: '数学', deliveryMode: 'in_person', staffId: me.id, send });
+    return h.rows('select * from lessons where date = ?', date)[0];
+  };
+  h.clock = at('2026-09-01T09:00:00');
+  const draft = await make('2026-09-10', 'show'), asked = await make('2026-09-17', 'show');
+  h.db2._sqlite.prepare("update lessons set askedAt = '2026-09-01T00:00:00Z' where id = ?").run(asked.id); // 承認をお願いしたあと
+  for (const l of [draft, asked]) await h.ok('schedule/lessons/void', { auth, id: l.id, version: row(l.id).version });
+  const seen = (await h.ok('schedule/staff/range', { auth, from: '2026-09-01', to: '2026-09-30' })).lessons;
+  assert.deepEqual(seen.map(x => [x.id, x.voided]), [[asked.id, true]]);
+  assert.deepEqual((await h.ok('students/hub', { auth, studentId: kid.id })).past.map(x => x.id), [asked.id]);
+  assert.deepEqual([row(draft.id).voidedFrom, h.rows("select count(*) n from auditLog where action = 'lessonVoid'")[0].n], ['proposed', 2], '行と記録は残る');
+});

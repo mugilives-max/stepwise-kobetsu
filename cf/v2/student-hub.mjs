@@ -12,7 +12,7 @@ import { currentTerms } from './terms.mjs';
 import { fail, iso, audit, CONTRACTOR } from './util.mjs';
 import { studentLink } from './people.mjs';
 import { requireStaff, rolesOf } from './staff.mjs';
-import { todayJst, nowHmJst, addDays } from './schedule.mjs';
+import { todayJst, nowHmJst, addDays, draftVoid } from './schedule.mjs';
 import { gradesRoutes } from './grades.mjs';
 import { lineRecipients, lineLabel } from './line-send.mjs';
 import { startUpload } from './files.mjs';
@@ -82,7 +82,7 @@ export const studentHubRoutes = {
     if (!s) fail('notFound', '生徒が見つかりません', 404);
     if (!manager && !(await teacherStudents(c, me.id)).has(s.id)) fail('forbidden', '担当の生徒だけ見られます', 403);
     const staff = Object.fromEntries((await c.db.prepare('select id, name from staff').all()).results.map(x => [x.id, x.name]));
-    const all = (await c.db.prepare('select * from lessons where studentId = ? order by date, start').bind(s.id).all()).results;
+    const all = (await c.db.prepare('select * from lessons where studentId = ? order by date, start').bind(s.id).all()).results.filter(l => !draftVoid(l));
     const lessonView = l => ({ id: l.id, date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind, status: l.status, asked: !!l.askedAt, deliveryMode: l.deliveryMode, staffName: staff[l.staffId] || '', confirmBy: l.confirmBy, ...(l.voidedAt ? { voided: true } : {}) });
     const upcoming = all.filter(l => l.date >= today && ['held', 'proposed', 'decided'].includes(l.status)).slice(0, 20).map(lessonView);
     const past = all.filter(l => l.date < today || ['done', 'rested', 'cancelled'].includes(l.status)).slice(-30).reverse().map(lessonView);

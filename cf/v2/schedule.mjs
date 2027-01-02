@@ -610,6 +610,9 @@ async function agreeLessons(c, me, b) {
   return { decided: done.length, lessons: done.map(l => lessonView(l)) };
 }
 
+// 仮置き（調整中。承認のお願いを出していない）のまま取り消した授業か。やる予定だった授業ではないので、予定表にも生徒のページにも出さない（行と監査の記録は残る）。
+// 確認待ち・確定・実施済みから取り消した授業は「取り消し」で残す（2027-01-02 本人「ほんとはやる予定だったんだけど、それが難しくなったとか…だったら残しとく意味がある…ただ単に仮置きして」）
+export const draftVoid = l => !!l.voidedAt && l.voidedFrom === 'proposed' && !l.askedAt;
 // 登録の取り消しができるか（管理画面と MCP の下見で同じ確かめ）。止めるときは理由を返す
 export async function voidCheck(c, l) {
   if (l.voidedAt) fail('badStatus', 'この登録はもう取り消してあります');
@@ -768,7 +771,7 @@ export const scheduleRoutes = {
   'schedule/staff/range': async (c, b) => {
     const me = await requireStaff(c, b, 'manager', 'teacher'), manager = rolesOf(me).includes('manager');
     const { from, to } = range(b, todayJst(c.now));
-    let lessons = (await c.db.prepare('select * from lessons where date between ? and ? order by date, start').bind(from, to).all()).results;
+    let lessons = (await c.db.prepare('select * from lessons where date between ? and ? order by date, start').bind(from, to).all()).results.filter(l => !draftVoid(l));
     let allowed = null;
     if (!manager) { allowed = await teacherStudentIds(c, me.id); lessons = lessons.filter(l => l.staffId === me.id); }
     if (b.studentId) lessons = lessons.filter(l => l.studentId === b.studentId);
