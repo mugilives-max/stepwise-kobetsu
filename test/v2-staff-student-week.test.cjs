@@ -1,7 +1,7 @@
 'use strict';
 // 生徒の概要の「今週の授業」: 7 日分のカレンダーと、合計・科目ごとのコマ数
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs');
-const load = () => import('data:text/javascript,' + encodeURIComponent(fs.readFileSync('staff/student-week.js', 'utf8')));
+const load = () => import('data:text/javascript,' + encodeURIComponent(fs.readFileSync('staff/student-week.js', 'utf8').replace(/'\/assets\/v2\/holidays\.js\?v=[\w-]+'/, JSON.stringify('data:text/javascript,' + encodeURIComponent(fs.readFileSync('assets/v2/holidays.js', 'utf8'))))));
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const l = (id, date, start, subject, status, kind = '通常') => ({ id, date, start, subject, status, kind });
 const world = (past, upcoming) => ({ today: '2026-11-05', student: { id: 's1' }, past, upcoming });

@@ -6,9 +6,9 @@ import { spanMark, spanBar, spanName } from '/assets/v2/event-span.js?v=20261221
 import { call, esc, liveState } from '/assets/v2/api.js';
 import { sideHead, wireSide } from '/assets/v2/side-nav.js?v=20261128-portalside';
 import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
-import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20261204-meetings';
+import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20270102-holiday';
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
-import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20261130-calign';
+import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20270102-holiday';
 import { referral, referralBanner, referralRow, referralPage, referralClick } from '/assets/v2/referral.js?v=20261206-referral8';
 import { tickets, ticketsBlock } from '/assets/v2/tickets.js?v=20261209-tickets2';
 import { EVENT_KIND, lateQuote } from '/assets/v2/schedule-view.js?v=20261130-latelabel';

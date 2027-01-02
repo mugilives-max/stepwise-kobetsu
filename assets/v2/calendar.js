@@ -3,6 +3,7 @@
 // 同じ日をもう一度押すか、取っ手を下へ引くと月全体に戻る。月の表を左右にスワイプ（矢印でも）すると月が替わる。
 // パソコンでは、左に月の表、右に選んだ日の一覧。
 // 使い方: const cal = monthCalendar({ today, onChange }) を 1 つ持ち、描くときに cal.html(...)、描いたあとに cal.afterRender()、押したときに cal.click(action, el)。
+import { dayNum, holidayTag, holidayLabel, holidayGap } from '/assets/v2/holidays.js?v=20270102-holiday';
 export const ymOf = d => d.slice(0, 7);
 // 月の表のマスではテストの名前を縮める（「2学期期末テスト」→「期末」、「北辰テスト（3年6回）」→「北辰」）。スタッフの表と同じ（2026-11-03 本人「テストの帯も縮めて」）
 export const shortTestTitle = t => String(t || '').replace(/[（(][^）)]*[）)]/g, '').replace(/^[0-9０-９一二三]学期/, '').replace(/テスト$/, '').trim() || String(t || '');
@@ -39,11 +40,11 @@ export function monthCalendar({ today, onChange }) {
       const { lines = [], count = 0 } = cell(d) || {};
       if (lines.length && ymOf(d) === cal.month) busy.push(d);
       // マスに出す行の数（2026-10-27 本人「授業が多すぎて表示がうまくできない」）: パソコンは5つ、スマホは2つまで出し、それより多いときは「+n」（途中で切らない）
-      const cap = phone() ? 3 : 6, shown = lines.length > cap ? lines.slice(0, cap - 1) : lines, more = lines.length - shown.length, wd = new Date(d + 'T00:00:00Z').getUTCDay();
-      h += `<button type="button" class="cell${ymOf(d) !== cal.month ? ' out' : ''}${d === cal.sel ? ' sel' + (cal.shownSel && cal.shownSel !== cal.sel ? ' enter' : '') : ''}${d === cal.today ? ' today' : ''}" data-action="cal-day" data-date="${d}" aria-label="${mdw(d)} 予定${count}件">`
-        + `<span class="num${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}">${Number(d.slice(8))}</span>${shown.join('')}${more > 0 ? `<span class="more">+${more}</span>` : ''}</button>`;
+      const cap = phone() ? 3 : 6, shown = lines.length > cap ? lines.slice(0, cap - 1) : lines, more = lines.length - shown.length;
+      h += `<button type="button" class="cell${ymOf(d) !== cal.month ? ' out' : ''}${d === cal.sel ? ' sel' + (cal.shownSel && cal.shownSel !== cal.sel ? ' enter' : '') : ''}${d === cal.today ? ' today' : ''}" data-action="cal-day" data-date="${d}" aria-label="${mdw(d)}${holidayLabel(d)} 予定${count}件">`
+        + `${dayNum(d)}${shown.join('')}${more > 0 ? `<span class="more">+${more}</span>` : ''}</button>`;
     }
-    h += '</div></div>';
+    h += '</div></div>' + holidayGap(cal.month);
     if (!cal.calOpen || !phone()) h += '<div class="cal-handle" role="separator" aria-label="押すか下へ引くと月全体に戻る"><span></span></div>';
     const changed = cal.shownSel && cal.shownSel !== cal.sel; cal.shownSel = cal.sel;
     const showDay = !cal.calOpen || !phone(), leaving = cal.calOpen && !cal.wasOpen && phone();
@@ -62,7 +63,7 @@ export function monthCalendar({ today, onChange }) {
     return h + '</div>';
   };
   // 選んだ日の見出し（1 日目）と、そのあとの日の帯
-  cal.dayHead = (d, first, note = '') => first ? `<div class="day-title"><strong>${mdw(d)}</strong>${note}</div>` : `<button type="button" class="day-band" data-action="cal-day" data-date="${d}">${mdw(d)}</button>`;
+  cal.dayHead = (d, first, note = '') => first ? `<div class="day-title"><strong>${mdw(d)}</strong>${holidayTag(d)}${note}</div>` : `<button type="button" class="day-band" data-action="cal-day" data-date="${d}">${mdw(d)}${holidayTag(d)}</button>`;
 
   // 押したとき。扱ったら true（呼ぶ側は描き直す。月が替わるときは onChange で読み直す）。'ignore' は扱ったが描き直さない
   cal.click = (a, b) => {
