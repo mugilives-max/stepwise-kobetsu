@@ -435,17 +435,16 @@ button:active:not(:disabled), a.btn:active { transform: scale(.97); }
   .top { view-transition-name: topbar; }
   /* view-transition-name で #app は別の重なりの層になり、中の下から出る画面が上の帯（.top）の下に隠れる。開いているあいだは #app を帯より上に（2026-10-29 本人「モーダル上部が見切れている」） */
   #app:has(.overlay, .bsheet, .panel.open, .panel-overlay.open) { position: relative; z-index: 20; }
-  ::view-transition-old(page), ::view-transition-new(page), ::view-transition-old(topbar), ::view-transition-new(topbar) { animation-duration: var(--mo-in); animation-timing-function: var(--mo-ease); }
-  ::view-transition-old(page), ::view-transition-old(topbar) { animation-duration: var(--mo-out); animation-timing-function: var(--mo-ease-out); }
-  /* 画面の切り替えは 1 種類だけ: その場でふわっと入れ替える（2026-11-28 本人「ズームして切り替わったり、逆再生のズームだったり、スライドしたり、統一されていないのが気持ち悪い」）。
-     奥へ・戻る・メニュー・タブの区別なく同じ。前の画面と次の画面の大きさが違うときに枠ごと伸び縮みして「ズーム」に見えていたので、枠は動かさず、絵は上に揃えて伸ばさない */
-  ::view-transition-group(page), ::view-transition-group(topbar), ::view-transition-group(root) { animation: none; }
-  ::view-transition-old(page), ::view-transition-new(page), ::view-transition-old(topbar), ::view-transition-new(topbar) { height: 100%; object-fit: none; object-position: top center; }
-  ::view-transition-new(page), ::view-transition-new(topbar) { animation-name: vt-fade-in; }
-  ::view-transition-old(page), ::view-transition-old(topbar) { animation-name: vt-fade-out; }
+  /* 画面の切り替えは 1 種類だけ（2026-11-28 本人「ズームして切り替わったり、逆再生のズームだったり、スライドしたり、統一されていないのが気持ち悪い」）。奥へ・戻る・メニュー・タブの区別なく同じ。
+     前の画面はすぐ消し、次の画面だけを短くふわっと出す（2027-01-02 本人「前のページの残像が残ったまま、もさっと変わる」。前は 2 枚を重ねて入れ替えていた）。帯とメニューはすぐ次の姿に。
+     枠は動かさず、絵は上に揃えて伸ばさない（前の画面と大きさが違うときに伸び縮みして「ズーム」に見えるため） */
+  ::view-transition-group(page), ::view-transition-group(topbar), ::view-transition-group(sidenav), ::view-transition-group(root) { animation: none; }
+  ::view-transition-old(page), ::view-transition-old(topbar), ::view-transition-old(sidenav), ::view-transition-old(root) { display: none; }
+  ::view-transition-new(page), ::view-transition-new(topbar), ::view-transition-new(sidenav), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  ::view-transition-new(page), ::view-transition-new(topbar) { height: 100%; object-fit: none; object-position: top center; }
+  ::view-transition-new(page) { animation: vt-fade-in var(--mo-out) var(--mo-ease); }
 }
 @keyframes vt-fade-in { from { opacity: 0; } }
-@keyframes vt-fade-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   #app { view-transition-name: none; }
@@ -1381,8 +1380,6 @@ body.focus .post-slot { display: none; }
   body:is(.staff-a, .family-a, .student-a).has-tabs .bar-title { text-align: left; align-items: flex-start; }
   body:is(.staff-a, .family-a, .student-a).has-tabs.page-home .top .bar-title { display: none; } /* ホームは左のメニューで分かるので名前を出さない */
   body:is(.staff-a, .family-a, .student-a).focus.has-tabs { padding-left: 0; }
-  ::view-transition-group(sidenav), ::view-transition-old(sidenav), ::view-transition-new(sidenav) { animation: none; }
-  /* 画面の名前は本文と一緒に動く */
 }
 /* LINE とつないだ結果の画面（family/app.js の linkDonePage。それだけを主題に） */
 .ll-done { text-align: center; padding: 48px 8px 24px; }
