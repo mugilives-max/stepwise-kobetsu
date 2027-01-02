@@ -51,6 +51,7 @@ test('返事の予約：時刻まで何も送らず、時刻に 1 回だけ送�
   const r = await book(); assert.equal(r.booking.when, '1月3日（日）8:00', JSON.stringify(r));
   let t = await thread(); assert.deepEqual([t.bookings.map(k => [k.when, k.text, k.status, k.halt]), t.drafts.length, t.draft, t.unread, t.write.kind], [[['1月3日（日）8:00', TEXT, 'waiting', '']], 0, null, 0, 'out']);
   assert.equal((await h.ok('home/today', { auth })).todo.find(x => x.key === 'lineInbox'), undefined, '予約した返事は、代表のすることに数えない');
+  assert.equal((await h.ok('home/today', { auth })).line, 0, '予約した返事は、メニューの LINE の丸にも出さない');
   await run('2027-01-03T07:50'); assert.equal(sent.length, 0);
   await Promise.all([run('2027-01-03T08:00'), run('2027-01-03T08:00')]); await run('2027-01-03T08:10');
   assert.deepEqual(sent.map(x => [x.to, x.messages[0].text]), [['U1', TEXT]]);

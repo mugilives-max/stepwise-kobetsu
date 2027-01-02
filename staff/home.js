@@ -116,9 +116,11 @@ const quotaLine = (ctx, q) => { const { esc } = ctx;
   if (!q) return '<p id="ln-quota" hidden></p>';
   const body = !q.known ? (q.error ? '確かめられません' : '確かめています…') : q.limit ? `${q.used} / ${q.limit} 通（残り ${q.left} 通）・月末の見込み ${q.forecast} 通` : `${q.used} 通（上限なし）`;
   return `<p id="ln-quota" class="small muted" style="flex:none;margin:8px 0 0" title="${esc(q.byType.map(x => x.label + ' ' + x.count).join('、'))}">今月の LINE：${esc(body)}${q.level ? ` <span class="tag danger">${q.level === 3 ? '使い切り' : '少ない'}</span>` : ''}${q.known && q.error ? `（${lnDay(q.at)} ${lnTime(q.at)} の数）` : ''}</p>`; };
+// メニューの赤い丸を、いま読んだ一覧とそろえる
+const lineSeen = threads => { if (today && !today.loading && !today.error) today.line = (threads || []).reduce((n, t) => n + (t.unread || 0), 0); };
 export function lineInboxPage(ctx, sel = '') {
   const { esc } = ctx;
-  if (!lineInbox) { lineInbox = { loading: true }; ctx.call('admin/line/messages', {}).then(r => { lineInbox = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); ctx.render(); const box = lineInbox;
+  if (!lineInbox) { lineInbox = { loading: true }; ctx.call('admin/line/messages', {}).then(r => { lineInbox = r.ok ? r : { error: r.error.message }; if (!r.ok) ctx.handleAuth(r); else lineSeen(r.threads); ctx.render(); const box = lineInbox;
     if (r.ok) ctx.call('admin/line/quota', {}).then(q => { if (!q.ok || lineInbox !== box) return; box.quota = q.quota; const el = document.getElementById('ln-quota'); if (el) el.outerHTML = quotaLine(ctx, q.quota); }); }); } // 通数だけ差し替える（書きかけの返事を描き直さない）
   if (lineInbox.loading) return ctx.notice() + '<p class="muted" style="margin-top:20px">読み込んでいます…</p>';
   if (lineInbox.error) return `<p class="notice error">${esc(lineInbox.error)}</p>`;
@@ -187,6 +189,13 @@ export function postSlot(ctx) { const n = postCounts(ctx); return postButton(n.a
 // PC の左のメニューのポスト（2026-11-27 本人「ポストの位置は右上じゃなくて左側に」）。メニューの項目と同じ形で、件数の丸つき
 export function postNavItem(ctx, on) { const n = postCounts(ctx), total = n.asks + n.inbox;
   return `<a href="#clerk" class="side-post${on ? ' on' : ''}"${on ? ' aria-current="page"' : ''} title="事務員から">${POST_ICON}<span>事務員から</span>${total ? `<span class="side-n">${total}</span>` : ''}</a>`; }
+// LINE の連絡（#line）への入口。ポストと同じ場所に、いつでも出す（2027-01-03 本人「管理システムにラインの画面を追加したい」。前は、済んでいない連絡があるときだけホームに出ていた）。赤い丸は、まだ済んでいない連絡の数
+const LINE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c-5 0-9 3.1-9 7 0 3.4 3.1 6.3 7.3 6.9.6.1.8.5.7 1.1l-.2 1.6c0 .4.3.6.7.4 3.9-2.2 9.5-5.4 9.5-10 0-3.9-4-7-9-7Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg>';
+const lineCount = ctx => { postCounts(ctx); return today.line || 0; };
+export function lineSlot(ctx, on) { const n = lineCount(ctx), what = 'LINE の連絡' + (n ? `（済んでいない連絡 ${n}件）` : '');
+  return `<a class="ibtn post-btn post-slot line-slot" href="#line"${on ? ' aria-current="page"' : ''} title="${what}" aria-label="${what}">${LINE_ICON}${n ? `<span class="post-n">${n}</span>` : ''}</a>`; }
+export function lineNavItem(ctx, on) { const n = lineCount(ctx);
+  return `<a href="#line" class="side-post${on ? ' on' : ''}"${on ? ' aria-current="page"' : ''} title="LINE の連絡">${LINE_ICON}<span>LINE</span>${n ? `<span class="side-n" aria-label="済んでいない連絡 ${n}件">${n}</span>` : ''}</a>`; }
 // 対応することのアイコン（種類ごと）
 const TODO_ICON = { requests: ['mail', '#d0533c'], records: ['comment', '#2f6fde'], handover: ['memo', '#138a8a'], homework: ['homework', '#7b4fd6'], sheets: ['file', '#2e9b5f'], tests: ['accuracy', '#e0a100'], fees: ['yen', '#c0392b'], plans: ['plan', '#5b6672'], effects: ['mail', '#c0392b'] };
 const ALERT_ICON = '<path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.2v.3"/>';

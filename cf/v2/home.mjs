@@ -14,7 +14,7 @@ import { inboxWaiting } from './inbox.mjs';
 import { testPrep } from './test-prep.mjs';
 import { remindWaiting } from './line-remind.mjs';
 import { payRemindWaiting } from './pay-remind.mjs';
-import { lineInboxWaiting } from './line-inbox.mjs';
+import { lineInboxWaiting, lineUnread } from './line-inbox.mjs';
 import { webInquiryWaiting } from './site-inquiry.mjs';
 import { siteStats } from './site-stats.mjs';
 
@@ -45,6 +45,8 @@ export const homeRoutes = {
     const clerk = manager ? await openClerkAsks(c) : [];
     const prep = manager ? await testPrep(c) : []; // テスト前（3 週間以内に始まるテストと、14 日前からの対策の授業の数。cf/v2/test-prep.mjs）
     const inbox = manager ? await inboxWaiting(c) : 0; // 提出箱で振り分け待ちのファイル（cf/v2/inbox.mjs）
+    const webNew = manager ? await webInquiryWaiting(c) : 0;
+    const line = manager ? await lineUnread(c) + webNew : 0; // メニューの「LINE」の赤い丸（#line に並ぶ、まだ済んでいない連絡。下書きは入れない）
     const todo = [];
     // 名前は短い名詞（2026-11-27 本人「まだ確定していない授業とか…長い。未確定の授業、送信失敗、未登録のテスト結果」）
     const add = (key, label, count, link, note = '') => { if (count) todo.push({ key, label, count, link, note }); };
@@ -66,7 +68,7 @@ export const homeRoutes = {
     // 明日の授業の知らせ（公式 LINE。docs/LINE.md 段 3）: LINE で届く家族のうち、まだ送っていない家族の数。押すと #remind で家族ごとに見て送る
     // 公式 LINE の個別のトークに届いて、まだ済んでいない文（段 4。line-inbox.mjs）。押すと #line で読み、返事を送る
     if (manager) add('lineInbox', 'LINE の連絡', await lineInboxWaiting(c), '#line', '個別のトーク');
-    if (manager) add('webInquiry', 'ホームページの問い合わせ', await webInquiryWaiting(c), '#line', 'フォームから'); // site-inquiry.mjs。LINE の連絡と同じ画面に並ぶ
+    if (manager) add('webInquiry', 'ホームページの問い合わせ', webNew, '#line', 'フォームから'); // site-inquiry.mjs。LINE の連絡と同じ画面に並ぶ
     if (manager) add('remind', '明日の知らせ', await remindWaiting(c), '#remind', '公式 LINE で送る');
     if (manager) add('studentLine', '生徒への知らせ', await studentNewsWaiting(c), '#studentline', '決まった・変わった授業を LINE で');
     if (manager) add('effects', '送信失敗', failedEffects, '#effects', 'メール・カレンダー。送り直せます');
@@ -80,6 +82,6 @@ export const homeRoutes = {
     const lessons = range.lessons.filter(l => ['held', 'proposed', 'decided', 'done'].includes(l.status)).sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start))
       .map(l => ({ id: l.id, date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind, status: l.status, asked: l.asked, confirmBy: l.confirmBy, deliveryMode: l.deliveryMode, meetUrl: l.meetUrl, version: l.version,
         studentId: l.studentId, studentName: name[l.studentId] || '', staffName: staff[l.staffId] || '', needsRecord: pendingIds.has(l.id) }));
-    return { today, tomorrow, nowMs: c.now, alerts, clerk, inbox, testPrep: prep, todo, lessons, live: range.live, site: manager ? await siteStats(c) : null };
+    return { today, tomorrow, nowMs: c.now, alerts, clerk, inbox, line, testPrep: prep, todo, lessons, live: range.live, site: manager ? await siteStats(c) : null };
   },
 };

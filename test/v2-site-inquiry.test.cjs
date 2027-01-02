@@ -25,6 +25,7 @@ test('inquiry: stored, shown to the manager with the LINE threads, and nothing g
   // ホームの数と、LINE の連絡の並び
   const home = await h.ok('home/today', { auth });
   assert.equal(home.todo.find(x => x.key === 'webInquiry').count, 1);
+  assert.equal(home.line, 1, 'LINE の画面に並ぶので、メニューの丸にも数える');
   const list = await h.ok('admin/line/messages', { auth });
   const t = list.threads.find(x => x.who === 'web');
   assert.equal(t.name, GOOD.name); assert.equal(t.to, GOOD.contact); assert.equal(t.unread, 1); assert.equal(t.send, null);

@@ -267,6 +267,7 @@ test('stage 4: one-to-one messages are kept (group talk is not), the AI drafts, 
   assert.deepEqual(list.open.map(m => [m.from, m.who, m.text]), [['青木 花子', 'inquiry', '体験授業について聞きたいです'], ['青木 花子', 'inquiry', '［スタンプ］']]);
   assert.equal(h.rows('select count(*) n from lineMessages')[0].n, 2);
   assert.equal((await h.ok('home/today', { auth })).todo.find(x => x.key === 'lineInbox').count, 2);
+  { const unread = (await h.ok('admin/line/messages', { auth })).threads.reduce((n, t) => n + t.unread, 0); assert.equal(unread, 2); assert.equal((await h.ok('home/today', { auth })).line, unread, 'メニューの LINE の丸は、一覧の赤い数の合計と同じ'); }
   // 結びついたあとの文は家族つき
   const { code } = await h.ok('family/line/code', { auth: fauth });
   await hook([msg({ type: 'user', userId: 'U1' }, code, 'm4')]);

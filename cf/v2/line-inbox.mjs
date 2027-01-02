@@ -149,7 +149,11 @@ export async function outboxFamily(c, familyId, contactId = '') {
 // こちらから送る下書き（つながっている家族のもの）も数える。代表が見て送るか消すまで残る
 export async function lineInboxWaiting(c) {
   const drafts = lineReady(c.env || {}) ? Number((await c.db.prepare(`select count(*) n from lineOutbox o where o.status = 'draft' and ${NOT_BOOKED('o')} and exists (select 1 from lineContacts l where l.familyId = o.familyId and l.status = 'linked' and ((o.contactId = '' and l.kind = 'user') or l.id = o.contactId))`).first()).n || 0) : 0;
-  return Number((await c.db.prepare("select count(*) n from lineMessages where status in ('new', 'drafted') and not exists (select 1 from lineBookings k, json_each(k.seen) j where k.status in ('waiting', 'sending') and k.kind = 'reply' and j.value = lineMessages.id)").first()).n || 0) + drafts;
+  return await lineUnread(c) + drafts;
+}
+// 届いて、まだ済んでいない文の数（下書きは入れない）。メニューの「LINE」の赤い丸に出す。相手の一覧の赤い数と同じ数え方
+export async function lineUnread(c) {
+  return Number((await c.db.prepare("select count(*) n from lineMessages where status in ('new', 'drafted') and not exists (select 1 from lineBookings k, json_each(k.seen) j where k.status in ('waiting', 'sending') and k.kind = 'reply' and j.value = lineMessages.id)").first()).n || 0);
 }
 // 送った文と同じ文の下書きが別の置き場に残っていたら消す（2026-12-05 本人「送信したら下書きは自動で消されるようにするといいと思います」。下書きの文を返事として送ったあと、同じ文の下書きが残って欄にまた出た）
 // 文の違う下書きは別の用件なので残す（2027-01-02 から。前は、その家族に残っている下書きを全部消していた）。texts は送った文と、そのもとの下書き
