@@ -295,8 +295,8 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
     const past = l.date <= data.today, mine = manager || l.staffId === me.id;
     title = `${mdw(l.date)} ${l.start}〜${endOf(l.start, l.minutes)}`;
     body = `<div class="stack" style="margin:0"><div><strong style="font-size:17px">${esc(nameOf[l.studentId] || '')}</strong> ${esc(l.subject)}${l.kind !== '通常' ? '（' + esc(l.kind) + '）' : ''}</div>
-      <div>${statusTag(l)}${manager && (l.requests || []).some(r => r.status === 'open') && !sheet.edit ? '' : requestTags(l)}${l.lateStart ? '<span class="tag gray">当日の時間変更</span>' : ''}${l.lostMinutes ? `<span class="tag warn">遅刻 ${l.lostMinutes}分</span>` : ''}${l.noCharge ? '<span class="tag gray">請求しない</span>' : ''}${l.ticket ? '<span class="tag gray">チケット</span>' : ''}</div>
-      <div class="small muted">担当 ${esc(staffOf[l.staffId] || '未定')}・${l.deliveryMode === 'online' ? 'オンライン' : '対面'}${l.meetUrl ? `・<a href="${esc(l.meetUrl)}" target="_blank" rel="noopener">Meet を開く</a>` : ''}${l.note ? '<br>メモ：' + esc(l.note) : ''}${['decided', 'done'].includes(l.status) && l.agreement ? '<br>確定のもと：' + esc(l.agreement) : ''}${l.voided ? `<br>取り消し：${esc(jstText(l.voidedAt))}${l.voidReason ? '・' + esc(l.voidReason) : ''}` : ''}</div>`;
+      <div>${statusTag(l)}${l.autoDone ? '<span class="tag gray">自動</span>' : ''}${manager && (l.requests || []).some(r => r.status === 'open') && !sheet.edit ? '' : requestTags(l)}${l.lateStart ? '<span class="tag gray">当日の時間変更</span>' : ''}${l.lostMinutes ? `<span class="tag warn">遅刻 ${l.lostMinutes}分</span>` : ''}${l.noCharge ? '<span class="tag gray">請求しない</span>' : ''}${l.ticket ? '<span class="tag gray">チケット</span>' : ''}</div>
+      <div class="small muted">担当 ${esc(staffOf[l.staffId] || '未定')}・${l.deliveryMode === 'online' ? 'オンライン' : '対面'}${l.meetUrl ? `・<a href="${esc(l.meetUrl)}" target="_blank" rel="noopener">Meet を開く</a>` : ''}${l.note ? '<br>メモ：' + esc(l.note) : ''}${['decided', 'done'].includes(l.status) && l.agreement ? '<br>確定のもと：' + esc(l.agreement) : ''}${l.voided && !l.history ? `<br>取り消し：${esc(jstText(l.voidedAt))}${l.voidReason ? '・' + esc(l.voidReason) : ''}` : ''}</div>`;
     if (sheet.edit) {
       const ask = manager ? (l.requests || []).filter(r => r.status === 'open' && r.note) : [];
       body += ask.map(r => `<blockquote class="req-note" style="margin:4px 0"><span class="tag ${r.kind === 'cancel' ? 'danger' : 'warn'}" style="margin-right:6px">${REQUEST[r.kind]}</span>${esc(r.note)}</blockquote>`).join('') + editForm(ctx, l);
@@ -327,6 +327,7 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
       if (['decided', 'done'].includes(l.status) && mine && rateRule(l) && Date.now() >= Date.parse(l.date + 'T' + l.start + ':00+09:00')) sub.push(`<button data-action="sch-tardy" data-id="${esc(l.id)}"${ctx.dis()}>${l.lostMinutes ? '遅刻を直す' : '遅刻を記録'}</button>`);
       // 登録の取り消し（2026-12-05 本人）: お休み（生徒が休んだ記録）とは別に、登録そのものを無かったことにする。実施済みも。請求・給与に入った授業はサーバーが理由を返す
       if (manager && !l.voided && ['proposed', 'decided', 'done'].includes(l.status)) sub.push(`<button data-action="sch-void" data-id="${esc(l.id)}"${ctx.dis()}>登録の取り消し</button>`);
+      if (manager && l.undoTo) main.push(`<button data-action="sch-unrest" data-id="${esc(l.id)}"${ctx.dis()}>${STATUS[l.undoTo][1]}に戻す</button>`);
       if (manager && l.voided) main.push(`<button data-action="sch-unvoid" data-id="${esc(l.id)}"${ctx.dis()}>登録に戻す</button>`);
       // 請求しない（2026-11-03 本人）: 決定・実施済みで、まだ請求していない授業
       if (manager && ['decided', 'done'].includes(l.status) && !l.locked) sub.push(`<button data-action="sch-charge" data-id="${esc(l.id)}" data-v="${l.noCharge ? '' : '1'}"${ctx.dis()}>${l.noCharge ? '請求に戻す' : '請求しない'}</button>`);
@@ -355,6 +356,7 @@ function sheetHtml(ctx, me, manager, nameOf, staffOf, held, adjusting) {
       } else
       body += (main.length ? `<div class="row">${main.join('')}</div>` : '') + (sub.length ? `<div class="row">${sub.join('')}</div>` : '')
         + (danger.length ? `<details class="small"><summary class="muted">そのほかの操作</summary><div class="row" style="margin-top:8px">${danger.join('')}</div></details>` : '');
+      if (manager && l.history) body += historyHtml(ctx, l, staffOf);
     }
     body += '</div>';
   } else if (sheet.kind === 'event') {
@@ -524,6 +526,25 @@ function voidForm(ctx, l) {
     <label>理由（なくてもよい）<input name="reason" maxlength="200" placeholder="例：来られなくなった"></label>
     <div class="row"><button class="danger"${ctx.dis()}>登録を取り消す</button><button type="button" data-action="sch-edit-cancel">やめる</button></div></form>`;
 }
+// 授業の履歴（cf/v2/lesson-history.mjs）: 直したことがある授業だけ。新しい順に、左に日時、右に「何から何へ」・理由・だれが。
+// 理由は押して選ぶだけ（選ばなくてもよい）。いちばん新しい直しにだけ選ぶ所を出す（日時の変更はよくあるので、押したときに開く）
+const REASONS = { rest: ['体調不良', '生徒の都合', '塾の都合', '行っていなかった'], void: ['行っていなかった', '入力の間違い', '生徒の都合', '塾の都合'], charge: ['塾の都合', '生徒の都合', '入力の間違い'], move: ['生徒の都合', '体調不良', '塾の都合', '入力の間違い'] };
+function historyHtml(ctx, l, staffOf) {
+  const { esc } = ctx, arrow = '<span class="to" aria-label="から">→</span>';
+  const st = s => s === 'voided' ? '取り消し' : (STATUS[s] || ['', s])[1];
+  const show = { status: st, subject: v => v, kind: v => v, deliveryMode: v => v === 'online' ? 'オンライン' : '対面', staffId: v => staffOf[v] || '担当未定' };
+  const line = c => {
+    if (c.k === 'charge') return c.to ? '請求しない' + arrow + '請求する' : '請求する' + arrow + '請求しない';
+    if (c.k === 'when') return c.from ? `<span class="nb">${whenText(c.from)}</span>${arrow}<span class="nb">${whenText(c.to)}</span>` : '日時の変更';
+    return (c.from ? esc(show[c.k](c.from)) + arrow : '') + esc(show[c.k](c.to));
+  };
+  return `<section class="lh"><h3>履歴</h3><ol>${l.history.slice().reverse().map(e => {
+    const open = e.ask && (sheet.reason || (!e.reason && e.ask !== 'move'));
+    return `<li><time>${esc(jstText(e.at).replace(/^0/, '').replace('/0', '/'))}</time><div><div>${e.changes.map(c => `<div class="ch">${line(c)}</div>`).join('')}</div>`
+      + `<div class="small muted">${[e.reason && !open ? `<span class="why">${esc(e.reason)}</span>` : '', e.swap ? `${mdw(e.swap.date)} ${esc(e.swap.start)} に代わりに実施` : '', e.amount ? `キャンセル料 ${yen(e.amount)}` : '', esc(e.who)].filter(Boolean).join('・')}${e.ask && !open ? `<button class="link" data-action="sch-why-open">理由を${e.reason ? '直す' : '選ぶ'}</button>` : ''}</div>`
+      + (open ? `<div class="why-pick" role="group" aria-label="理由">${REASONS[e.ask].map(r => `<button class="small-btn${r === e.reason ? ' on' : ''}" aria-pressed="${r === e.reason}" data-action="sch-why" data-id="${esc(l.id)}" data-event="${e.id}" data-v="${r === e.reason ? '' : r}"${ctx.dis()}>${r}</button>`).join('')}</div>` : '') + '</div></li>';
+  }).join('')}</ol></section>`;
+}
 // キャンセル（新しい決まり）: 連絡を受けた時刻で取消料が決まる。LINE などで受けた時刻を入れる
 function cancelForm(ctx, l) {
   return `<form class="stack" data-form="sch-cancel" data-id="${ctx.esc(l.id)}" data-version="${l.version}" style="margin:8px 0 0">
@@ -639,6 +660,12 @@ async function askSend(ctx, sid) {
   askDone = `${name}さんの授業 ${r.asked}件の承認をお願いしました（${(askPrev && askPrev.via) || ''}）`.replace('（）', ''); location.hash = '#schedule/ask'; askPrev = null;
   return true;
 }
+// 直したあと、その授業の画面を開いたままにする（結果・理由・元に戻すがその場で見える）
+async function stay(ctx, r, okMessage, id) {
+  if (!r.ok) return after(ctx, r, okMessage);
+  cache = {}; ctx.say(okMessage, 'ok'); sheet = { kind: 'lesson', id };
+  await load(ctx); return true;
+}
 async function after(ctx, r, okMessage) {
   if (r.ok) { data = null; loadedFor = ''; cache = {}; if (sheet && sheet.kind === 'lesson') sheet = null; if (okMessage) ctx.say(okMessage, 'ok'); return true; }
   if (r.error && r.error.needForce && confirm(r.error.message)) return 'force';
@@ -745,7 +772,7 @@ export async function scheduleSubmit(ctx, kind, el) {
   if (kind === 'sch-cancel') {
     if (!confirm('キャンセルにして、保護者にお知らせのメールを送りますか？')) return true;
     const r = await ctx.call('schedule/lessons/cancel', { id: el.dataset.id, version: Number(el.dataset.version), receivedAt: v.receivedAt || '', noNotice: v.noNotice === 'on' });
-    await after(ctx, r, r.ok && r.fee ? `キャンセルにしました（キャンセル料 ${yen(r.fee.amount)}）` : 'キャンセルにしました');
+    await stay(ctx, r, r.ok && r.fee ? `キャンセルにしました（キャンセル料 ${yen(r.fee.amount)}）` : 'キャンセルにしました', el.dataset.id);
     return true;
   }
   if (kind === 'sch-void') {
@@ -812,6 +839,16 @@ export async function scheduleClick(ctx, a, b) {
     if (!confirm('この登録を戻しますか？ 取り消す前の状態に戻り、請求と回数に入ります（保護者への連絡は出ません）。')) return true;
     await after(ctx, await ctx.call('schedule/lessons/unvoid', { id: l.id, version: l.version }), '登録に戻しました'); return true;
   }
+  if (a === 'sch-unrest' && l) {
+    if (l.restByFamily && !confirm('保護者・生徒からの連絡でお休みになった授業です。元に戻しますか？（保護者への連絡は出ません）')) return true;
+    return stay(ctx, await ctx.call('schedule/lessons/unrest', { id: l.id, version: l.version }), `${STATUS[l.undoTo][1]}に戻しました`, l.id);
+  }
+  if (a === 'sch-why-open' && sheet) { sheet = { ...sheet, reason: true }; return true; }
+  if (a === 'sch-why' && l) {
+    const r = await ctx.call('schedule/lessons/reason', { id: l.id, eventId: Number(b.dataset.event), reason: b.dataset.v });
+    if (r.ok) { l.history = r.history; cache = {}; sheet = { kind: 'lesson', id: l.id }; } else if (!ctx.handleAuth(r)) ctx.say(r.error.message, 'error');
+    return true;
+  }
   if (a === 'sch-cancel' && l && rateRule(l)) { sheet = { kind: 'lesson', id, cancel: true }; return true; } // 新しい決まり: 連絡を受けた時刻を入れる画面
   if (a === 'sch-edit-cancel') { sheet = sheet && sheet.id ? { kind: 'lesson', id: sheet.id } : null; return true; }
   if (a === 'sch-decide' && l) {
@@ -846,12 +883,12 @@ export async function scheduleClick(ctx, a, b) {
   if (simple[a] && l) {
     if (a === 'sch-delete' && !confirm('この授業を削除しますか？ 入力ミスのときだけ使ってください（記録は残りません）。お休み・キャンセルは別のボタンです。')) return true;
     if (a === 'sch-cancel' && !confirm('この授業をキャンセル（キャンセル料の対象）にして、保護者にお知らせのメールを送りますか？ 前日23時までの連絡なら「お休みにする」を使ってください。')) return true;
-    await after(ctx, await ctx.call(simple[a][0], { id: l.id, version: l.version }), simple[a][1]); return true;
+    await (['sch-rest', 'sch-cancel'].includes(a) ? stay : after)(ctx, await ctx.call(simple[a][0], { id: l.id, version: l.version }), simple[a][1], l.id); return true;
   }
   if (a === 'sch-charge' && l) {
     const off = !!b.dataset.v;
     if (off && !confirm('この授業を請求しないようにしますか？ 授業の記録と回数はそのまま残ります。')) return true;
-    await after(ctx, await ctx.call('schedule/lessons/charge', { id: l.id, version: l.version, noCharge: off }), off ? '請求しないにしました' : '請求に戻しました'); return true;
+    return stay(ctx, await ctx.call('schedule/lessons/charge', { id: l.id, version: l.version, noCharge: off }), off ? '請求しないにしました' : '請求に戻しました', l.id);
   }
   if (a === 'sch-ticket' && l) {
     const use = !!b.dataset.v, r = await ctx.call('schedule/lessons/ticket', { id: l.id, version: l.version, use });
