@@ -26,6 +26,7 @@ import { dropTentative } from './tentative-calendar.mjs';
 import { schoolEventsFor } from './school-events.mjs';
 import { LINE_TYPES, lineRecipients, lineLabel } from './line-send.mjs';
 import { studentAck } from './line-student.mjs';
+import { historyOf, snapshot, REASON_FOR } from './lesson-history.mjs';
 
 const CAL_PREFIX = '【塾】';
 const ACTIVE = ['held', 'proposed', 'decided', 'done'];
@@ -344,7 +345,7 @@ async function lessonRequest(c, studentIds, who, b) {
     familyTarget('schedule', { student: s.id, month: l.date.slice(0, 7), kind: 'lesson', refs: next.id + '.' + next.version }), { type: 'requestAck', targets: [{ id: l.id, ...(feeByStudent ? { version: next.version } : {}) }] }, { lineOnly: !feeByStudent });
   // 生徒本人が出した連絡なら、本人の LINE にも受け付けを返す（料金は書かない。line-student.mjs）
   if (who.kind === 'student') await studentAck(c, l, kind, ack[0], kind === 'late' ? `${lateStart}〜${endText(l.start, l.minutes)} の授業になります（終わりの時刻は変わりません）。` : kind === 'cancel' ? '塾に伝わりました。' : ack[1]);
-  await audit(c, 'lessonRequest:' + kind, l.id, { request: id });
+  await audit(c, 'lessonRequest:' + kind, l.id, { request: id, from: l.status });
   return { lesson: lessonView(next), request: { id, kind, status: ['rest', 'late'].includes(kind) ? 'done' : 'open' }, ...(kind === 'late' ? { late: { minutes: lateMin, start: lateStart, end: endText(l.start, l.minutes) } } : {}), ...(fee ? { fee: { amount: fee.amount } } : {}), ...(feeByStudent ? { familyTold: told } : {}) };
 }
 // 取り下げ: 開始前なら、日時の変更・開始を遅らせたいのお願いを取り下げられる。お休み・キャンセルは授業を決定に戻す
@@ -363,7 +364,7 @@ async function withdrawRequest(c, studentIds, b) {
     if (back === 'decided') next = await setLesson(c, next, { calendarEventId: await calendarEffect(c, 'create', next, fullName(await studentRow(c, l.studentId))) });
   } else if (r.status !== 'open') fail('closed', 'この連絡はもう対応が済んでいます', 409);
   await c.db.prepare("update lessonRequests set status = 'withdrawn', updatedAt = ?, version = version + 1 where id = ?").bind(iso(c.now), r.id).run();
-  await audit(c, 'lessonRequestWithdraw', l.id, { request: r.id });
+  await audit(c, 'lessonRequestWithdraw', l.id, { request: r.id, ...(next.status !== l.status ? { from: l.status, to: next.status } : {}) });
   return { lesson: lessonView(next) };
 }
 
@@ -433,7 +434,7 @@ async function answerMove(c, me, b) {
   // LINE に記録を残す（押したあとの完了の画面とは別に。メールは増やさない）
   await familyNotice(c, l.studentId, '授業の日時を変更しました', `${name}さんの授業の日時を、承認いただいた日時に変更しました。\n\n変更後\n${lessonLine(next)}\n\n変更前\n${lessonLine(l)}`,
     familyTarget('schedule', { student: l.studentId, month: next.date.slice(0, 7), kind: 'lesson', refs: next.id + '.' + next.version }), { type: 'lesson', targets: [{ id: l.id, version: next.version }] }, { lineOnly: true });
-  await audit(c, 'lessonMoveAccept', l.id, { offer: o.id, before: { date: l.date, start: l.start, minutes: l.minutes } });
+  await audit(c, 'lessonMoveAccept', l.id, { offer: o.id, before: { date: l.date, start: l.start, minutes: l.minutes }, after: snapshot(next) });
   return { accepted: true, lesson: lessonView(next) };
 }
 // 授業ごとの案（保護者には今効く案だけ。スタッフには返事待ちと、見送られた最後の案も）
@@ -641,7 +642,7 @@ async function updateLesson(c, b, { collect = null, checked = false } = {}) {
     let next = await setLesson(c, l, patch);
     // 塾のカレンダーに予定があれば、その予定も直す（2026-12-01 本人「カレンダーも直して」。過去の予定を実際の時刻に合わせる。予定の無い授業には作らない）
     if (l.calendarEventId && !isCalMarker(l.calendarEventId) && (moved || n.subject !== l.subject || n.deliveryMode !== l.deliveryMode)) next = await setLesson(c, next, { calendarEventId: await calendarEffect(c, 'patch', next, fullName(await studentRow(c, l.studentId))) });
-    await audit(c, 'lessonUpdateDone', l.id, { before: { date: l.date, start: l.start, minutes: l.minutes, subject: l.subject, kind: l.kind, deliveryMode: l.deliveryMode, staffId: l.staffId } });
+    await audit(c, 'lessonUpdateDone', l.id, { before: snapshot(l), after: snapshot(next) });
     return { lesson: lessonView(next), backToAdjusting: false };
   }
   if (!checked && (moved || n.staffId !== l.staffId || n.deliveryMode !== l.deliveryMode)) await checkConflicts(c, [{ ...n, studentId: l.studentId }], { force: !!b.force, exceptId: l.id });
@@ -671,7 +672,7 @@ async function updateLesson(c, b, { collect = null, checked = false } = {}) {
     if (l.status === 'decided' && collect) collect.push({ l, n, next }); // まとめて直すとき（moveMany）は、家族ごとに 1 通にまとめて送る
     else if (l.status === 'decided') await familyNotice(c, l.studentId, MOVED_SUBJECT, movedText(fullName(await studentRow(c,l.studentId)), l, n) + (delay ? feeText(delay.fee, '開始を遅らせた分の取消料') : ''),familyTarget('schedule',{student:l.studentId,month:n.date.slice(0,7),kind:'lesson',refs:next.id+'.'+next.version}),{type:'lesson',targets:[{id:next.id,version:next.version}]});
   }
-  await audit(c, 'lessonUpdate', l.id, { moved, lateStart: !!patch.lateStart, ...(delay ? { delayMinutes: delay.mins } : {}) });
+  await audit(c, 'lessonUpdate', l.id, { before: snapshot(l), after: snapshot(next), moved, lateStart: !!patch.lateStart, ...(delay ? { delayMinutes: delay.mins } : {}) });
   return { lesson: lessonView(next), backToAdjusting, ...(delay && delay.fee ? { fee: { amount: delay.fee.amount } } : {}) };
 }
 
@@ -780,6 +781,8 @@ export const scheduleRoutes = {
     const openRequests = manager ? (await c.db.prepare("select r.*, l.date, l.start, l.subject, l.status lessonStatus from lessonRequests r join lessons l on l.id = r.lessonId where r.status = 'open' order by r.receivedAt").all()).results : [];
     const nameOf = Object.fromEntries(students.map(s => [s.id, fullName(s)]));
     const offers = manager ? await offersFor(c, ids, lessons, true) : {};
+    const history = manager ? await historyOf(c, lessons) : {};
+    const historyView = h => !h ? {} : { ...(h.autoDone ? { autoDone: true } : {}), ...(h.edited ? { history: h.events } : {}), ...(h.undoTo && !h.undoBlocked ? { undoTo: h.undoTo, ...(h.byFamily ? { restByFamily: true } : {}) } : {}) };
     const reqLessons = manager && openRequests.length ? (await c.db.prepare("select l.* from lessons l join lessonRequests r on r.lessonId = l.id where r.status = 'open' and r.kind = 'move'").all()).results : [];
     const reqOffers = await offersFor(c, reqLessons.map(l => l.id), reqLessons, true);
     // 確認のお願いが LINE で届く家族（代表の確認の一言に出す。docs/LINE.md 段 2）
@@ -810,7 +813,7 @@ export const scheduleRoutes = {
       adjustingAll: adjustingAll.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note })),
       unsettledAll: unsettledAll.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note })),
       usual,
-      lessons: lessons.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note, agreement: l.agreement || '', decidedBy: l.decidedBy || '', ...(l.voidedAt ? { voidedAt: l.voidedAt, voidReason: l.voidReason || '', voidedFrom: l.voidedFrom || '' } : {}), requests: requests.filter(r => r.lessonId === l.id).map(requestView), ...(offers[l.id] ? { offer: offers[l.id] } : {}) })),
+      lessons: lessons.map(l => lessonView(l, { studentName: nameOf[l.studentId] || '（不明）', note: l.note, agreement: l.agreement || '', decidedBy: l.decidedBy || '', ...(l.voidedAt ? { voidedAt: l.voidedAt, voidReason: l.voidReason || '', voidedFrom: l.voidedFrom || '' } : {}), ...historyView(history[l.id]), requests: requests.filter(r => r.lessonId === l.id).map(requestView), ...(offers[l.id] ? { offer: offers[l.id] } : {}) })),
       openRequests: openRequests.map(r => ({ ...requestView(r), studentId: r.studentId, studentName: nameOf[r.studentId] || '', date: r.date, start: r.start, subject: r.subject, lessonStatus: r.lessonStatus, ...(reqOffers[r.lessonId] && r.kind === 'move' ? { offer: reqOffers[r.lessonId] } : {}) })),
       events: events.map(e => ({ ...eventView(e), studentName: nameOf[e.studentId] || '' })),
       unavailability: offs.map(o => ({ id: o.id, staffId: o.staffId, date: o.date, start: o.start, end: o.end, note: o.note })),
@@ -915,7 +918,7 @@ export const scheduleRoutes = {
     if (l.status !== 'proposed') fail('badStatus', '調整中・確認待ちの授業だけ下書きに戻せます');
     const next = await setLesson(c, l, { status: 'held', confirmBy: '', askedAt: '' });
     await closeRequests(c, l.id, ['move'], 'staff:' + c.actor.id);
-    await audit(c, 'lessonUnsend', l.id);
+    await audit(c, 'lessonUnsend', l.id, { from: l.status });
     return { lesson: lessonView(next) };
   },
   // 先生が確定する（LINE・電話・面談などで日時に合意したとき。直前の授業や締め切りのない授業も）。agreement に合意の記録（手段・日時・相手。規約 r9 第14条1項・第11条5項）
@@ -931,7 +934,7 @@ export const scheduleRoutes = {
     const next = await setLesson(c, l, { status: 'decided', decidedAt: iso(c.now), decidedBy: 'staff:' + c.actor.id, agreement, calendarEventId: '' });
     const done = await setLesson(c, next, { calendarEventId: await calendarEffect(c, 'create', next, fullName(s)) });
     await closeRequests(c, l.id, ['move'], 'staff:' + c.actor.id);
-    await audit(c, 'lessonDecide', l.id);
+    await audit(c, 'lessonDecide', l.id, { from: l.status });
     return { lesson: lessonView(done) };
   },
   // 日時・長さ・科目・形式・担当を直す。日時を直すと「日時の変更のお願い」は済みになる。前日23時を過ぎた開始時刻の変更は lateStart で記録（料金は変わらない）
@@ -946,8 +949,36 @@ export const scheduleRoutes = {
     const next = await setLesson(c, l, { status: 'rested' });
     if (l.status === 'decided') await calendarEffect(c, 'delete', l, '');
     await closeRequests(c, l.id, ['move', 'late', 'rest'], 'staff:' + c.actor.id);
-    await audit(c, 'lessonRest', l.id);
+    await audit(c, 'lessonRest', l.id, { from: l.status });
     return { lesson: lessonView(next) };
+  },
+  // お休みを元に戻す（2027-01-02）。お休みにする前の状態（lesson-history.mjs。終わりの時刻を過ぎた確定の授業は実施済み）に戻る。メール・LINE は出さない。
+  // 戻した授業は、請求の前の授業として、次の請求と回数に入る（登録に戻すのと同じ）。重なる・チケットの回数が足りない・代わりの授業を入れてあるなら戻さない
+  'schedule/lessons/unrest': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const l = await getLesson(c, b.id); sameVersion(l, b);
+    if (l.status !== 'rested' || l.voidedAt) fail('badStatus', 'お休みにした授業だけ元に戻せます');
+    if (l.invoiceId) fail('invoiced', '請求に入った授業は変えられません。先に請求を取り消してください', 409);
+    if (l.payrollId) fail('paid', '給与の明細に入った授業は変えられません。先に給与の明細を取り消してください', 409);
+    const h = (await historyOf(c, [l]))[l.id], back = h.undoTo;
+    if (h.undoBlocked) fail('swapped', '代わりの授業を入れてあるため、元に戻せません。先に代わりの授業の登録を取り消してください', 409);
+    await checkConflicts(c, [{ ...l, status: back }], { force: true, exceptId: l.id, firm: firmLesson({ ...l, status: back }) });
+    if (l.ticketId) { const w = await ticketWhy(c, l, l.ticketId, l.id); if (w) fail('ticket', w + '。チケットを外してから戻してください'); }
+    let next = await setLesson(c, l, { status: back });
+    // カレンダーの予定は、確定からお休みにしたときだけ消している（実施済みからのお休みでは残っている）
+    if (h.restedFrom === 'decided') next = await setLesson(c, next, { calendarEventId: await calendarEffect(c, 'create', { ...next, calendarEventId: '' }, fullName(await studentRow(c, l.studentId))) });
+    await audit(c, 'lessonUnrest', l.id, { from: 'rested', to: back });
+    return { lesson: lessonView(next) };
+  },
+  // 直した理由（選ばなくてもよい）。授業は何も変えず、履歴に足すだけなので、請求・給与に入ったあとでも付けられる
+  'schedule/lessons/reason': async (c, b) => {
+    await requireStaff(c, b, 'manager');
+    const l = await getLesson(c, b.id), reason = String(b.reason || '').trim();
+    if (reason.length > 200) fail('tooLong', '理由は200文字以内で書いてください');
+    const e = await c.db.prepare('select id, action from auditLog where id = ? and target = ?').bind(Number(b.eventId) || 0, l.id).first();
+    if (!e || !REASON_FOR[e.action]) fail('notFound', '理由を付ける記録が見つかりません', 404);
+    await audit(c, 'lessonReason', l.id, { of: e.id, reason });
+    return { history: (await historyOf(c, [l]))[l.id].events };
   },
   // 登録の取り消し（2026-12-05 本人「お休みというよりも、登録自体を取り消す経路を作った方がよさそう」）。
   // 生徒が休んだ記録（お休み・キャンセル）ではなく、「この登録は無かったことにする」（間違って入れた・来ないことになった）。実施済みも取り消せる。
@@ -1006,7 +1037,7 @@ export const scheduleRoutes = {
     await closeRequests(c, l.id, ['move', 'late', 'rest'], 'staff:' + c.actor.id);
     await familyNotice(c, l.studentId, '授業を代わりの日時に行いました', `${fullName(s)}さんの ${was} の授業を、${mdText(n.date)} ${n.start}〜${endText(n.start, n.minutes)}（${n.subject}）に代わりに行いました。${mdText(l.date)} の授業はお休みになります。`,
       familyTarget('schedule', { student: l.studentId, month: n.date.slice(0, 7) }), { type: 'lesson', targets: [{ id: l.id, version: next.version }] });
-    await audit(c, 'lessonSwap', l.id, { doneId: n.id, date: n.date, start: n.start });
+    await audit(c, 'lessonSwap', l.id, { from: l.status, doneId: n.id, date: n.date, start: n.start });
     return { lesson: lessonView(next), done: n.id };
   },
   'schedule/lessons/cancel': async (c, b) => {
@@ -1032,7 +1063,7 @@ export const scheduleRoutes = {
     await familyNotice(c, l.studentId, '授業をキャンセルしました', `${st ? [st.familyName, st.givenName].filter(Boolean).join(' ') + 'さんの' : ''}${Number(l.date.slice(5, 7))}/${Number(l.date.slice(8))}(${wd}) ${l.start}〜 ${l.subject}の授業をキャンセルしました。${feeText(fee, 'キャンセル料')}\nこの通知だけでのお振込みは不要です。料金がある場合は請求の案内をご確認ください。`,familyTarget('schedule',{student:l.studentId,month:l.date.slice(0,7),kind:'lesson',refs:l.id+'.'+(l.version+1)}),{type:'lesson',targets:[{id:l.id,version:l.version+1}]});
     await calendarEffect(c, 'delete', l, '');
     await closeRequests(c, l.id, ['move', 'late', 'cancel', 'rest'], 'staff:' + c.actor.id);
-    await audit(c, 'lessonCancel', l.id, fee ? { amount: fee.amount } : {});
+    await audit(c, 'lessonCancel', l.id, { from: l.status, ...(fee ? { amount: fee.amount } : {}) });
     return { lesson: lessonView(next), ...(fee ? { fee: { amount: fee.amount } } : {}) };
   },
   // 実施済み（教室管理者か、担当の講師）
@@ -1070,7 +1101,7 @@ export const scheduleRoutes = {
     if (l.date > todayJst(c.now)) fail('future', 'まだ授業の日になっていません');
     const next = await setLesson(c, l, { status: 'done' });
     await closeRequests(c, l.id, ['late'], 'staff:' + c.actor.id);
-    await audit(c, 'lessonDone', l.id);
+    await audit(c, 'lessonDone', l.id, { from: l.status });
     return { lesson: lessonView(next) };
   },
   // 遅刻（新しい決まりの授業だけ。規約案 第7条）。授業は予定の時刻に終わり、遅れた分は授業料に入れず、連絡を受けた時刻の率で取消料にする。

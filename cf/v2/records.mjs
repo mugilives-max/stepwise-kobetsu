@@ -174,6 +174,7 @@ export const recordRoutes = {
     }
     if (publish && l.status === 'decided') stmts.push(c.db.prepare("update lessons set status = 'done', updatedAt = ?, version = version + 1 where id = ? and status = 'decided'").bind(now, l.id));
     await c.db.batch(stmts);
+    if (publish && l.status === 'decided') await audit(c, 'lessonDone', l.id, { from: 'decided', by: 'record' });
     await audit(c, publish ? 'recordPublish' : 'recordDraft', id, { lessonId: l.id });
     return { record: recordStaffView(await c.db.prepare('select * from lessonRecords where id = ?').bind(id).first()) };
   },
