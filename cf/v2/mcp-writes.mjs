@@ -576,7 +576,7 @@ export const mcpWriteRoutes = {
     const preview = { lessonId: l.id, student: studentLabel(s), date: l.date, start: l.start, end: endOf(l.start, l.minutes), subject: l.subject, kind: l.kind, status: l.status, stage: stageOf(l), becomes: 'voided', reason,
       effects: { mails: 0, line: 0, calendar: tentative ? 'delete' : voidCalendar(l), billing: 'excluded', planUsage: 'excluded', cancelFee: fee ? 'dropped' : 'none', ...(fee ? { droppedFee: fee.amount } : {}) } };
     const confirm = hash({ ...preview, version: l.version }).slice(0, 32);
-    if (b.dryRun === true) return { dryRun: true, ...preview, confirm, note: '登録を取り消すと、請求・受講計画の回数・給与に入らず、塾のカレンダーから消え、保護者・生徒のページにも出なくなります。保護者へのメール・LINE はありません。取消料はかかりません。行は残り、管理画面の「登録に戻す」で戻せます。確かめてから confirm を付けて実行してください' };
+    if (b.dryRun === true) return { dryRun: true, ...preview, confirm, note: '登録を取り消すと、請求・受講計画の回数・給与に入らず、塾のカレンダーから消え、保護者・生徒のページにも出なくなります。保護者へのメール・LINE はありません。取消料はかかりません。' + (l.status === 'proposed' && !l.askedAt ? '調整中の仮置きなので、塾の予定表からも消えます（戻すときは入れ直す）。' : '行は残り、管理画面の「登録に戻す」で戻せます。') + '確かめてから confirm を付けて実行してください' };
     if (String(b.confirm || '') !== confirm) fail('needConfirm', '先に dryRun で確かめ、その confirm を付けて実行してください（何も変えていません）', 409);
     const req = await beginRequest(c, b.requestId, 'lessonVoid', { lessonId: l.id, version: l.version, reason });
     if (req.status === 'done') return { ...parse(req.result), repeated: true };
