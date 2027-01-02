@@ -11,7 +11,7 @@ import { schedulePage, scheduleAskPage, scheduleRequestsPage, scheduleSubmit, sc
 import { recordsPage, recordPage, recordBar, recordsSubmit, recordsClick, resetRecords, leaveRecords, captureRecordInputs, autosaveRecord, autosaveOnLeave } from '/staff/records.js?v=20261205-site';
 import { plansPage, planFamilyPage, billingPage, billingSubmit, billingClick, resetBilling, leaveBilling } from '/staff/billing.js?v=20261226-bankauto';
 import { studentsPage, studentsBar, studentHubBar, studentPage, studentsInput, resetStudents, studentsSubmit, studentsClick } from '/staff/students.js?v=20261230-linepick';
-import { todayPage, todayBar, todayClick, homeSubmit, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, studentLinePage, resetStudentLines, payRemindPage, resetPayRemind, lineInboxPage, resetLineInbox, captureLineInputs, postSlot, postNavItem } from '/staff/home.js?v=20261226-studentline';
+import { todayPage, todayBar, todayClick, homeSubmit, resetToday, clerkPage, resetClerk, inboxChange, prepPage, resetPrep, remindPage, resetRemind, studentLinePage, resetStudentLines, payRemindPage, resetPayRemind, lineInboxPage, resetLineInbox, captureLineInputs, postSlot, postNavItem } from '/staff/home.js?v=20270102-drafts';
 import { testsPage, testsSubmit, testsClick, testsInput, resetTests } from '/staff/tests.js?v=20261127-tests';
 import { schoolsPage, schoolsSubmit, schoolsClick, resetSchools } from '/staff/schools.js?v=20261221-schoolev';
 import { monthlyPage, settingsPage, resetMonthly } from '/staff/hubs.js?v=20261221-schoolev';
