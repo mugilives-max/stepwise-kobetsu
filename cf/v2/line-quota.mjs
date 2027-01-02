@@ -32,6 +32,7 @@ async function ask(env, fetcher) {
   if (!q || !['limited', 'none'].includes(q.type) || (q.type === 'limited' && !(q.value > 0)) || !u || !Number.isFinite(u.totalUsage)) throw new Error('LINE の返事を読めませんでした');
   return { limit: q.type === 'limited' ? q.value : 0, used: u.totalUsage };
 }
+export const refreshQuota = (c, fetcher = fetch) => refresh(c, fetcher); // 予約を送る直前（line-booking.mjs）
 async function refresh(c, fetcher) {
   const old = await saved(c.db), month = jstDay(c.now).slice(0, 7);
   let next;

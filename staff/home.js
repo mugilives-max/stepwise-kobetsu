@@ -83,8 +83,9 @@ export function payRemindPage(ctx) {
 // （2026-12-04 本人「もっと使いやすい表示にならないかな。一般的なメッセージアプリみたいに」）。届いた文は左、こちらが送った文は右。書く欄はトークの下に 1 つで、AI・事務員の下書きがあれば入って出る
 // 下書きは用件ごとに何通でも（2027-01-02 本人「下書きを一つしか持っておけない状態を改めた方がいい」）。欄の上に並べ、選んだ 1 通が欄に入る。送る・消すもその 1 通だけ
 // 幅の広い画面は左右に並べ、スマホは一覧 → トーク（#line=相手）の 2 段（assets/v2/base.css の .ln-）
+let lineBook = null; // 送る日時を選んでいるところ（相手・下書きか予約の ID・選んだ日時）
 let lineInbox = null, lineTyped = {}, linePick = {}; // linePick：相手ごとに、選んだ下書き（'' は新しく書く）
-export function resetLineInbox() { lineInbox = null; lineTyped = {}; linePick = {}; }
+export function resetLineInbox() { lineInbox = null; lineTyped = {}; linePick = {}; lineBook = null; }
 const jst = s => new Date(Date.parse(s) + 9 * 3600e3).toISOString();
 const lnDay = s => { const d = jst(s); return Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)); };
 const lnTime = s => jst(s).slice(11, 16);
@@ -92,12 +93,23 @@ const lnDate = s => { const d = jst(s); return lnDay(s) + '（' + '日月火水�
 // 押すと画面が描き直される（app.js の run）ので、その前に、書きかけの文を、相手の下書き 1 通ごとに覚えておく。覚えないと、直した文が下書きに戻る
 // 覚えるのは「どの下書きの上に書いたか」（sig）つき。あとから下書きが置かれた・置き直されたら、その下書きを出す（空の書きかけが新しい下書きを隠さない。2026-12-05）
 const typedKey = (id, draftId) => id + ' ' + draftId;
-const keepTyped = () => document.querySelectorAll('textarea.ln-reply').forEach(t => { lineTyped[typedKey(t.dataset.id, t.dataset.draft)] = { text: t.value, sig: t.dataset.sig || '' }; });
+const keepTyped = () => { document.querySelectorAll('textarea.ln-reply').forEach(t => { lineTyped[typedKey(t.dataset.id, t.dataset.draft)] = { text: t.value, sig: t.dataset.sig || '' }; }); const at = document.getElementById('ln-at'); if (at && lineBook) lineBook.at = at.value; };
 // 欄に出す下書き：選んだもの。選んでいない・もう無いときは、いちばん新しいもの。null は新しく書く
 const draftOf = t => { const ds = t.drafts || [], p = linePick[t.id]; return p === '' ? null : ds.find(d => d.id === p) || ds[0] || null; };
 const draftSig = d => d ? d.kind + ' ' + d.at : '';
 const typedFor = (t, d) => { const k = lineTyped[typedKey(t.id, d ? d.id : '')], text = d ? d.text : ''; return k && k.sig === draftSig(d) && (k.text.trim() || !text) ? k.text : text; };
 const draftName = (t, d) => d.subject || (d.kind === 'reply' ? (t.drafts.filter(x => x.kind === 'reply').length > 1 ? `${d.send.to} さんへの返事` : '返事') : `下書き ${lnDay(d.at)} ${lnTime(d.at)}`);
+// 送る日時の予約（cf/v2/line-booking.mjs。10 分きざみ）。選んでいるあいだは「送る」を出さない（取り違えないように）。はじめは次の朝 8 時
+const next8 = () => { const n = Date.now() + 9 * 3600e3, d = new Date(n).toISOString().slice(0, 10); return new Date(Date.parse(d + 'T08:00:00Z') > n + 600e3 ? n : n + 86400e3).toISOString().slice(0, 10) + 'T08:00'; };
+const lnWhen = v => { const d = new Date(v + ':00Z'); return Number.isNaN(d.getTime()) ? '' : `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日月火水木金土'[d.getUTCDay()]}）${d.getUTCHours()}:${v.slice(14, 16)}`; };
+const atRow = (ctx, label, attrs) => `<div class="ln-at"><input type="datetime-local" id="ln-at" step="600" value="${ctx.esc(lineBook.at)}" aria-label="送る日時"><button type="button" class="small-btn" ${attrs}${ctx.dis()}>${label}</button><button type="button" class="small-btn" data-action="line-at-close">やめる</button></div>`;
+// 予約：トークの終わりに、送る文を全文で
+function bookCard(ctx, t, k) {
+  const { esc } = ctx, id = ` data-id="${esc(t.id)}" data-booking="${esc(k.id)}"`, wait = k.status === 'waiting', open = wait && lineBook && lineBook.booking === k.id;
+  const bad = k.status === 'stopped' ? k.reason : k.halt ? k.halt + '。このままでは送りません' : '';
+  return `<div class="ln-msg out ln-booked"><div class="ln-bubble"><p class="ln-when">${esc(k.when)} ${k.status === 'stopped' ? 'の予約は送っていません' : k.status === 'sending' ? 'の予約を送っています' : 'に送る予約'}${t.who === 'family' && k.kind === 'reply' ? `<small>${esc(k.to)} さんへの返事</small>` : ''}</p>${bad ? `<p class="ln-bad">${esc(bad)}</p>` : ''}${k.status === 'stopped' && (t.drafts || []).some(d => d.id === k.draftId) ? '' : esc(k.text)}</div></div>`
+    + (open ? atRow(ctx, 'この日時に変える', `data-action="line-rebook"${id}`) : wait ? `<div class="ln-acts"><button type="button" class="small-btn" data-action="line-at-open"${id}${ctx.dis()}>日時を変える</button><button type="button" class="small-btn" data-action="line-unbook"${id}${ctx.dis()}>予約を取り消す</button></div>` : '');
+}
 export function captureLineInputs() { keepTyped(); }
 // 今月の通数（cf/v2/line-quota.mjs）。LINE が返す数。少ないときは朱の札を付ける
 const quotaLine = (ctx, q) => { const { esc } = ctx;
@@ -116,7 +128,7 @@ export function lineInboxPage(ctx, sel = '') {
   const today = lnDay(new Date().toISOString()), sub = t => t.who === 'group' ? 'グループ：' + t.group : t.who === 'family' ? t.students.join('・') : t.who === 'web' ? 'ホームページ・' + t.grade : t.who === 'staff' ? '講師' : t.who === 'student' ? '生徒' : '体験・相談';
   const item = t => { const last = t.items[t.items.length - 1];
     return `<a class="ln-item${t.id === shown.id ? ' on' : ''}" href="#line=${encodeURIComponent(t.id)}"${t.id === shown.id ? ' aria-current="true"' : ''}><span class="b"><span class="t">${esc(t.name)}<span class="ha-n">${esc(sub(t))}</span></span>`
-      + `<span class="d">${t.ref ? '<b class="ln-tag">紹介</b>' : ''}${(t.drafts || []).length ? `<b class="ln-tag">下書き${t.drafts.length > 1 ? ' ' + t.drafts.length : ''}</b>` : ''}${last ? esc(last.text.replace(/\s+/g, ' ').slice(0, 60)) : ''}</span></span>`
+      + `<span class="d">${t.ref ? '<b class="ln-tag">紹介</b>' : ''}${(t.drafts || []).length ? `<b class="ln-tag">下書き${t.drafts.length > 1 ? ' ' + t.drafts.length : ''}</b>` : ''}${(t.bookings || []).some(k => k.status === 'stopped' || k.halt) ? '<b class="ln-tag ln-bad">予約が止まっています</b>' : (t.bookings || []).length ? '<b class="ln-tag">予約</b>' : ''}${last ? esc(last.text.replace(/\s+/g, ' ').slice(0, 60)) : ''}</span></span>`
       + `<span class="ln-side"><small>${last ? (lnDay(last.at) === today ? lnTime(last.at) : lnDay(last.at)) : ''}</small>${t.unread ? `<span class="ln-badge" aria-label="まだ済んでいない連絡 ${t.unread}件">${t.unread}</span>` : ''}</span></a>`; };
   return `<div class="ln-wrap">${ctx.notice()}${quotaLine(ctx, lineInbox.quota)}<div class="ln-app${cur ? ' sel' : ''}"><div class="ln-list" role="navigation" aria-label="相手">${list.map(item).join('')}</div>${lineTalk(ctx, shown, shown.who === 'group' ? shown.students.join('・') : sub(shown))}</div></div>`; // 送った・消した・止まった理由もこの画面に出す
 }
@@ -127,14 +139,16 @@ function lineTalk(ctx, t, sub) {
     if (lnDate(m.at) !== day) { day = lnDate(m.at); h += `<p class="ln-day"><span>${day}</span></p>`; }
     h += `${many && m.dir === 'in' ? `<small class="ln-from">${esc(m.from)}</small>` : ''}<div class="ln-msg ${m.dir}"><p class="ln-bubble">${esc(m.text)}</p><time>${lnTime(m.at)}</time></div>`;
   }
+  for (const k of t.bookings || []) h += bookCard(ctx, t, k);
   const ds = t.drafts || [], d = draftOf(t), send = d ? d.send : t.write, who = t.who === 'family' ? t.name : send ? send.to : t.name, toWhom = t.who === 'group' ? `グループ「${t.group}」` : `${who} さん`;
   const pick = (key, label, on) => `<button type="button" class="ln-pick" data-action="line-pick" data-id="${id}" data-draft="${esc(key)}" aria-pressed="${on}">${esc(label)}</button>`;
+  const booking = send && lineBook && !lineBook.booking && lineBook.id === t.id && lineBook.draft === (d ? d.id : ''), mine = `data-id="${id}" data-draft="${esc(d ? d.id : '')}"`;
   const write = send ? `<div class="ln-write">`
       + (ds.length + (t.write ? 1 : 0) > 1 ? `<div class="ln-picks" role="group" aria-label="下書き">${ds.map(x => pick(x.id, draftName(t, x), x === d)).join('')}${t.write ? pick('', t.write.kind === 'reply' ? '返事を書く' : '新しく書く', !d) : ''}</div>` : '')
-      + (d ? `<p class="ln-note"><span>${d.by === 'clerk' ? '事務員' : '会話の AI'}${d.subject || d.kind === 'reply' ? `　${lnDay(d.at)} ${lnTime(d.at)}` : ''}</span>${d.kind === 'out' ? `<button type="button" class="small-btn" data-action="line-drop" data-id="${id}" data-draft="${esc(d.id)}"${ctx.dis()}>下書きを消す</button>` : ''}</p>` : '')
+      + (d ? `<p class="ln-note"><span>${d.by === 'clerk' ? '事務員' : d.by === 'staff' ? '自分の下書き' : '会話の AI'}${d.subject || d.kind === 'reply' ? `　${lnDay(d.at)} ${lnTime(d.at)}` : ''}</span>${d.kind === 'out' ? `<button type="button" class="small-btn" data-action="line-drop" data-id="${id}" data-draft="${esc(d.id)}"${ctx.dis()}>下書きを消す</button>` : ''}</p>` : '')
       + `<div class="ln-row"><textarea class="ln-reply grow" rows="1" data-id="${id}" data-draft="${esc(d ? d.id : '')}" data-sig="${esc(draftSig(d))}" placeholder="${esc(toWhom)}へ" aria-label="${esc(toWhom)}に送る文">${esc(typedFor(t, d))}</textarea>`
-      + `<button type="button" class="small-btn primary" data-action="line-send" data-id="${id}" data-draft="${esc(d ? d.id : '')}"${ctx.dis()}>送る</button></div></div>`
-    : `<p class="ln-write ln-off">${t.who === 'web' ? 'ホームページのフォームから（返事は上の連絡先へ。ここからは送れません）' : t.blocked ? 'ブロックされています（返せません）' : ['family', 'group'].includes(t.who) ? '公式 LINE のつながりが外れています（送れません）' : '結びついていない方には、届いた連絡への返事だけ送れます'}</p>`;
+      + (booking ? `</div>${atRow(ctx, '予約する', `data-action="line-book" ${mine}`)}</div>` : `<button type="button" class="small-btn primary" data-action="line-send" ${mine}${ctx.dis()}>送る</button></div><button type="button" class="ln-later" data-action="line-at-open" ${mine}${ctx.dis()}>日時を決めて送る</button></div>`)
+    : (t.bookings || []).some(k => k.status !== 'stopped') ? '' : `<p class="ln-write ln-off">${t.who === 'web' ? 'ホームページのフォームから（返事は上の連絡先へ。ここからは送れません）' : t.blocked ? 'ブロックされています（返せません）' : ['family', 'group'].includes(t.who) ? '公式 LINE のつながりが外れています（送れません）' : '結びついていない方には、届いた連絡への返事だけ送れます'}</p>`;
   return `<section class="ln-talk" aria-label="${esc(t.name)} さんとのトーク"><header class="ln-head"><a class="small-btn ln-back" href="#line">‹ 一覧</a>`
     + `<span class="b"><span class="t">${esc(t.name)}<span class="ha-n">${esc(sub)}</span></span>${t.to ? `<span class="d">${esc(t.to)}</span>` : ''}${t.ref ? `<span class="d ln-ref">紹介：${esc(t.ref.name)}${t.ref.students.length ? '（' + esc(t.ref.students.join('・')) + '）' : ''}</span>` : ''}</span>`
     + (t.done.length ? `<button type="button" class="small-btn" data-action="line-done" data-id="${id}"${ctx.dis()}>済み</button>` : '') + '</header>'
@@ -258,16 +272,45 @@ export async function todayClick(ctx, a, b) {
   if (a === 'hwk-move') { const n = Number(b.dataset.n); wkOff = n ? wkOff + n : 0; return true; }
   // LINE の連絡: 送るのは、届け先と本文の確認を通ったときだけ。届いた連絡が済んでいない相手には返事（その人の LINE へ）、ほかはこちらから送る連絡（家族の保護者 1 人ずつ）
   if (a === 'line-pick') { linePick[b.dataset.id] = b.dataset.draft; ctx.render(); return true; } // 欄に出す下書きを選ぶ（書きかけは 1 通ごとに覚えている）
+  if (a === 'line-at-open') { const k = ((((lineInbox && lineInbox.threads) || []).find(x => x.id === b.dataset.id) || {}).bookings || []).find(x => x.id === b.dataset.booking);
+    lineBook = { id: b.dataset.id, draft: b.dataset.draft || '', booking: b.dataset.booking || '', at: k ? jst(k.sendAt).slice(0, 16) : next8() }; ctx.render(); return true; }
+  if (a === 'line-at-close') { lineBook = null; ctx.render(); return true; }
+  // 予約：相手・日時・全文を見て、はいで予約する
+  if (a === 'line-book' || a === 'line-rebook' || a === 'line-unbook') {
+    const t = lineInbox && lineInbox.threads ? lineInbox.threads.find(x => x.id === b.dataset.id) : null; if (!t) return true;
+    const key = b.dataset.draft || '', d = key ? (t.drafts || []).find(x => x.id === key) : null, k = b.dataset.booking ? (t.bookings || []).find(x => x.id === b.dataset.booking) : null, s = d ? d.send : t.write;
+    if (a === 'line-book' ? (key && !d) || !s : !k) return true;
+    let r, done;
+    if (a === 'line-unbook') {
+      if (!confirm(`${k.when} の予約を取り消しますか？（何も送りません。文は下書きに残ります）\n\n${k.text}`)) return true;
+      r = await ctx.call('admin/line/unbook', { bookingId: k.id }); done = '予約を取り消しました';
+    } else {
+      const text = k ? k.text : String(typedFor(t, d)).trim(), at = lineBook ? lineBook.at : '', when = lnWhen(at), kind = k ? k.kind : s.kind, contactId = k ? (k.kind === 'out' ? k.contactId : '') : s.kind === 'out' ? s.contactId : '';
+      if (!text) { ctx.say('送る文を書いてください', 'error'); return true; }
+      if (!when) { ctx.say('送る日時を選んでください', 'error'); return true; }
+      const g = contactId ? await ctx.call('admin/line/group', { contactId }) : null;
+      if (g && !g.ok) { if (!ctx.handleAuth(g)) ctx.say(g.error.message, 'error'); return true; }
+      const to = kind === 'reply' ? `${k ? k.to : s.to} さん（公式 LINE の個別のトーク）` : `${t.name} さんの ${g ? g.to : k ? k.to : s.to} `;
+      const note = g ? `グループの全員が読めます。${g.members ? `LINE の通数を ${g.members} 通使います。` : 'グループの人数は確かめられませんでした（LINE の通数は人数分かかります）。'}` : 'それまでに新しい連絡が届いたら、送らずにメールで知らせます。';
+      if (!confirm(`${to}に、${when} に送る予約を${k ? `しますか？（今の予約は ${k.when}）` : 'しますか？'}\n${note}\n\n${text}`)) return true;
+      r = await ctx.call('admin/line/book', { sendAt: at, seen: t.done, ...(g ? { members: g.members } : {}), ...(k ? { bookingId: k.id } : { kind: s.kind, id: s.id, draftId: key, ...(d ? { draftAt: d.at } : {}), familyId: t.familyId || t.id, contactId: s.contactId, text, confirm: s.confirm }) });
+      done = r.ok ? `${r.booking.when} に送る予約をしました` : '';
+    }
+    if (r.ok) { ctx.say(done, 'ok'); lineBook = null; history.replaceState(history.state, '', '#line=' + encodeURIComponent(t.id)); /* 並びが変わっても、予約したトークを出したままに */ if (a === 'line-book') { delete lineTyped[typedKey(t.id, key)]; delete linePick[t.id]; } lineInbox = null; today = null; }
+    else if (!ctx.handleAuth(r)) { ctx.say(r.error.message, 'error'); if (r.error.code !== 'badTime') { lineInbox = null; lineBook = null; } }
+    ctx.render(); return true;
+  }
   if (a === 'line-send' || a === 'line-done' || a === 'line-drop') {
     const t = lineInbox && lineInbox.threads ? lineInbox.threads.find(x => x.id === b.dataset.id) : null; if (!t) return true;
     const key = b.dataset.draft || '', d = key ? (t.drafts || []).find(x => x.id === key) : null; if (key && !d) return true; // 押したボタンの下書き
+    const plans = (t.bookings || []).filter(k => k.status === 'waiting' && k.kind === 'reply' && (a === 'line-done' || k.to === ((d ? d.send : t.write) || {}).to)), off = plans.length ? `\n${plans.map(k => k.when).join('・')} に送る返事の予約は取り消しになります。` : ''; // 先に返すと、予約した返事は要らなくなる
     let r, done = '';
     if (a === 'line-send') {
       const text = String(typedFor(t, d)).trim(), s = d ? d.send : t.write;
       if (!s) return true;
       if (!text) { ctx.say('送る文を書いてください', 'error'); return true; }
       if (s.kind === 'reply') {
-        if (!confirm(`${s.to} さん（公式 LINE の個別のトーク）に、この返事を送りますか？\n\n${text}`)) return true;
+        if (!confirm(`${s.to} さん（公式 LINE の個別のトーク）に、この返事を送りますか？${off}\n\n${text}`)) return true;
         r = await ctx.call('admin/line/messages/reply', { id: s.id, text, confirm: s.confirm }); done = `${s.to} さんに送りました`;
       } else {
         // グループは、今のグループ名と人数を LINE に聞いてから確認に出す（人数分の通数を使う）
@@ -278,7 +321,7 @@ export async function todayClick(ctx, a, b) {
         r = await ctx.call('admin/line/outbox/send', { familyId: t.familyId || t.id, contactId: s.contactId, ...(g ? { members: g.members } : {}), id: s.id, text, confirm: s.confirm }); done = `${t.name} さんの ${to} に送りました`;
       }
     } else if (a === 'line-done') {
-      if (!confirm(t.who === 'web' ? `${t.name} さんの問い合わせを済みにしますか？（連絡先へ返事をしたあとに。何も送りません）` : `${t.name} さんの連絡を済みにしますか？（公式アカウントのチャットで返したときなど。何も送りません）`)) return true;
+      if (!confirm(t.who === 'web' ? `${t.name} さんの問い合わせを済みにしますか？（連絡先へ返事をしたあとに。何も送りません）` : `${t.name} さんの連絡を済みにしますか？（公式アカウントのチャットで返したときなど。何も送りません）${off}`)) return true;
       for (const id of t.done) { r = await ctx.call(t.who === 'web' ? 'admin/site/inquiries/done' : 'admin/line/messages/done', { id }); if (!r.ok) break; }
       done = '済みにしました';
     } else {

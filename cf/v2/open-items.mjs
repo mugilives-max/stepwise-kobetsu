@@ -8,6 +8,7 @@
 // - 返すのは名字と生徒の名・用件・日付・届いた文の頭だけ。金額・連絡先・成績は返さない。テスト用の家族は出さない
 import { pendingTests } from './grades.mjs';
 import { todayJst, addDays } from './schedule.mjs';
+import { bookingViews } from './line-booked.mjs';
 
 const EXCERPT = 200, day = v => String(v || '').length > 10 ? new Date(Date.parse(v) + 9 * 3600e3).toISOString().slice(0, 10) : String(v || '');
 const cut = v => { const s = String(v || '').trim(); return s.length > EXCERPT ? s.slice(0, EXCERPT) + '…' : s; };
@@ -33,6 +34,8 @@ export async function openItems(c) {
     all("select count(*) n, min(createdAt) at from inboxItems where status = 'new' and createdAt < ?", new Date(c.now - 86400e3).toISOString()),
     all("select count(*) n, min(createdAt) at from effects where kind in ('mail', 'line') and status = 'failed' and createdAt >= ?", new Date(c.now - 30 * 86400e3).toISOString()),
   ]);
+  // 送る予約の入った LINE は、題にいつ送るかを付ける（このままでは送らない予約には付けない。返事の用件がそのまま残る）
+  const books = (await bookingViews(c)).filter(b => b.status !== 'stopped' && !b.halt), plan = b => b ? `（${b.when} に送る予約）` : '';
   const kid = new Map(students.map(s => [s.id, s])), fam = new Map(families.map(f => [f.id, f]));
   const surname = id => (students.find(s => s.familyId === id) || {}).familyName || String((fam.get(id) || {}).guardianName || '').split(/[\s　]/)[0];
   const items = [];
@@ -44,11 +47,11 @@ export async function openItems(c) {
 
   for (const [id, rs] of group(lines, r => r.contactId)) {
     const f = rs[0].familyId || (rs[0].contactStatus === 'linked' ? rs[0].contactFamilyId : ''), s = rs[0].studentId ? ofStudent(rs[0].studentId) : null;
-    add('line', id, 'owner', s || (f ? ofFamily(f) : { family: rs[0].displayName || '名前なし' }), { title: 'LINE の返事', since: rs[0].receivedAt, detail: cut(rs.map(r => r.text).join('\n')), count: rs.length });
+    add('line', id, 'owner', s || (f ? ofFamily(f) : { family: rs[0].displayName || '名前なし' }), { title: 'LINE の返事' + plan(books.find(b => b.kind === 'reply' && b.contactId === id)), since: rs[0].receivedAt, detail: cut(rs.map(r => r.text).join('\n')), count: rs.length });
   }
   for (const r of web) add('web', r.id, 'owner', { family: r.name }, { title: `ホームページの問い合わせ（${r.grade}）`, since: r.receivedAt, detail: cut(r.message) });
   for (const r of requests) { const w = ofStudent(r.studentId); if (w) add('request', r.id, 'owner', w, { title: `${REQUEST[r.kind] || '授業の連絡'}（${md(r.date)} ${r.start} ${r.subject}）`, since: r.receivedAt, due: r.date, detail: cut(r.note) }); }
-  for (const r of outbox) add('draft', r.id, 'owner', ofFamily(r.familyId), { title: '送っていない LINE の下書き' + (r.subject ? `（${r.subject}）` : ''), since: r.draftAt, detail: cut(r.draft) });
+  for (const r of outbox) add('draft', r.id, 'owner', ofFamily(r.familyId), { title: '送っていない LINE の下書き' + (r.subject ? `（${r.subject}）` : '') + plan(books.find(b => b.draftId === r.id)), since: r.draftAt, detail: cut(r.draft) });
   for (const [k, rs] of group(lessons, r => kid.has(r.studentId) ? kid.get(r.studentId).familyId + ':' + r.date : '')) {
     const names = [...new Set(rs.map(r => kid.get(r.studentId).givenName))];
     add('lesson', k, 'owner', { ...ofFamily(kid.get(rs[0].studentId).familyId), student: names.join('・') }, { title: `${md(rs[0].date)} の授業 ${rs.length} コマの確定`, since: rs.reduce((a, r) => r.createdAt < a ? r.createdAt : a, rs[0].createdAt), due: rs[0].date, detail: rs.map(r => `${r.start} ${r.subject}`).join('、'), count: rs.length });
