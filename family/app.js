@@ -11,11 +11,11 @@ import { enrollPage, enrollTitle, enrollTodo, enrollCovers, enrollSubmit, enroll
 import { call, session, esc, liveState } from '/assets/v2/api.js';
 import { sideHead, wireSide } from '/assets/v2/side-nav.js?v=20261128-portalside';
 import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
-import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20270102-holiday';
+import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20270102-closed';
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd, addDays } from '/assets/v2/calendar.js?v=20270102-holiday';
 import { EVENT_KIND, endOf, mdw } from '/assets/v2/schedule-view.js?v=20261130-latelabel';
-import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, meetingSheet, meetingChip, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20261221-schoolev';
+import { contractArchive, contractDocs, termsCard, conditionCard, specialCard, lessonRows, dayRows, meetingSheet, meetingChip, closedBar, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, planGroups, planApprovalCard, togglePlanCond, planAckCard, planHistory, inquirySheet, invoiceRows, invoicePage, estimateRows, estimateSheet, feeRows, feeSheet, eventRows, eventSheet, wireSheets, keepSheet, ibox, picon, yen, md, monthLabel, daysText, given } from '/assets/v2/portal-ui.js?v=20270102-closed';
 
 // スタッフのプレビュー（#preview=pv2.…）: 本物のログイン（sw2_family）には触れず、このタブだけで使う。書き込みはサーバーが断る
 const PV_KEY = 'sw2_family_preview';
@@ -142,7 +142,7 @@ function homeWeek() {
     if (!calData[key]) { calData[key] = { loading: true }; call('family/schedule', { from: days[0], to: days[6] }, store.get()).then(r => { calData[key] = r.ok ? r : { error: r.error.message }; if (weekDates(sched.today, wkOff)[0] === days[0]) render(); }); }
   }
   const d = calData['w:' + weekDates(sched.today, wkOff)[0]];
-  return { off: wkOff, lessons: d.loading || d.error ? null : d.lessons, meetings: d.meetings || [], error: d.error };
+  return { off: wkOff, lessons: d.loading || d.error ? null : d.lessons, meetings: d.meetings || [], closures: d.closures || [], error: d.error };
 }
 const upcoming = () => sched.lessons.filter(l => notOver(l, sched.today) && ['proposed', 'decided'].includes(l.status));
 const secTitle = (t, extra = '') => `<div class="sec-title">${t}${extra}</div>`;
@@ -243,10 +243,10 @@ function schedulePage() {
     const ms = meetings.filter(m => m.date === date);
     const chips = ls.map(l => { const on = askOn.has(l.id) && l.status === 'proposed'; return [l.start, 0, `<span class="nm t2 r${RANK[l.status]}${on ? ' on' : ''}"><small class="tm">${on ? '✓ ' : ''}${l.start}<span class="te">〜${endOf(l.start, l.minutes)}</span></small><b>${multi ? esc(shortName(l.studentId)) + `<span class="sj"> ${esc(l.subject)}</span>` : esc(l.subject)}</b></span>`]; })
       .concat(ms.map(m => [m.start, 1, meetingChip(m)])).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2]);
-    return { lines: bars.concat(chips), count: ls.length + ms.length };
+    return { lines: closedBar(d.closures, date).concat(bars, chips), count: ls.length + ms.length };
   };
   const pick = { on: askOn, can: l => choosable.some(x => x.id === l.id) };
-  const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { names: multi ? nm : {}, canDelete: e => e.createdByKind === 'family', pick, meetings, chosen: date === cal.sel });
+  const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { names: multi ? nm : {}, canDelete: e => e.createdByKind === 'family', pick, meetings, closures: d.closures || [], chosen: date === cal.sel });
   h += cal.html(esc, { cell, day, listAll: true });
   if (picked.length) h += `<div class="ask-go"><button class="primary wide" data-action="ask-send"${dis()}>承認する（${picked.length}件）</button></div>`;
   return h;

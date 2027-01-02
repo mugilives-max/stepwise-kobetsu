@@ -6,13 +6,13 @@ import { spanMark, spanBar, spanName } from '/assets/v2/event-span.js?v=20261221
 import { call, esc, liveState } from '/assets/v2/api.js';
 import { sideHead, wireSide } from '/assets/v2/side-nav.js?v=20261128-portalside';
 import { moveView } from '/assets/v2/motion.js?v=20261128-onemotion';
-import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20270102-holiday';
+import { portalWeekBox, weekDates } from '/assets/v2/week-view.js?v=20270102-closed';
 import { gradesView, gradesClickShared, uploadFile, openFile, newTab } from '/assets/v2/grades-view.js?v=20261129-inapp';
 import { monthCalendar, shortTestTitle, gridStart, gridEnd } from '/assets/v2/calendar.js?v=20270102-holiday';
 import { referral, referralBanner, referralRow, referralPage, referralClick } from '/assets/v2/referral.js?v=20261206-referral8';
 import { tickets, ticketsBlock } from '/assets/v2/tickets.js?v=20261209-tickets2';
 import { EVENT_KIND, lateQuote } from '/assets/v2/schedule-view.js?v=20261130-latelabel';
-import { lessonRows, dayRows, meetingSheet, meetingChip, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20261221-schoolev';
+import { lessonRows, dayRows, meetingSheet, meetingChip, closedBar, nextLessonHero, notOver, lessonSheet, homeworkRows, recordCards, eventRows, eventSheet, wireSheets, keepSheet, picon, md, daysText } from '/assets/v2/portal-ui.js?v=20270102-closed';
 
 const app = document.getElementById('app'), nav = document.getElementById('nav');
 const KEY = 'sw2_student_k';
@@ -63,7 +63,7 @@ function homeWeek() {
     if (!calData[key]) { calData[key] = { loading: true }; call('student/schedule', { k, from: days[0], to: days[6] }).then(r => { calData[key] = r.ok ? r : { error: r.error.message }; if (weekDates(sched.today, wkOff)[0] === days[0]) render(); }); }
   }
   const d = calData['w:' + weekDates(sched.today, wkOff)[0]];
-  return { off: wkOff, lessons: d.loading || d.error ? null : d.lessons, meetings: d.meetings || [], error: d.error };
+  return { off: wkOff, lessons: d.loading || d.error ? null : d.lessons, meetings: d.meetings || [], closures: d.closures || [], error: d.error };
 }
 const upcoming = () => sched.lessons.filter(l => notOver(l, sched.today) && ['proposed', 'decided'].includes(l.status));
 
@@ -107,8 +107,8 @@ function render() {
       const kari = lessons.filter(l => l.status === 'proposed' && l.asked && l.date >= sched.today);
       if (kari.length) h += `<p class="notice small" style="margin:0 0 6px">保護者の承認待ち ${kari.length}件</p>`;
       const cell = date => { const ls = lessons.filter(l => l.date === date && l.status in RANK), ms = meetings.filter(m => m.date === date);
-        return { lines: events.filter(e => e.date <= date && date <= e.dateTo && spanMark(e, date) !== 'mid').map(e => spanMark(e, date) ? spanBar(esc(spanName(e.title)), spanMark(e, date)) : `<span class="bar ${e.kind === 'unavailable' ? 'off' : e.kind}">${esc(e.kind === 'test' && e.title ? shortTestTitle(e.title) : e.title || EVENT_KIND[e.kind])}</span>`).concat(ls.map(l => [l.start, 0, `<span class="nm t2 r${RANK[l.status]}"><small class="tm">${l.start}</small><b>${esc(l.subject)}</b></span>`]).concat(ms.map(m => [m.start, 1, meetingChip(m)])).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2])) /* 開始時刻と科目（2026-11-03 本人「スマホ版だと開始時刻が表示されない」。保護者・スタッフの表と同じ形） */, count: ls.length + ms.length }; };
-      const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { canDelete: e => sched.permissions.events && e.createdByKind === 'student', meetings, chosen: date === cal.sel });
+        return { lines: closedBar(d.closures, date).concat(events.filter(e => e.date <= date && date <= e.dateTo && spanMark(e, date) !== 'mid').map(e => spanMark(e, date) ? spanBar(esc(spanName(e.title)), spanMark(e, date)) : `<span class="bar ${e.kind === 'unavailable' ? 'off' : e.kind}">${esc(e.kind === 'test' && e.title ? shortTestTitle(e.title) : e.title || EVENT_KIND[e.kind])}</span>`), ls.map(l => [l.start, 0, `<span class="nm t2 r${RANK[l.status]}"><small class="tm">${l.start}</small><b>${esc(l.subject)}</b></span>`]).concat(ms.map(m => [m.start, 1, meetingChip(m)])).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2])) /* 開始時刻と科目（2026-11-03 本人「スマホ版だと開始時刻が表示されない」。保護者・スタッフの表と同じ形） */, count: ls.length + ms.length }; };
+      const day = (date, first) => cal.dayHead(date, first) + dayRows(date, lessons, events, { canDelete: e => sched.permissions.events && e.createdByKind === 'student', meetings, closures: d.closures || [], chosen: date === cal.sel });
       h += cal.html(esc, { cell, day });
     }
   } else if (page === 'learning') {
