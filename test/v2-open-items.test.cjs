@@ -64,3 +64,13 @@ test('受講計画は、送る前は代表の番、送ったあとは家族の�
   run('update families set testOnly = 1 where id = ?', fam.id);
   assert.equal((await look()).length, 0);
 });
+
+test('送っていない LINE の下書きは 1 通 1 件（同じ家族に 2 通あれば 2 件）。送るか消すと、その 1 件だけ消える', async () => {
+  const { h, fam, look, run } = await world();
+  h.clock = at('2026-10-20T12:00:00');
+  for (const [id, subject, day] of [['lo_1', '面談のお願い', '18'], ['lo_2', '', '19']]) run("insert into lineOutbox (id, familyId, status, draft, subject, draftAt, createdAt) values (?, ?, 'draft', '文', ?, ?, '')", id, fam.id, subject, `2026-10-${day}T03:00:00.000Z`);
+  const drafts = async () => (await look()).filter(x => x.kind === 'draft').map(x => [x.key, x.title, x.since]);
+  assert.deepEqual(await drafts(), [['draft:lo_1', '送っていない LINE の下書き（面談のお願い）', '2026-10-18'], ['draft:lo_2', '送っていない LINE の下書き', '2026-10-19']]);
+  run("update lineOutbox set status = 'sent' where id = 'lo_1'");
+  assert.deepEqual((await drafts()).map(x => x[0]), ['draft:lo_2']);
+});
